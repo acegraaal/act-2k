@@ -1,0 +1,21 @@
+# AC Car Tuner
+
+Application companion d'Assetto Corsa pour régler la physique de tes voitures (officielles ou mods) et partager tes réglages avec tes potes.
+
+## Ce qu'elle fait
+
+- **Assistant** : réglages tout faits (rabaisser, plus de grip, carrossage, drift…) avec une jauge d'intensité.
+- **Réglages** : puissance, poids, moteur, turbo, suspensions, carrossage, pneus, freins, boîte.
+- **Presets** : sauvegarde et partage. Ton pote importe le preset et obtient exactement la même voiture que toi.
+- **Serveur privé** : un code sous chaque voiture permet de vérifier que tout le monde a le même fichier que le serveur.
+- **Serveurs publics** : un interrupteur remet toutes tes voitures d'origine, puis les remet comme avant.
+- **Retour à l'origine** à tout moment : le fichier d'origine de chaque voiture est toujours gardé.
+
+## Installation
+
+1. Télécharge **AC-Car-Tuner.exe** dans [Releases](../../releases/latest).
+2. Lance-le. Il s'installe tout seul et crée ses raccourcis.
+
+Si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* › *Exécuter quand même*.
+
+Les mises à jour arrivent toutes seules au démarrage de l'app.

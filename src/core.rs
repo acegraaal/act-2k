@@ -1,0 +1,1464 @@
+//! Coeur : format data.acd, fichiers .ini / .lut, modifications ("edits"), reglages guides, presets.
+
+use crate::util::*;
+use indexmap::IndexMap;
+use regex::Regex;
+use serde_json::{json, Map, Value};
+use std::sync::OnceLock;
+
+pub type Files = IndexMap<String, Vec<u8>>;
+pub type R<T> = Result<T, String>;
+
+// --------------------------------------------------------------------------- //
+//  data.acd
+// --------------------------------------------------------------------------- //
+
+pub fn acd_key(folder: &str) -> Vec<u8> {
+    let o: Vec<i64> = folder.to_lowercase().chars().map(|c| c as i64).collect();
+    let n = o.len();
+    let k1 = o.iter().sum::<i64>() & 0xFF;
+    let mut k2: i64 = 0;
+    let mut i = 0;
+    while n >= 1 && i < n - 1 {
+        k2 = k2.wrapping_mul(o[i]).wrapping_sub(o[i + 1]);
+        i += 2;
+    }
+    let k2 = k2 & 0xFF;
+    let mut k3: i64 = 0;
+    let mut i = 1;
+    while n >= 3 && i < n - 3 {
+        k3 *= o[i];
+        k3 /= o[i + 1] + 0x1B; // int(a / b) : troncature vers zero
+        k3 += -0x1B - o[i - 1];
+        i += 3;
+    }
+    let k3 = k3 & 0xFF;
+    let mut k4: i64 = 0x1683;
+    for x in o.iter().skip(1) {
+        k4 -= x;
+    }
+    let k4 = k4 & 0xFF;
+    let mut k5: i64 = 0x42;
+    let mut i = 1;
+    while n >= 4 && i < n - 4 {
+        k5 = (o[i] + 0xF).wrapping_mul(k5).wrapping_mul(o[i - 1] + 0xF).wrapping_add(0x16);
+        i += 4;
+    }
+    let k5 = k5 & 0xFF;
+    let mut k6: i64 = 0x65;
+    let mut i = 0;
+    while n >= 2 && i < n - 2 {
+        k6 -= o[i];
+        i += 2;
+    }
+    let k6 = k6 & 0xFF;
+    let mut k7: i64 = 0xAB;
+    let mut i = 0;
+    while n >= 2 && i < n - 2 {
+        k7 = k7.rem_euclid(o[i]);
+        i += 2;
+    }
+    let k7 = k7 & 0xFF;
+    let mut k8: i64 = 0xAB;
+    for i in 0..n.saturating_sub(1) {
+        k8 = k8 / o[i] + o[i + 1];
+    }
+    let k8 = k8 & 0xFF;
+    [k1, k2, k3, k4, k5, k6, k7, k8].iter().map(|k| k.to_string()).collect::<Vec<_>>().join("-").into_bytes()
+}
+
+fn i32_at(d: &[u8], p: usize) -> Option<i32> {
+    d.get(p..p + 4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+pub fn acd_header(raw: &[u8]) -> Vec<u8> {
+    if raw.len() >= 8 && i32_at(raw, 0).unwrap_or(0) < 0 { raw[..8].to_vec() } else { Vec::new() }
+}
+
+/// Lit data.acd en memoire. only : noms a decoder (les autres sont sautes).
+pub fn read_acd(data: &[u8], folder: &str, only: Option<&[&str]>) -> R<Files> {
+    if data.len() < 12 {
+        return Err("fichier data.acd vide ou tronqué".into());
+    }
+    let mut pos = if i32_at(data, 0).unwrap() < 0 { 8 } else { 0 };
+    let key = acd_key(folder);
+    let kl = key.len();
+    let mut out = Files::new();
+    let bad = || "structure inconnue".to_string();
+    while pos < data.len() {
+        let nl = i32_at(data, pos).ok_or_else(bad)?;
+        if !(0 < nl && nl < 260) {
+            return Err(bad());
+        }
+        pos += 4;
+        let nl = nl as usize;
+        let name_b = data.get(pos..pos + nl).ok_or_else(bad)?;
+        let name = latin1_decode(name_b);
+        pos += nl;
+        let cl = i32_at(data, pos).ok_or_else(bad)?;
+        if cl < 0 || pos + 4 + (cl as usize) * 4 > data.len() {
+            return Err(bad());
+        }
+        pos += 4;
+        let cl = cl as usize;
+        if only.map_or(true, |o| o.contains(&name.as_str())) {
+            let mut v = Vec::with_capacity(cl);
+            for (i, j) in (pos..pos + cl * 4).step_by(4).enumerate() {
+                v.push(data[j].wrapping_sub(key[i % kl]));
+            }
+            out.insert(name, v);
+        }
+        pos += cl * 4;
+    }
+    if only.map_or(true, |o| o.contains(&"car.ini")) {
+        let ci = out.get("car.ini").map(|v| &v[..v.len().min(400)]).unwrap_or(&[]);
+        let printable = ci.iter().filter(|&&c| c == 9 || c == 10 || c == 13 || (32..127).contains(&c)).count();
+        if ci.is_empty() || !ci.contains(&b'[') || (printable as f64) < 0.95 * ci.len() as f64 {
+            return Err("clé de déchiffrement non reconnue (car.ini illisible)".into());
+        }
+    }
+    Ok(out)
+}
+
+/// Fabrique un data.acd (meme format que le jeu). Relire puis reecrire un original redonne les memes octets.
+pub fn pack_acd(files: &Files, folder: &str, header: &[u8]) -> R<Vec<u8>> {
+    let key = acd_key(folder);
+    let kl = key.len();
+    let mut out = header.to_vec();
+    for (name, content) in files {
+        let nb = latin1_encode(name)?;
+        out.extend_from_slice(&(nb.len() as i32).to_le_bytes());
+        out.extend_from_slice(&nb);
+        out.extend_from_slice(&(content.len() as i32).to_le_bytes());
+        out.reserve(content.len() * 4);
+        for (i, b) in content.iter().enumerate() {
+            out.push(b.wrapping_add(key[i % kl]));
+            out.extend_from_slice(&[0, 0, 0]);
+        }
+    }
+    Ok(out)
+}
+
+// --------------------------------------------------------------------------- //
+//  .ini en conservant le format
+// --------------------------------------------------------------------------- //
+const W: &str = r"[\t\n\x0B\x0C\r\x1C-\x1F \x{85}\x{A0}]";
+const NW: &str = r"\t\n\x0B\x0C\r\x1C-\x1F \x{85}\x{A0}";
+
+fn sec_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| Regex::new(&format!(r"^{W}*\[([^\]]+)\]")).unwrap())
+}
+fn key_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| {
+        Regex::new(&format!(r"^({W}*)([^;\[\]={NW}][^=;]*?)({W}*={W}*)([^;\r\n]*?)({W}*)(;.*?)?(\r?\n?)$")).unwrap()
+    })
+}
+fn lut_re() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| {
+        let n = r"-?[0-9]+(?:\.[0-9]+)?|-?\.[0-9]+";
+        Regex::new(&format!(r"^({W}*)({n})({W}*\|{W}*)({n})({W}*(?:;|//).*|{W}*)$")).unwrap()
+    })
+}
+
+pub struct IniRow {
+    pub section: String,
+    pub key: String,
+    pub value: String,
+}
+
+pub fn parse_ini(text: &str) -> Vec<IniRow> {
+    let mut rows = Vec::new();
+    let mut sec = String::new();
+    for line in splitlines_keep(text) {
+        if let Some(m) = sec_re().captures(line) {
+            sec = py_strip(&m[1]).to_string();
+            continue;
+        }
+        if let Some(m) = key_re().captures(line) {
+            rows.push(IniRow { section: sec.clone(), key: py_strip(&m[2]).to_string(), value: py_strip(&m[4]).to_string() });
+        }
+    }
+    rows
+}
+
+pub fn resolve(files: &Files, fname: &str) -> Option<String> {
+    if files.contains_key(fname) {
+        return Some(fname.to_string());
+    }
+    let low = fname.to_lowercase();
+    files.keys().find(|k| k.to_lowercase() == low).cloned()
+}
+
+pub fn get_value(files: &Files, fname: &str, section: &str, key: &str) -> Option<String> {
+    let real = resolve(files, fname)?;
+    let raw = files.get(&real)?;
+    let (s, k) = (section.to_uppercase(), key.to_uppercase());
+    parse_ini(&latin1_decode(raw)).into_iter().find(|r| r.section.to_uppercase() == s && r.key.to_uppercase() == k).map(|r| r.value)
+}
+
+/// Remplace la valeur d'une cle existante. Ok((texte, true)) = remplace, (texte, false) = cle absente.
+pub fn set_ini_value(text: &str, section: &str, key: &str, value: &str) -> R<(String, bool)> {
+    if value.contains('\n') || value.contains('\r') || (value.contains('[') && py_strip(value).starts_with('[')) {
+        return Err("valeur invalide".into());
+    }
+    let lines = splitlines_keep(text);
+    let (s, k) = (section.to_uppercase(), key.to_uppercase());
+    let mut cur = String::new();
+    for (i, line) in lines.iter().enumerate() {
+        if let Some(m) = sec_re().captures(line) {
+            cur = py_strip(&m[1]).to_uppercase();
+            continue;
+        }
+        if cur != s {
+            continue;
+        }
+        if let Some(m) = key_re().captures(line) {
+            if py_strip(&m[2]).to_uppercase() == k {
+                let nl = format!("{}{}{}{}{}{}{}", &m[1], &m[2], &m[3], value, &m[5], m.get(6).map_or("", |x| x.as_str()), &m[7]);
+                let mut out = String::with_capacity(text.len() + value.len());
+                for (j, l) in lines.iter().enumerate() {
+                    out.push_str(if j == i { &nl } else { l });
+                }
+                return Ok((out, true));
+            }
+        }
+    }
+    Ok((text.to_string(), false))
+}
+
+// --------------------------------------------------------------------------- //
+//  .lut
+// --------------------------------------------------------------------------- //
+pub fn parse_lut(text: &str) -> Vec<(f64, f64)> {
+    let mut pts = Vec::new();
+    for line in splitlines(text) {
+        if let Some(m) = lut_re().captures(line) {
+            if let (Ok(a), Ok(b)) = (m[2].parse::<f64>(), m[4].parse::<f64>()) {
+                pts.push((a, b));
+            }
+        }
+    }
+    pts
+}
+
+pub fn scale_lut(text: &str, factor: f64) -> String {
+    let mut out = String::with_capacity(text.len() + 64);
+    for line in splitlines_keep(text) {
+        let body = line.trim_end_matches(['\r', '\n']);
+        let eol = &line[body.len()..];
+        match lut_re().captures(body) {
+            Some(m) => {
+                let v: f64 = m[4].parse().unwrap_or(0.0);
+                out.push_str(&format!("{}{}{}{}{}", &m[1], &m[2], &m[3], fmt2(v * factor), &m[5]));
+            }
+            None => out.push_str(body),
+        }
+        out.push_str(eol);
+    }
+    out
+}
+
+// --------------------------------------------------------------------------- //
+//  Modifications
+// --------------------------------------------------------------------------- //
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Edits {
+    pub ini: IndexMap<String, IndexMap<String, IndexMap<String, String>>>,
+    pub lut: IndexMap<String, String>,
+    pub ops: Vec<(String, f64)>, // scale_lut : (fichier, facteur)
+}
+
+impl Edits {
+    pub fn is_empty(&self) -> bool {
+        self.ini.is_empty() && self.lut.is_empty() && self.ops.is_empty()
+    }
+    pub fn set(&mut self, f: &str, s: &str, k: &str, v: &str) {
+        self.ini.entry(f.into()).or_default().entry(s.into()).or_default().insert(k.into(), v.into());
+    }
+    pub fn remove(&mut self, f: &str, s: &str, k: &str) {
+        if let Some(secs) = self.ini.get_mut(f) {
+            if let Some(kv) = secs.get_mut(s) {
+                kv.shift_remove(k);
+                if kv.is_empty() {
+                    secs.shift_remove(s);
+                }
+            }
+            if secs.is_empty() {
+                self.ini.shift_remove(f);
+            }
+        }
+    }
+    pub fn set_scale(&mut self, f: &str, factor: f64) {
+        self.ops.retain(|(x, _)| x != f);
+        if (factor - 1.0).abs() > 1e-9 {
+            self.ops.push((f.to_string(), factor));
+        }
+    }
+    pub fn get_scale(&self, f: &str) -> f64 {
+        self.ops.iter().find(|(x, _)| x == f).map(|(_, v)| *v).unwrap_or(1.0)
+    }
+    pub fn count(&self) -> usize {
+        self.ini.values().flat_map(|s| s.values()).map(|k| k.len()).sum::<usize>() + self.lut.len() + self.ops.len()
+    }
+    pub fn to_json(&self) -> Value {
+        let mut ini = Map::new();
+        for (f, secs) in &self.ini {
+            let mut sm = Map::new();
+            for (s, kv) in secs {
+                sm.insert(s.clone(), Value::Object(kv.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect()));
+            }
+            ini.insert(f.clone(), Value::Object(sm));
+        }
+        json!({
+            "ini": ini,
+            "lut": Value::Object(self.lut.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect()),
+            "ops": self.ops.iter().map(|(f, x)| json!({"type": "scale_lut", "file": f, "factor": x})).collect::<Vec<_>>(),
+        })
+    }
+}
+
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().map_or(true, |x| x != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(o)) => !o.is_empty(),
+    }
+}
+
+/// Valide des edits venant d'ailleurs (preset, interface).
+pub fn sanitize_edits(e: &Value) -> R<Edits> {
+    let o = e.as_object().ok_or("modifications invalides")?;
+    let mut out = Edits::default();
+    if truthy(o.get("ini")) {
+        let ini = o["ini"].as_object().ok_or("modifications invalides")?;
+        for (fname, secs) in ini {
+            let secs = match secs.as_object() {
+                Some(s) if safe_name(fname) => s,
+                _ => return Err(format!("fichier invalide : {fname}")),
+            };
+            for (sec, kv) in secs {
+                let kv = kv.as_object().ok_or("section invalide")?;
+                for (k, v) in kv {
+                    let v = py_strip(&py_str(v)).to_string();
+                    let ks = format!("{k}{sec}");
+                    if v.contains(['\r', '\n', '\0']) || ks.contains(['\r', '\n', '=', '[', ']', '\0']) {
+                        return Err(format!("valeur invalide : {fname} [{sec}] {k}"));
+                    }
+                    out.set(fname, sec, k, &v);
+                }
+            }
+        }
+    }
+    if truthy(o.get("lut")) {
+        let lut = o["lut"].as_object().ok_or("modifications invalides")?;
+        for (fname, text) in lut {
+            match text.as_str() {
+                Some(t) if safe_name(fname) && t.chars().count() <= 2_000_000 => {
+                    out.lut.insert(fname.clone(), t.to_string());
+                }
+                _ => return Err(format!("fichier invalide : {fname}")),
+            }
+        }
+    }
+    if truthy(o.get("ops")) {
+        let ops = o["ops"].as_array().ok_or("modifications invalides")?;
+        for op in ops {
+            let op = op.as_object().ok_or("opération inconnue")?;
+            let file = op.get("file").and_then(|v| v.as_str()).unwrap_or("");
+            if op.get("type").and_then(|v| v.as_str()) == Some("scale_lut") && safe_name(file) {
+                let f = py_float(op.get("factor").ok_or("'factor'")?)?;
+                if !(0.05..=10.0).contains(&f) {
+                    return Err("facteur hors limites".into());
+                }
+                out.ops.push((file.to_string(), f));
+            } else {
+                return Err("operation inconnue".into());
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn power_file(files: &Files) -> Option<String> {
+    if let Some(name) = get_value(files, "engine.ini", "HEADER", "POWER_CURVE") {
+        let name = py_strip(&name).to_lowercase();
+        if let Some(c) = files.keys().find(|c| c.to_lowercase() == name) {
+            return Some(c.clone());
+        }
+    }
+    if files.contains_key("power.lut") { Some("power.lut".into()) } else { None }
+}
+
+/// Applique les modifications. Retourne (fichiers, elements ignores).
+pub fn build_files(base: &Files, edits: &Edits) -> R<(Files, Vec<String>)> {
+    let mut files = base.clone();
+    let mut skipped = Vec::new();
+    for (fname, secs) in &edits.ini {
+        let fname = resolve(&files, fname).unwrap_or_else(|| fname.clone());
+        let Some(raw) = files.get(&fname) else {
+            skipped.push(format!("{fname} (fichier absent)"));
+            continue;
+        };
+        let mut text = latin1_decode(raw);
+        for (sec, kv) in secs {
+            for (k, v) in kv {
+                let st = match set_ini_value(&text, sec, k, v) {
+                    Ok((t, found)) => {
+                        text = t;
+                        found
+                    }
+                    Err(_) => false,
+                };
+                if !st {
+                    skipped.push(format!("{fname} [{sec}] {k}"));
+                }
+            }
+        }
+        files.insert(fname, latin1_encode(&text)?);
+    }
+    for (fname, text) in &edits.lut {
+        if safe_name(fname) {
+            let real = resolve(&files, fname).unwrap_or_else(|| fname.clone());
+            files.insert(real, latin1_encode(text)?);
+        }
+    }
+    for (f0, factor) in &edits.ops {
+        let f = resolve(&files, f0).unwrap_or_else(|| f0.clone());
+        if let Some(raw) = files.get(&f) {
+            let t = scale_lut(&latin1_decode(raw), *factor);
+            files.insert(f, latin1_encode(&t)?);
+        } else {
+            skipped.push(format!("{f} (fichier absent)"));
+        }
+    }
+    Ok((files, skipped))
+}
+
+// --------------------------------------------------------------------------- //
+//  Aide et schema des reglages rapides
+// --------------------------------------------------------------------------- //
+fn help(key: &str) -> &'static str {
+    match key {
+        "TOTALMASS" => "Poids de la voiture avec le pilote, sans essence. Moins de kilos : elle freine, tourne et accélère mieux.",
+        "LIMITER" => "Régime maximum avant la coupure. Le monter ne sert que si la courbe de couple va jusque-là.",
+        "MINIMUM" => "Régime de ralenti.",
+        "INERTIA@engine.ini" => "Inertie du moteur : plus elle est haute, plus le moteur prend et perd ses tours lentement.",
+        "DEFAULT_TURBO_ADJUSTMENT" => "Position par défaut du réglage de turbo, si la voiture en a un (1 = pleine pression).",
+        "MAX_BOOST" => "Pression maximale du turbo, en bar. Le couple est multiplié par 1 + la pression. La wastegate plafonne la pression : on monte souvent les deux ensemble.",
+        "WASTEGATE" => "Pression à laquelle la soupape s'ouvre pour limiter le turbo. Plus haut : le turbo peut monter plus haut.",
+        "CG_LOCATION" => "Part du poids sur l'avant (0.5 = 50 %). Plus de poids devant : la voiture a tendance à pousser tout droit.",
+        "ARB" => "Barre antiroulis. Plus raide : la voiture penche moins. Plus raide devant : elle pousse ; plus raide derrière : l'arrière décroche plus vite.",
+        "SPRING_RATE" => "Raideur du ressort. Plus raide : la caisse bouge moins, mais la voiture saute plus sur les bosses.",
+        "DAMP_BUMP" => "Amortisseur en compression, mouvements lents (roulis, plongée).",
+        "DAMP_FAST_BUMP" => "Amortisseur en compression, chocs rapides (vibreurs, bosses sèches).",
+        "DAMP_REBOUND" => "Amortisseur en détente, mouvements lents. En général plus fort que la compression.",
+        "DAMP_FAST_REBOUND" => "Amortisseur en détente, chocs rapides.",
+        "ROD_LENGTH" => "Hauteur de caisse. Plus petit : voiture plus basse, moins de roulis, mais elle peut toucher le sol.",
+        "TOE_OUT" => "Pincement, en mètres. Positif : plus vive en entrée de virage, moins stable en ligne droite.",
+        "STATIC_CAMBER" => "Carrossage de base, en degrés. Négatif : le haut de la roue penche vers l'intérieur. Un peu de négatif donne du grip en virage ; trop en fait perdre au freinage et à l'accélération.",
+        "CAMBER_MIN" => "Carrossage le plus négatif que tu peux choisir dans le menu Réglages du jeu. L'app l'élargit toute seule si ton carrossage de base dépasse.",
+        "CAMBER_MAX" => "Carrossage le plus positif que tu peux choisir dans le menu Réglages du jeu.",
+        "BUMP_STOP_RATE" => "Raideur de la butée en fin de course de suspension.",
+        "DY0" => "Grip latéral de la gomme (en virage).",
+        "DX0" => "Grip longitudinal de la gomme (accélération et freinage).",
+        "WIDTH" => "Largeur du pneu, en mètres.",
+        "RADIUS" => "Rayon du pneu, en mètres. Plus grand : plus de vitesse pour le même régime.",
+        "RATE" => "Raideur verticale du pneu.",
+        "MAX_TORQUE" => "Force maximale du freinage. Plus haut : freine plus fort, jusqu'au blocage des roues.",
+        "FRONT_SHARE" => "Part du freinage à l'avant (0.6 = 60 %). Plus devant : plus stable, mais l'avant bloque plus vite.",
+        "HANDBRAKE_TORQUE" => "Force du frein à main.",
+        "FINAL" => "Rapport final. Plus haut : accélère plus fort, vitesse max plus basse.",
+        "GEAR" => "Rapport de cette vitesse. Plus haut : vitesse plus courte.",
+        "POWER@DIFFERENTIAL" => "Blocage du différentiel à l'accélération (0 = ouvert, 1 = bloqué). Plus bloqué : meilleure motricité, mais la voiture pousse.",
+        "COAST@DIFFERENTIAL" => "Blocage du différentiel au lever de pied (0 = ouvert, 1 = bloqué). Plus bloqué : plus stable, moins vif en entrée.",
+        "PRELOAD" => "Précharge du différentiel, en Nm.",
+        _ => "",
+    }
+}
+
+fn group_help(g: &str) -> &'static str {
+    match g {
+        "Poids" => "Le poids joue sur tout : accélération, freinage, tenue de route.",
+        "Moteur" => "Le moteur lui-même. La puissance se règle dans la carte de la courbe de couple.",
+        "Suspensions · général" => "Réglages communs aux deux essieux.",
+        "Suspensions · avant" | "Suspensions · arrière" => "Ressorts et amortisseurs. Plus raide : moins de mouvements de caisse, moins de confort.",
+        "Pneus · gomme par défaut" => "Seule la gomme par défaut est ici. Les autres se règlent dans Avancé, fichier tyres.ini.",
+        "Freins" => "Force et répartition du freinage.",
+        "Transmission" => "Rapports de boîte et différentiel. Plus long : vitesse max. Plus court : accélération.",
+        "Géométrie" => "Carrossage et pincement. La plage réglable en jeu suit automatiquement le carrossage choisi.",
+        _ => "",
+    }
+}
+
+fn help_for(sec: &str, key: &str) -> &'static str {
+    let k = key.to_uppercase();
+    if k.starts_with("GEAR_") {
+        return help("GEAR");
+    }
+    let a = help(&format!("{k}@{}", sec.to_uppercase()));
+    if !a.is_empty() {
+        return a;
+    }
+    if sec.to_uppercase() == "ENGINE_DATA" {
+        let b = help(&format!("{k}@engine.ini"));
+        if !b.is_empty() {
+            return b;
+        }
+    }
+    help(&k)
+}
+
+#[derive(Clone)]
+pub struct Field {
+    pub label: String,
+    pub file: String,
+    pub sec: String,
+    pub key: String,
+    pub unit: String,
+    pub help: String,
+}
+
+fn q(label: &str, file: &str, sec: &str, key: &str, unit: &str) -> Field {
+    Field { label: label.into(), file: file.into(), sec: sec.into(), key: key.into(), unit: unit.into(), help: help_for(sec, key).into() }
+}
+
+pub struct Group {
+    pub name: String,
+    pub help: String,
+    pub fields: Vec<(Field, String)>, // (champ avec nom de fichier reel, valeur d'origine)
+}
+
+pub fn quick_schema(files: &Files) -> Vec<Group> {
+    let mut engine = vec![
+        q("Limiteur de régime", "engine.ini", "ENGINE_DATA", "LIMITER", "tr/min"),
+        q("Ralenti", "engine.ini", "ENGINE_DATA", "MINIMUM", "tr/min"),
+        q("Inertie moteur", "engine.ini", "ENGINE_DATA", "INERTIA", ""),
+        q("Réglage turbo par défaut", "engine.ini", "ENGINE_DATA", "DEFAULT_TURBO_ADJUSTMENT", ""),
+    ];
+    for i in 0..4 {
+        let t = format!("TURBO_{i}");
+        engine.push(q(&format!("Turbo {} · pression max", i + 1), "engine.ini", &t, "MAX_BOOST", "bar"));
+        engine.push(q(&format!("Turbo {} · wastegate", i + 1), "engine.ini", &t, "WASTEGATE", "bar"));
+    }
+    let mut arb_f = q("Barre antiroulis avant", "suspensions.ini", "ARB", "FRONT", "Nm");
+    let mut arb_r = q("Barre antiroulis arrière", "suspensions.ini", "ARB", "REAR", "Nm");
+    arb_f.help = help("ARB").into();
+    arb_r.help = help("ARB").into();
+    let mut groups: Vec<(&str, Vec<Field>)> = vec![
+        ("Poids", vec![q("Masse totale", "car.ini", "BASIC", "TOTALMASS", "kg")]),
+        ("Moteur", engine),
+        ("Suspensions · général", vec![q("Répartition de masse avant", "suspensions.ini", "BASIC", "CG_LOCATION", "ratio"), arb_f, arb_r]),
+    ];
+    for (axle, name) in [("FRONT", "Suspensions · avant"), ("REAR", "Suspensions · arrière")] {
+        groups.push((
+            name,
+            vec![
+                q("Raideur du ressort", "suspensions.ini", axle, "SPRING_RATE", "N/m"),
+                q("Compression lente", "suspensions.ini", axle, "DAMP_BUMP", "Ns/m"),
+                q("Compression rapide", "suspensions.ini", axle, "DAMP_FAST_BUMP", "Ns/m"),
+                q("Détente lente", "suspensions.ini", axle, "DAMP_REBOUND", "Ns/m"),
+                q("Détente rapide", "suspensions.ini", axle, "DAMP_FAST_REBOUND", "Ns/m"),
+                q("Hauteur de caisse", "suspensions.ini", axle, "ROD_LENGTH", "m"),
+                q("Butée de suspension", "suspensions.ini", axle, "BUMP_STOP_RATE", "N/m"),
+            ],
+        ));
+    }
+    let mut geo = vec![
+        q("Carrossage avant", "suspensions.ini", "FRONT", "STATIC_CAMBER", "°"),
+        q("Carrossage arrière", "suspensions.ini", "REAR", "STATIC_CAMBER", "°"),
+        q("Pincement avant", "suspensions.ini", "FRONT", "TOE_OUT", "m"),
+        q("Pincement arrière", "suspensions.ini", "REAR", "TOE_OUT", "m"),
+    ];
+    for (sec, name) in [("CAMBER_LF", "avant"), ("CAMBER_LR", "arrière")] {
+        let mut a = q(&format!("Plage en jeu {name} · mini"), "setup.ini", sec, "MIN", "°");
+        a.help = help("CAMBER_MIN").into();
+        let mut b = q(&format!("Plage en jeu {name} · maxi"), "setup.ini", sec, "MAX", "°");
+        b.help = help("CAMBER_MAX").into();
+        geo.push(a);
+        geo.push(b);
+    }
+    groups.push(("Géométrie", geo));
+    let mut tyres = vec![];
+    for (axle, name) in [("FRONT", "Avant"), ("REAR", "Arrière")] {
+        tyres.push(q(&format!("{name} · grip latéral"), "tyres.ini", axle, "DY0", ""));
+        tyres.push(q(&format!("{name} · grip longitudinal"), "tyres.ini", axle, "DX0", ""));
+        tyres.push(q(&format!("{name} · largeur"), "tyres.ini", axle, "WIDTH", "m"));
+        tyres.push(q(&format!("{name} · rayon"), "tyres.ini", axle, "RADIUS", "m"));
+        tyres.push(q(&format!("{name} · raideur"), "tyres.ini", axle, "RATE", "N/m"));
+    }
+    groups.push(("Pneus · gomme par défaut", tyres));
+    groups.push((
+        "Freins",
+        vec![
+            q("Couple de freinage max", "brakes.ini", "DATA", "MAX_TORQUE", "Nm"),
+            q("Répartition avant", "brakes.ini", "DATA", "FRONT_SHARE", "ratio"),
+            q("Frein à main", "brakes.ini", "DATA", "HANDBRAKE_TORQUE", "Nm"),
+        ],
+    ));
+    let mut gears = vec![q("Rapport final", "drivetrain.ini", "GEARS", "FINAL", "")];
+    for i in 1..9 {
+        gears.push(q(&format!("Rapport {i}"), "drivetrain.ini", "GEARS", &format!("GEAR_{i}"), ""));
+    }
+    gears.push(q("Différentiel · accélération", "drivetrain.ini", "DIFFERENTIAL", "POWER", ""));
+    gears.push(q("Différentiel · décélération", "drivetrain.ini", "DIFFERENTIAL", "COAST", ""));
+    gears.push(q("Différentiel · précharge", "drivetrain.ini", "DIFFERENTIAL", "PRELOAD", "Nm"));
+    groups.push(("Transmission", gears));
+    let mut out = vec![];
+    for (gname, fields) in groups {
+        let mut rows = vec![];
+        for f in fields {
+            if let Some(v) = get_value(files, &f.file, &f.sec, &f.key) {
+                let mut f2 = f.clone();
+                f2.file = resolve(files, &f.file).unwrap_or(f.file.clone());
+                rows.push((f2, v));
+            }
+        }
+        if !rows.is_empty() {
+            out.push(Group { name: gname.into(), help: group_help(gname).into(), fields: rows });
+        }
+    }
+    out
+}
+
+fn friendly_labels(files: &Files) -> IndexMap<(String, String, String), String> {
+    let mut out = IndexMap::new();
+    for g in quick_schema(files) {
+        for (f, _) in g.fields {
+            out.insert((f.file.clone(), f.sec.to_uppercase(), f.key.to_uppercase()), format!("{} · {}", g.name, f.label));
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug)]
+pub struct Change {
+    pub label: String,
+    pub before: String,
+    pub after: String,
+}
+
+pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
+    let labels = friendly_labels(base);
+    let mut out = vec![];
+    let only_ini = Edits { ini: edits.ini.clone(), ..Default::default() };
+    let (files, _) = build_files(base, &only_ini)?;
+    for (fname, secs) in &edits.ini {
+        let real = resolve(base, fname).unwrap_or_else(|| fname.clone());
+        for (sec, kv) in secs {
+            for k in kv.keys() {
+                let (Some(before), Some(after)) = (get_value(base, &real, sec, k), get_value(&files, &real, sec, k)) else { continue };
+                let label = labels
+                    .get(&(real.clone(), sec.to_uppercase(), k.to_uppercase()))
+                    .cloned()
+                    .unwrap_or_else(|| format!("{real} · [{sec}] {k}"));
+                out.push(Change { label, before, after });
+            }
+        }
+    }
+    for (f, factor) in &edits.ops {
+        out.push(Change { label: format!("Puissance · courbe de couple ({f})"), before: "100 %".into(), after: format!("{} %", fmt0(factor * 100.0)) });
+    }
+    for fname in edits.lut.keys() {
+        out.push(Change { label: format!("Fichier {fname}"), before: "origine".into(), after: "modifié à la main".into() });
+    }
+    Ok(out)
+}
+
+pub fn changes_json(c: &[Change]) -> Value {
+    Value::Array(c.iter().map(|x| json!({"label": x.label, "before": x.before, "after": x.after})).collect())
+}
+
+// --------------------------------------------------------------------------- //
+//  Operations (presets et reglages guides)
+// --------------------------------------------------------------------------- //
+#[derive(Clone, Debug, PartialEq)]
+pub enum SetVal {
+    Text(String),
+    Num(f64),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Op {
+    Ini { kind: String, file: String, sec: String, key: String, factor: f64, delta: f64, value: Option<SetVal>, min: Option<f64>, max: Option<f64> },
+    ScaleLut { file: Option<String>, factor: f64 },
+    LutText { file: String, text: String },
+}
+
+fn ini_op(kind: &str, file: &str, sec: &str, key: &str) -> Op {
+    Op::Ini { kind: kind.into(), file: file.into(), sec: sec.into(), key: key.into(), factor: 1.0, delta: 0.0, value: None, min: None, max: None }
+}
+fn scale(file: &str, sec: &str, key: &str, f: f64) -> Op {
+    let mut o = ini_op("scale", file, sec, key);
+    if let Op::Ini { factor, .. } = &mut o {
+        *factor = f;
+    }
+    o
+}
+fn add(file: &str, sec: &str, key: &str, d: f64, mx: Option<f64>) -> Op {
+    let mut o = ini_op("add", file, sec, key);
+    if let Op::Ini { delta, max, .. } = &mut o {
+        *delta = d;
+        *max = mx;
+    }
+    o
+}
+fn set_num(file: &str, sec: &str, key: &str, v: f64) -> Op {
+    let mut o = ini_op("set", file, sec, key);
+    if let Op::Ini { value, .. } = &mut o {
+        *value = Some(SetVal::Num(v));
+    }
+    o
+}
+fn both_scale(file: &str, key: &str, f: f64) -> Vec<Op> {
+    ["FRONT", "REAR"].iter().map(|s| scale(file, s, key, f)).collect()
+}
+fn both_add(file: &str, key: &str, d: f64) -> Vec<Op> {
+    ["FRONT", "REAR"].iter().map(|s| add(file, s, key, d, None)).collect()
+}
+
+impl Op {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Op::ScaleLut { file, factor } => {
+                let mut m = Map::new();
+                m.insert("type".into(), "scale_lut".into());
+                m.insert("factor".into(), json!(factor));
+                if let Some(f) = file {
+                    m.insert("file".into(), f.clone().into());
+                }
+                Value::Object(m)
+            }
+            Op::LutText { file, text } => json!({"type": "lut_text", "file": file, "text": text}),
+            Op::Ini { kind, file, sec, key, factor, delta, value, min, max } => {
+                let mut m = Map::new();
+                m.insert("type".into(), kind.clone().into());
+                m.insert("file".into(), file.clone().into());
+                m.insert("sec".into(), sec.clone().into());
+                m.insert("key".into(), key.clone().into());
+                match kind.as_str() {
+                    "scale" => {
+                        m.insert("factor".into(), json!(factor));
+                    }
+                    "add" => {
+                        m.insert("delta".into(), json!(delta));
+                    }
+                    _ => {
+                        m.insert(
+                            "value".into(),
+                            match value {
+                                Some(SetVal::Text(t)) => Value::String(t.clone()),
+                                Some(SetVal::Num(x)) => json!(x),
+                                None => Value::Null,
+                            },
+                        );
+                    }
+                }
+                if let Some(x) = min {
+                    m.insert("min".into(), json!(x));
+                }
+                if let Some(x) = max {
+                    m.insert("max".into(), json!(x));
+                }
+                Value::Object(m)
+            }
+        }
+    }
+}
+
+pub fn ops_json(ops: &[Op]) -> Value {
+    Value::Array(ops.iter().map(|o| o.to_json()).collect())
+}
+
+pub struct Guided {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub tag: &'static str,
+    pub tagline: &'static str,
+    pub effects: &'static [&'static str],
+    pub note: &'static str,
+    pub ops: Vec<Op>,
+}
+
+pub fn guided() -> &'static Vec<Guided> {
+    static G: OnceLock<Vec<Guided>> = OnceLock::new();
+    G.get_or_init(|| {
+        let s = "suspensions.ini";
+        let arb = |f: f64| -> Vec<Op> { ["FRONT", "REAR"].iter().map(|k| scale(s, "ARB", k, f)).collect() };
+        let cat = |v: Vec<Vec<Op>>| -> Vec<Op> { v.into_iter().flatten().collect() };
+        vec![
+            Guided {
+                id: "lower", name: "Rabaisser la voiture", tag: "Suspensions",
+                tagline: "Caisse plus basse, moins de roulis en virage.",
+                effects: &["Environ 2 cm plus bas", "Moins de roulis", "Un peu plus ferme sur les bosses"],
+                note: "Trop bas, la voiture touche le sol sur les bosses. Commence doucement.",
+                ops: cat(vec![both_add(s, "ROD_LENGTH", -0.02), both_scale(s, "SPRING_RATE", 1.20), both_scale(s, "DAMP_BUMP", 1.15),
+                    both_scale(s, "DAMP_REBOUND", 1.15), both_scale(s, "DAMP_FAST_BUMP", 1.10), both_scale(s, "DAMP_FAST_REBOUND", 1.10), arb(1.2)]),
+            },
+            Guided {
+                id: "antiroll", name: "Moins de roulis", tag: "Suspensions",
+                tagline: "La caisse penche moins en virage, sans changer la hauteur.",
+                effects: &["Penche beaucoup moins", "Direction plus directe", "Un peu moins confortable"],
+                note: "",
+                ops: cat(vec![arb(1.5), both_scale(s, "SPRING_RATE", 1.15), both_scale(s, "DAMP_BUMP", 1.10), both_scale(s, "DAMP_REBOUND", 1.15)]),
+            },
+            Guided {
+                id: "soft", name: "Plus souple", tag: "Suspensions",
+                tagline: "Encaisse mieux les bosses et les vibreurs.",
+                effects: &["Suspension plus souple", "Meilleure adhérence sur sol bosselé", "Plus de roulis"],
+                note: "",
+                ops: cat(vec![both_scale(s, "SPRING_RATE", 0.80), both_scale(s, "DAMP_BUMP", 0.85), both_scale(s, "DAMP_REBOUND", 0.85),
+                    both_scale(s, "DAMP_FAST_BUMP", 0.9), both_scale(s, "DAMP_FAST_REBOUND", 0.9), arb(0.75), both_add(s, "ROD_LENGTH", 0.01)]),
+            },
+            Guided {
+                id: "camber", name: "Plus de carrossage", tag: "Géométrie",
+                tagline: "Roues plus inclinées : plus de grip en virage, look plus « stance ».",
+                effects: &["Environ 1° de carrossage négatif en plus, avant et arrière", "Plage réglable en jeu élargie d'autant"],
+                note: "Au-delà de -4°, la voiture perd du freinage et de la motricité.",
+                ops: {
+                    let mut v = both_add(s, "STATIC_CAMBER", -1.0);
+                    for k in ["CAMBER_LF", "CAMBER_RF", "CAMBER_LR", "CAMBER_RR"] {
+                        v.push(add("setup.ini", k, "MIN", -1.0, None));
+                    }
+                    v
+                },
+            },
+            Guided {
+                id: "stable", name: "Plus stable", tag: "Équilibre",
+                tagline: "L'arrière décroche moins. Utile si la voiture part en tête-à-queue.",
+                effects: &["Arrière plus planté", "Freinage plus stable", "Un peu plus de sous-virage"],
+                note: "Le résultat dépend de chaque voiture.",
+                ops: vec![scale(s, "ARB", "REAR", 0.80), scale(s, "ARB", "FRONT", 1.10), add("brakes.ini", "DATA", "FRONT_SHARE", 0.02, Some(0.85))],
+            },
+            Guided {
+                id: "grip", name: "Plus de grip", tag: "Pneus",
+                tagline: "Plus d'adhérence en virage, à l'accélération et au freinage.",
+                effects: &["Plus d'adhérence partout", "Plus facile à conduire"],
+                note: "On s'éloigne de la physique d'origine.",
+                ops: cat(vec![both_scale("tyres.ini", "DY0", 1.08), both_scale("tyres.ini", "DX0", 1.08)]),
+            },
+            Guided {
+                id: "power", name: "Plus de puissance", tag: "Moteur",
+                tagline: "Le moteur pousse plus fort sur toute la plage.",
+                effects: &["Environ 15 % de puissance en plus"],
+                note: "Sur une turbo, c'est la courbe hors turbo qui est multipliée.",
+                ops: vec![Op::ScaleLut { file: None, factor: 1.15 }],
+            },
+            Guided {
+                id: "light", name: "Plus légère", tag: "Poids",
+                tagline: "Moins de kilos : accélère, freine et tourne mieux.",
+                effects: &["Environ 10 % de poids en moins"],
+                note: "",
+                ops: vec![scale("car.ini", "BASIC", "TOTALMASS", 0.90)],
+            },
+            Guided {
+                id: "brakes", name: "Freinage plus fort", tag: "Freins",
+                tagline: "Distances de freinage plus courtes.",
+                effects: &["Environ 25 % de freinage en plus"],
+                note: "Trop de freinage bloque les roues.",
+                ops: vec![scale("brakes.ini", "DATA", "MAX_TORQUE", 1.25)],
+            },
+            Guided {
+                id: "drift", name: "Drift", tag: "Drift",
+                tagline: "L'arrière glisse plus facilement, avec un peu plus de puissance.",
+                effects: &["Moins de grip arrière", "Différentiel plus bloqué", "Puissance en hausse"],
+                note: "À ajuster selon la voiture. Peu d'effet sur une traction.",
+                ops: vec![
+                    scale("tyres.ini", "REAR", "DY0", 0.88), scale("tyres.ini", "REAR", "DX0", 0.95), scale(s, "ARB", "REAR", 1.40),
+                    set_num("drivetrain.ini", "DIFFERENTIAL", "POWER", 0.85), set_num("drivetrain.ini", "DIFFERENTIAL", "COAST", 0.60),
+                    Op::ScaleLut { file: None, factor: 1.20 },
+                ],
+            },
+        ]
+    })
+}
+
+pub fn guided_list() -> Value {
+    Value::Array(
+        guided()
+            .iter()
+            .map(|g| json!({"id": g.id, "name": g.name, "tag": g.tag, "tagline": g.tagline, "effects": g.effects, "note": g.note}))
+            .collect(),
+    )
+}
+
+pub const LEVELS: [(&str, f64); 3] = [("leger", 0.5), ("normal", 1.0), ("fort", 1.6)];
+pub fn level_mult(l: &str) -> Option<f64> {
+    LEVELS.iter().find(|(k, _)| *k == l).map(|(_, v)| *v)
+}
+
+pub struct OpsResult {
+    pub edits: Edits,
+    pub changes: Vec<Value>,
+    pub skipped: Vec<String>,
+}
+
+/// stack=false : calcule depuis l'origine (resultat identique si on recommence).
+/// stack=true : s'ajoute aux modifs actuelles.
+pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) -> R<OpsResult> {
+    let cur_edits = cur.clone();
+    let mut new = cur_edits.clone();
+    let (files_now, _) = build_files(base, &new)?;
+    let mut skipped = vec![];
+    for op in ops {
+        match op {
+            Op::ScaleLut { file, factor } => {
+                let pf = match file {
+                    Some(f) => resolve(base, f),
+                    None => power_file(base),
+                };
+                let Some(pf) = pf else {
+                    skipped.push("Courbe de couple introuvable".into());
+                    continue;
+                };
+                let curf = if stack { new.get_scale(&pf) } else { 1.0 };
+                new.set_scale(&pf, (curf * (1.0 + (factor - 1.0) * mult)).clamp(0.5, 3.0));
+            }
+            Op::LutText { file, text } => {
+                let Some(pf) = resolve(base, file) else {
+                    skipped.push(format!("{file} (fichier absent)"));
+                    continue;
+                };
+                new.lut.insert(pf.clone(), text.clone());
+                new.ops.retain(|(f, _)| f != &pf);
+            }
+            Op::Ini { kind, file, sec, key, factor, delta, value, min, max } => {
+                let fname = resolve(base, file);
+                let v0 = fname.as_ref().and_then(|f| get_value(base, f, sec, key));
+                let v = if stack && v0.is_some() { get_value(&files_now, fname.as_ref().unwrap(), sec, key) } else { v0.clone() };
+                let Some(v) = v else {
+                    skipped.push(format!("{file} [{sec}] {key}"));
+                    continue;
+                };
+                let fname = fname.unwrap();
+                let x = num(&v);
+                let newv = if kind == "set" && matches!(value, Some(SetVal::Text(t)) if num(t).is_none()) {
+                    match value {
+                        Some(SetVal::Text(t)) => t.clone(),
+                        _ => unreachable!(),
+                    }
+                } else if let Some(x) = x {
+                    let mut nx = match kind.as_str() {
+                        "scale" => x * (1.0 + (factor - 1.0) * mult),
+                        "add" => x + delta * mult,
+                        _ => {
+                            let target = match value {
+                                Some(SetVal::Num(n)) => *n,
+                                Some(SetVal::Text(t)) => num(t).unwrap_or(0.0),
+                                None => return Err("valeur manquante".into()),
+                            };
+                            x + (target - x) * mult.clamp(0.0, 1.0)
+                        }
+                    };
+                    if let Some(m) = max {
+                        nx = nx.min(*m);
+                    }
+                    if let Some(m) = min {
+                        nx = nx.max(*m);
+                    }
+                    fmt_like(&v, nx)
+                } else {
+                    skipped.push(format!("{file} [{sec}] {key}"));
+                    continue;
+                };
+                let v0s = v0.clone().unwrap_or_default();
+                let same = py_strip(&v0s) == py_strip(&newv)
+                    || matches!((num(&v0s), num(&newv)), (Some(a), Some(b)) if (a - b).abs() < 1e-12);
+                if same {
+                    new.remove(&fname, &sec.to_uppercase(), &key.to_uppercase());
+                } else {
+                    new.set(&fname, &sec.to_uppercase(), &key.to_uppercase(), &newv);
+                }
+            }
+        }
+    }
+    let cur_l = describe_changes(base, &cur_edits)?;
+    let new_l = describe_changes(base, &new)?;
+    let cur_after: IndexMap<String, String> = cur_l.iter().map(|c| (c.label.clone(), c.after.clone())).collect();
+    let cur_origin: IndexMap<String, String> = cur_l.iter().map(|c| (c.label.clone(), c.before.clone())).collect();
+    let new_map: IndexMap<String, Change> = new_l.iter().map(|c| (c.label.clone(), c.clone())).collect();
+    let mut labels: Vec<String> = new_map.keys().cloned().collect();
+    labels.extend(cur_after.keys().filter(|l| !new_map.contains_key(*l)).cloned());
+    let mut changes = vec![];
+    for label in labels {
+        let (origin, after) = match new_map.get(&label) {
+            Some(c) => (c.before.clone(), c.after.clone()),
+            None => (cur_origin[&label].clone(), cur_origin[&label].clone()),
+        };
+        let prev = cur_after.get(&label).cloned().unwrap_or_else(|| origin.clone());
+        if prev != after {
+            changes.push(json!({"label": label, "origin": origin, "before": prev, "after": after}));
+        }
+    }
+    Ok(OpsResult { edits: new, changes, skipped })
+}
+
+pub fn apply_guided(base: &Files, edits: &Edits, id: &str, level: &Value) -> R<OpsResult> {
+    let g = guided().iter().find(|g| g.id == id).ok_or("réglage guidé inconnu")?;
+    let mult = match level {
+        Value::String(s) if level_mult(s).is_some() => level_mult(s).unwrap(),
+        other => {
+            let m = py_float(other).map_err(|_| "intensité invalide".to_string())?;
+            if m.is_nan() || !(-1.0..=3.0).contains(&m) {
+                return Err("intensité hors limites".into());
+            }
+            m
+        }
+    };
+    apply_ops(base, edits, &g.ops, mult, false)
+}
+
+// --------------------------------------------------------------------------- //
+//  Presets
+// --------------------------------------------------------------------------- //
+const DELTA_KEYS: [&str; 5] = ["ROD_LENGTH", "TOE_OUT", "STATIC_CAMBER", "CG_LOCATION", "FRONT_SHARE"];
+
+fn round10(x: f64) -> f64 {
+    format!("{:.10}", x).parse().unwrap_or(x)
+}
+
+pub fn edits_to_ops(base: &Files, edits: &Edits, mode: &str) -> (Vec<Op>, Vec<String>) {
+    let (mut ops, mut notes) = (vec![], vec![]);
+    for (fname, secs) in &edits.ini {
+        let real = resolve(base, fname).unwrap_or_else(|| fname.clone());
+        for (sec, kv) in secs {
+            for (k, v) in kv {
+                let b = get_value(base, &real, sec, k);
+                let nb = b.as_deref().and_then(num);
+                let nv = num(v);
+                let (su, ku) = (sec.to_uppercase(), k.to_uppercase());
+                let mut op = ini_op("set", &real, &su, &ku);
+                if mode == "exact" || nb.is_none() || nv.is_none() {
+                    if let Op::Ini { value, .. } = &mut op {
+                        *value = Some(match nv {
+                            Some(n) => SetVal::Num(n),
+                            None => SetVal::Text(v.clone()),
+                        });
+                    }
+                } else {
+                    let (nb, nv) = (nb.unwrap(), nv.unwrap());
+                    if DELTA_KEYS.contains(&ku.as_str()) || (su == "DIFFERENTIAL" && (ku == "POWER" || ku == "COAST")) || nb.abs() < 1e-12 {
+                        op = add(&real, &su, &ku, round10(nv - nb), None);
+                    } else {
+                        op = scale(&real, &su, &ku, round10(nv / nb));
+                    }
+                }
+                ops.push(op);
+            }
+        }
+    }
+    for (f, factor) in &edits.ops {
+        ops.push(Op::ScaleLut { file: if mode == "relative" { None } else { Some(f.clone()) }, factor: *factor });
+    }
+    for (fname, text) in &edits.lut {
+        if mode == "exact" {
+            ops.push(Op::LutText { file: fname.clone(), text: text.clone() });
+        } else {
+            notes.push(format!("{fname} (modifié à la main) n'est pas inclus : seul le mode « exact » le garde."));
+        }
+    }
+    (ops, notes)
+}
+
+fn safe_str(x: &Value, n: usize) -> R<String> {
+    let s = py_str(x);
+    if s.chars().count() > n || s.contains(['\r', '\n', '\0']) {
+        return Err("texte invalide".into());
+    }
+    Ok(s)
+}
+
+/// Valide des operations venant d'un fichier partage.
+pub fn sanitize_ops(ops: &Value) -> R<Vec<Op>> {
+    let arr = ops.as_array().filter(|a| a.len() <= 600).ok_or("liste d'opérations invalide")?;
+    let mut out = vec![];
+    for op in arr {
+        let o = op.as_object().ok_or("opération invalide")?;
+        let t = o.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        let file = o.get("file").map(py_str).unwrap_or_default();
+        match t {
+            "scale_lut" => {
+                let f = py_float(o.get("factor").ok_or("'factor'")?)?;
+                if !(0.05..=10.0).contains(&f) {
+                    return Err("facteur hors limites".into());
+                }
+                let file = if truthy(o.get("file")) {
+                    if !safe_name(&file) {
+                        return Err("fichier invalide".into());
+                    }
+                    Some(file)
+                } else {
+                    None
+                };
+                out.push(Op::ScaleLut { file, factor: f });
+            }
+            "lut_text" => {
+                let text = o.get("text").and_then(|v| v.as_str());
+                match text {
+                    Some(tx) if safe_name(&file) && tx.chars().count() <= 500_000 => out.push(Op::LutText { file, text: tx.to_string() }),
+                    _ => return Err("fichier invalide".into()),
+                }
+            }
+            "scale" | "add" | "set" => {
+                if !safe_name(&file) {
+                    return Err("fichier invalide".into());
+                }
+                let sec = safe_str(o.get("sec").ok_or("'sec'")?, 80)?;
+                let key = safe_str(o.get("key").ok_or("'key'")?, 80)?;
+                if format!("{sec}{key}").contains(['=', '[', ']']) {
+                    return Err("clé invalide".into());
+                }
+                let mut op = ini_op(t, &file, &sec, &key);
+                if let Op::Ini { factor, delta, value, min, max, .. } = &mut op {
+                    match t {
+                        "scale" => {
+                            let f = py_float(o.get("factor").ok_or("'factor'")?)?;
+                            if !(0.02..=20.0).contains(&f) {
+                                return Err("facteur hors limites".into());
+                            }
+                            *factor = f;
+                        }
+                        "add" => {
+                            let d = py_float(o.get("delta").ok_or("'delta'")?)?;
+                            if d.is_nan() || d.abs() > 1e7 {
+                                return Err("delta hors limites".into());
+                            }
+                            *delta = d;
+                        }
+                        _ => {
+                            let v = o.get("value").ok_or("'value'")?;
+                            *value = Some(match v {
+                                Value::String(_) => SetVal::Text(safe_str(v, 200)?),
+                                other => SetVal::Num(py_float(other)?),
+                            });
+                        }
+                    }
+                    if let Some(x) = o.get("min") {
+                        *min = Some(py_float(x)?);
+                    }
+                    if let Some(x) = o.get("max") {
+                        *max = Some(py_float(x)?);
+                    }
+                }
+                out.push(op);
+            }
+            _ => return Err("opération inconnue".into()),
+        }
+    }
+    Ok(out)
+}
+
+pub const CODE_PREFIX: &str = "ACT1:";
+
+pub fn preset_to_code(data: &Value) -> String {
+    use base64::Engine;
+    use flate2::{write::ZlibEncoder, Compression};
+    use std::io::Write;
+    let raw = serde_json::to_vec(data).unwrap_or_default();
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::new(9));
+    let _ = enc.write_all(&raw);
+    let z = enc.finish().unwrap_or_default();
+    format!("{CODE_PREFIX}{}", base64::engine::general_purpose::URL_SAFE.encode(z))
+}
+
+/// Accepte un code ACT1:..., un fichier de preset ou un fichier groupe.
+pub fn parse_shared(text: &str) -> R<Vec<Value>> {
+    use base64::Engine;
+    use std::io::Read;
+    let mut text = py_strip(text).to_string();
+    if text.chars().count() > 12_000_000 {
+        return Err("fichier trop volumineux".into());
+    }
+    if let Some(rest) = text.strip_prefix(CODE_PREFIX) {
+        let bad = || "code invalide ou abîmé".to_string();
+        let b64: String = py_strip(rest).chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
+        let eng = base64::engine::GeneralPurpose::new(
+            &base64::alphabet::URL_SAFE,
+            base64::engine::GeneralPurposeConfig::new()
+                .with_decode_allow_trailing_bits(true)
+                .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent),
+        );
+        let b64 = b64.trim_end_matches('=');
+        let b64 = if b64.len() % 4 == 1 { &b64[..b64.len() - 1] } else { b64 };
+        let raw = eng.decode(b64).map_err(|_| bad())?;
+        let mut d = flate2::read::ZlibDecoder::new(&raw[..]).take(12_000_001);
+        let mut out = Vec::new();
+        d.read_to_end(&mut out).map_err(|_| bad())?;
+        if out.len() > 12_000_000 {
+            return Err("code trop volumineux".into());
+        }
+        text = String::from_utf8(out).map_err(|_| bad())?;
+    }
+    let obj: Value = serde_json::from_str(&text).map_err(|_| "ce n'est ni un code ni un fichier de preset".to_string())?;
+    let items: Vec<Value> = match &obj {
+        Value::Object(o) if o.contains_key("presets") => match &o["presets"] {
+            Value::Array(a) => a.clone(),
+            _ => return Err("aucun preset trouvé".into()),
+        },
+        other => vec![other.clone()],
+    };
+    if items.is_empty() || items.len() > 200 {
+        return Err("aucun preset trouvé".into());
+    }
+    let mut out = vec![];
+    for it in &items {
+        if it.get("app").and_then(|v| v.as_str()) != Some("ACCarTuner") {
+            return Err("fichier non reconnu (pas un preset AC Car Tuner)".into());
+        }
+        out.push(clean_preset(it)?);
+    }
+    Ok(out)
+}
+
+fn hexn(v: Option<&Value>, n: usize, lower: bool) -> String {
+    let s = v.map(py_str).unwrap_or_default();
+    let s = if lower { s.to_lowercase() } else { s };
+    if s.len() == n && s.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) { s } else { String::new() }
+}
+
+fn clean_line(v: Option<&Value>, default: &str) -> String {
+    v.map(py_str).unwrap_or_else(|| default.into()).replace(['\r', '\n', '\0'], " ")
+}
+
+/// Nettoie un preset (format v2) venant d'un fichier ou du disque.
+pub fn clean_preset(it: &Value) -> R<Value> {
+    use base64::Engine;
+    let o = it.as_object().ok_or("preset invalide")?;
+    let name = cut(py_strip(&clean_line(o.get("name"), "Preset importé")), 60);
+    let name = if name.is_empty() { "Preset importé".to_string() } else { name };
+    let (ops, mode) = if o.contains_key("ops") {
+        (sanitize_ops(&o["ops"])?, if o.get("mode").and_then(|v| v.as_str()) == Some("exact") { "exact" } else { "relative" })
+    } else {
+        let e = sanitize_edits(o.get("edits").unwrap_or(&Value::Null))?;
+        (edits_to_ops(&Files::new(), &e, "exact").0, "exact")
+    };
+    let fp = hexn(o.get("fingerprint"), 40, false);
+    let rm = hexn(o.get("result_md5"), 32, true);
+    let ffp = hexn(o.get("full_fp"), 40, true);
+    let (mut acd_b64, mut acd_md5) = (String::new(), String::new());
+    if let Some(Value::String(a)) = o.get("acd") {
+        if !a.is_empty() {
+            if let Ok(raw) = base64::engine::general_purpose::STANDARD.decode(a) {
+                if (12..=6_000_000).contains(&raw.len()) {
+                    acd_md5 = md5_hex(&raw);
+                    acd_b64 = a.clone();
+                }
+            }
+        }
+    }
+    let om = hexn(o.get("orig_md5"), 32, true);
+    let exact = match o.get("exact") {
+        Some(v @ Value::Object(_)) => match sanitize_edits(v) {
+            Ok(e) if !e.is_empty() => e.to_json(),
+            _ => Value::Null,
+        },
+        _ => Value::Null,
+    };
+    let desc: String = cut(&o.get("description").map(py_str).unwrap_or_default(), 300).replace('\0', "");
+    Ok(json!({
+        "app": "ACCarTuner", "v": 2, "name": name, "fingerprint": fp,
+        "result_md5": if acd_md5.is_empty() { rm } else { acd_md5 },
+        "full_fp": ffp, "exact": exact, "acd": acd_b64, "orig_md5": om,
+        "source_name": cut(&clean_line(o.get("source_name"), ""), 80),
+        "description": desc, "mode": mode,
+        "created": cut(&o.get("created").map(py_str).unwrap_or_default(), 20),
+        "source_car": cut(&o.get("source_car").map(py_str).unwrap_or_default(), 80),
+        "ops": ops_json(&ops),
+    }))
+}
+
+// --------------------------------------------------------------------------- //
+//  Avertissements, empreintes, compatibilite, turbo
+// --------------------------------------------------------------------------- //
+pub fn warnings(base: &Files, edits: &Edits) -> R<Vec<String>> {
+    // Seulement pour les valeurs vraiment extremes : passer de 300 a 500 ch est un choix, pas une erreur.
+    let mut out: Vec<String> = vec![];
+    let (files, _) = build_files(base, edits)?;
+    let ratio = |f: &str, sec: &str, key: &str| -> Option<f64> {
+        let b = num(&get_value(base, f, sec, key)?)?;
+        let a = num(&get_value(&files, f, sec, key)?)?;
+        if b == 0.0 { None } else { Some(a / b) }
+    };
+    let chk = |f: &str, sec: &str, key: &str, lo: f64, hi: f64, msg: &str, out: &mut Vec<String>| {
+        if let Some(r) = ratio(f, sec, key) {
+            if r > hi || r < lo {
+                out.push(msg.into());
+            }
+        }
+    };
+    chk("car.ini", "BASIC", "TOTALMASS", 0.45, 2.2, "Poids très loin de l'original : la voiture risque de devenir instable.", &mut out);
+    for ax in ["FRONT", "REAR"] {
+        chk("suspensions.ini", ax, "SPRING_RATE", 0.25, 4.0, "Ressorts très loin de l'original : la voiture peut rebondir ou devenir instable.", &mut out);
+        for k in ["DAMP_BUMP", "DAMP_REBOUND", "DAMP_FAST_BUMP", "DAMP_FAST_REBOUND"] {
+            chk("suspensions.ini", ax, k, 0.2, 5.0, "Amortisseurs très loin de l'original.", &mut out);
+        }
+        chk("tyres.ini", ax, "DY0", 0.6, 1.6, "Grip des pneus très loin de l'original : la voiture ne glissera presque plus, ou plus du tout d'adhérence.", &mut out);
+        chk("tyres.ini", ax, "DX0", 0.6, 1.6, "Grip des pneus très loin de l'original.", &mut out);
+        let b = get_value(base, "suspensions.ini", ax, "ROD_LENGTH").and_then(|v| num(&v));
+        let a = get_value(&files, "suspensions.ini", ax, "ROD_LENGTH").and_then(|v| num(&v));
+        if let (Some(nb), Some(na)) = (b, a) {
+            if nb - na > 0.08 {
+                out.push("Voiture abaissée de plus de 8 cm : elle va toucher le sol.".into());
+            }
+        }
+        if let Some(c) = get_value(&files, "suspensions.ini", ax, "STATIC_CAMBER").and_then(|v| num(&v)) {
+            if c < -7.0 || c > 3.0 {
+                out.push("Carrossage au-delà de -7° ou +3° : la voiture perd beaucoup d'adhérence.".into());
+            }
+        }
+    }
+    chk("brakes.ini", "DATA", "MAX_TORQUE", 0.3, 3.0, "Freinage très loin de l'original : roues qui bloquent tout de suite ou presque plus de freins.", &mut out);
+    chk("engine.ini", "ENGINE_DATA", "LIMITER", 0.5, 1.7, "Régime max très loin de l'original : le moteur peut ne plus avoir de couple à ces régimes.", &mut out);
+    chk("drivetrain.ini", "GEARS", "FINAL", 0.5, 2.0, "Rapport final très loin de l'original.", &mut out);
+    for (_, f) in &edits.ops {
+        if *f > 2.6 || *f < 0.4 {
+            out.push(format!("Puissance à {} % de l'original : la voiture sera difficile à garder droite.", fmt0(f * 100.0)));
+        }
+    }
+    // filet de securite : faute de frappe probable (valeur multipliee ou divisee par plus de 10)
+    let mut extreme = 0;
+    for (fname, secs) in &edits.ini {
+        let real = resolve(base, fname).unwrap_or_else(|| fname.clone());
+        if real.eq_ignore_ascii_case("setup.ini") {
+            continue;
+        }
+        for (sec, kv) in secs {
+            for k in kv.keys() {
+                if DELTA_KEYS.contains(&k.to_uppercase().as_str()) {
+                    continue;
+                }
+                if let Some(r) = ratio(&real, sec, k) {
+                    if r > 10.0 || r < 0.1 {
+                        extreme += 1;
+                    }
+                }
+            }
+        }
+    }
+    if extreme > 0 {
+        out.push(format!("{extreme} valeur(s) multipliées ou divisées par plus de 10 : faute de frappe ?"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    Ok(out.into_iter().filter(|m| seen.insert(m.clone())).collect())
+}
+
+const FP_FILES: [&str; 6] = ["car.ini", "engine.ini", "suspensions.ini", "tyres.ini", "drivetrain.ini", "brakes.ini"];
+
+pub fn fingerprint(base: &Files) -> String {
+    let mut h = sha1_smol::Sha1::new();
+    for f in FP_FILES {
+        let content = resolve(base, f).and_then(|r| base.get(&r).cloned()).unwrap_or_default();
+        h.update(f.as_bytes());
+        h.update(b"\0");
+        h.update(&content);
+        h.update(b"\0");
+    }
+    h.digest().to_string()
+}
+
+pub fn full_fingerprint(base: &Files) -> String {
+    let mut names: Vec<&String> = base.keys().collect();
+    names.sort_by_key(|n| n.to_lowercase());
+    let mut h = sha1_smol::Sha1::new();
+    for n in names {
+        h.update(n.to_lowercase().as_bytes());
+        h.update(b"\0");
+        h.update(&base[n]);
+        h.update(b"\0");
+    }
+    h.digest().to_string()
+}
+
+pub fn check_compat(preset: &Value, car_id: &str, car_name: &str, base: &Files) -> Value {
+    let src = preset["source_car"].as_str().unwrap_or("");
+    let fp = preset["fingerprint"].as_str().unwrap_or("");
+    let sn = preset["source_name"].as_str().unwrap_or("");
+    let who = if !sn.is_empty() { sn } else if !src.is_empty() { src } else { "une autre voiture" };
+    let same_id = !src.is_empty() && src.to_lowercase() == car_id.to_lowercase();
+    let same_fp = !fp.is_empty() && fp == fingerprint(base);
+    let r = |l: &str, m: String| json!({"level": l, "msg": m});
+    if preset["mode"].as_str() == Some("exact") {
+        if !src.is_empty() && !same_id {
+            return r("block", format!("Ce preset en valeurs exactes a été fait pour « {who} », pas pour « {car_name} ». Les chiffres d'une autre voiture n'ont pas de sens ici. Exporte-le en mode « Adaptable » pour le partager entre voitures."));
+        }
+        if !fp.is_empty() && !same_fp {
+            return r("block", format!("Ce preset exact a été fait sur une autre version de « {car_name} » (fichiers différents). Il est bloqué pour ne pas casser la voiture. Demande-le en mode « Adaptable »."));
+        }
+        return r("ok", String::new());
+    }
+    if !src.is_empty() && !same_id {
+        return r("info", format!("Preset créé sur « {who} ». Les pourcentages sont appliqués à ta voiture : vérifie la liste avant de valider."));
+    }
+    if !fp.is_empty() && !same_fp {
+        return r("info", "Preset créé sur une autre version de cette voiture : vérifie la liste avant de valider.".into());
+    }
+    r("ok", String::new())
+}
+
+#[derive(Clone)]
+pub struct Turbo {
+    pub max: f64,
+    pub wg: f64,
+    pub refr: f64,
+    pub gamma: f64,
+    pub adj: f64,
+}
+
+pub fn turbos(files: &Files) -> Vec<Turbo> {
+    let g = |s: &str, k: &str| get_value(files, "engine.ini", s, k);
+    let adj = num(&g("ENGINE_DATA", "DEFAULT_TURBO_ADJUSTMENT").unwrap_or_else(|| "1".into()));
+    let mut out = vec![];
+    for i in 0..4 {
+        let sec = format!("TURBO_{i}");
+        let Some(mx) = num(&g(&sec, "MAX_BOOST").unwrap_or_default()) else { continue };
+        let nz = |x: Option<f64>, d: f64| match x {
+            Some(v) if v != 0.0 => v,
+            _ => d,
+        };
+        let wg = nz(num(&g(&sec, "WASTEGATE").unwrap_or_else(|| "0".into())), 0.0);
+        let rf = nz(num(&g(&sec, "REFERENCE_RPM").unwrap_or_default()), 3000.0);
+        let gam = nz(num(&g(&sec, "GAMMA").unwrap_or_default()), 1.0);
+        let cock = nz(num(&g(&sec, "COCKPIT_ADJUSTABLE").unwrap_or_else(|| "0".into())), 0.0) > 0.0;
+        out.push(Turbo { max: mx, wg, refr: rf.max(1.0), gamma: gam, adj: if cock { adj.unwrap_or(1.0) } else { 1.0 } });
+    }
+    out
+}
+
+pub fn turbos_json(t: &[Turbo]) -> Value {
+    Value::Array(t.iter().map(|x| json!({"max": x.max, "wg": x.wg, "ref": x.refr, "gamma": x.gamma, "adj": x.adj})).collect())
+}
+
+pub fn turbo_factor(tb: &[Turbo], rpm: f64) -> f64 {
+    let mut f = 1.0;
+    for t in tb {
+        let cap = if t.wg > 0.0 { t.max.min(t.wg) } else { t.max };
+        let b = cap.min(t.max * (rpm.max(0.0) / t.refr).powf(t.gamma)) * t.adj;
+        f += b.max(0.0);
+    }
+    f
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ini_roundtrip() {
+        let t = "[DATA]\r\nMAX_TORQUE=3000 ; nm\r\nFRONT_SHARE = 0.6\r\n";
+        let (n, ok) = set_ini_value(t, "data", "max_torque", "3333").unwrap();
+        assert!(ok);
+        assert_eq!(n, "[DATA]\r\nMAX_TORQUE=3333 ; nm\r\nFRONT_SHARE = 0.6\r\n");
+        let rows = parse_ini(t);
+        assert_eq!(rows[1].value, "0.6");
+    }
+    #[test]
+    fn lut() {
+        let t = "0|50\n1000|98.6.6\n2000|120 ; x\n.5|-.5\n";
+        assert_eq!(parse_lut(t), vec![(0.0, 50.0), (2000.0, 120.0), (0.5, -0.5)]);
+        assert_eq!(scale_lut(t, 1.1), "0|55\n1000|98.6.6\n2000|132 ; x\n.5|-0.55\n");
+    }
+}

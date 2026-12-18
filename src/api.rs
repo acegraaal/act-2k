@@ -1,0 +1,704 @@
+//! Logique appelee par l'interface (meme contrat JSON que la version d'origine).
+
+use crate::car::*;
+use crate::core::*;
+use crate::util::*;
+use base64::Engine;
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub struct ApiError(pub String);
+impl From<String> for ApiError {
+    fn from(s: String) -> Self {
+        ApiError(format!("Données invalides : {s}"))
+    }
+}
+impl From<&str> for ApiError {
+    fn from(s: &str) -> Self {
+        ApiError(format!("Données invalides : {s}"))
+    }
+}
+pub type AR = Result<Value, ApiError>;
+fn err<T>(m: impl Into<String>) -> Result<T, ApiError> {
+    Err(ApiError(m.into()))
+}
+
+#[derive(Clone)]
+struct Info {
+    name: String,
+    brand: String,
+    cls: String,
+    year: String,
+}
+
+pub struct Service {
+    pub store: Store,
+    pub ac_path: PathBuf,
+    pub cars: Vec<Car>,
+    cache: Option<((String, bool), Files)>,
+    infos: HashMap<String, Info>,
+}
+
+fn s(b: &Value, k: &str) -> String {
+    b.get(k).map(py_str).unwrap_or_default()
+}
+
+impl Service {
+    pub fn new(store: Store, ac_path: PathBuf) -> Service {
+        let mut sv = Service { store, ac_path, cars: vec![], cache: None, infos: HashMap::new() };
+        sv.scan();
+        sv
+    }
+    pub fn scan(&mut self) {
+        self.cars = if is_ac(&self.ac_path) { scan_cars(&self.ac_path) } else { vec![] };
+        self.cache = None;
+        self.infos.clear();
+    }
+    fn idx(&self, cid: &str) -> Result<usize, ApiError> {
+        self.cars.iter().position(|c| c.id == cid).ok_or_else(|| ApiError("Voiture inconnue (actualise la liste).".into()))
+    }
+    fn info(&mut self, i: usize) -> Info {
+        let id = self.cars[i].id.clone();
+        if let Some(x) = self.infos.get(&id) {
+            return x.clone();
+        }
+        let mut info = Info { name: id.clone(), brand: String::new(), cls: String::new(), year: String::new() };
+        if let Ok(raw) = fs::read(self.cars[i].path.join("ui").join("ui_car.json")) {
+            let txt = String::from_utf8_lossy(&raw).trim_start_matches('\u{feff}').to_string();
+            let j: Map<String, Value> = match serde_json::from_str::<Value>(&txt)
+                .or_else(|_| serde_json::from_str::<Value>(&txt.replace(['\t', '\r', '\n'], " ")))
+            {
+                Ok(Value::Object(m)) => m,
+                _ => {
+                    let mut m = Map::new();
+                    for k in ["name", "brand", "class", "year"] {
+                        let re = regex::Regex::new(&format!(r#""{k}"\s*:\s*"?([^",}}\r\n]*)"#)).unwrap();
+                        if let Some(c) = re.captures(&txt) {
+                            m.insert(k.into(), Value::String(py_strip(&c[1]).into()));
+                        }
+                    }
+                    m
+                }
+            };
+            let g = |k: &str| -> String {
+                match j.get(k) {
+                    None | Some(Value::Null) => String::new(),
+                    Some(Value::String(x)) if x.is_empty() => String::new(),
+                    Some(Value::Bool(false)) => String::new(),
+                    Some(v) => py_strip(&py_str(v)).to_string(),
+                }
+            };
+            let n = g("name");
+            info.name = if n.is_empty() { id.clone() } else { n };
+            info.brand = g("brand");
+            info.cls = g("class");
+            info.year = g("year");
+        }
+        self.infos.insert(id, info.clone());
+        info
+    }
+    fn base(&mut self, i: usize) -> Result<Files, ApiError> {
+        let key = (self.cars[i].id.clone(), self.cars[i].marked());
+        if let Some((k, f)) = &self.cache {
+            if *k == key {
+                return Ok(f.clone());
+            }
+        }
+        let f = self.cars[i].base_files(&self.store).map_err(ApiError)?;
+        self.cache = Some((key, f.clone()));
+        Ok(f)
+    }
+    pub fn invalidate(&mut self) {
+        self.cache = None;
+    }
+
+    pub fn prefs(&self) -> Value {
+        let cfg = self.store.load_config();
+        let raw = cfg.get("prefs").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+        let mut out = Map::new();
+        let one_of = |k: &str, opts: &[&str], out: &mut Map<String, Value>| {
+            if let Some(Value::String(v)) = raw.get(k) {
+                if opts.contains(&v.as_str()) {
+                    out.insert(k.into(), Value::String(v.clone()));
+                }
+            }
+        };
+        one_of("theme", &["auto", "dark", "light"], &mut out);
+        one_of("tab", &["guided", "tune"], &mut out);
+        one_of("level", &["leger", "normal", "fort"], &mut out);
+        one_of("sort", &["name", "brand", "mod", "fav"], &mut out);
+        if let Some(Value::Number(z)) = raw.get("zoom") {
+            if let Some(z) = z.as_f64() {
+                if (80.0..=130.0).contains(&z) {
+                    out.insert("zoom".into(), json!(z as i64));
+                }
+            }
+        }
+        for k in ["confirmApply", "autoUpdate", "v2"] {
+            if let Some(Value::Bool(b)) = raw.get(k) {
+                out.insert(k.into(), Value::Bool(*b));
+            }
+        }
+        if let Some(Value::String(d)) = raw.get("serverDir") {
+            let d: String = d.chars().filter(|c| (*c as u32) >= 0x20).collect();
+            out.insert("serverDir".into(), Value::String(cut(py_strip(&d), 400)));
+        }
+        if let Some(Value::Array(f)) = raw.get("favs") {
+            let v: Vec<Value> = f.iter().filter(|x| matches!(x, Value::String(s) if !s.is_empty() && s.chars().count() <= 200)).take(5000).cloned().collect();
+            out.insert("favs".into(), Value::Array(v));
+        }
+        if let Some(Value::String(v)) = raw.get("skipUpdate") {
+            if !v.is_empty() && v.len() <= 20 && v.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                out.insert("skipUpdate".into(), Value::String(v.clone()));
+            }
+        }
+        if let Some(Value::String(a)) = raw.get("accent") {
+            if a.len() == 7 && a.starts_with('#') && a[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+                out.insert("accent".into(), Value::String(a.to_lowercase()));
+            }
+        }
+        Value::Object(out)
+    }
+
+    pub fn api_prefs(&mut self, b: &Value) -> AR {
+        let mut cfg = self.store.load_config();
+        let mut p = Map::new();
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2"] {
+            if let Some(v) = b.get(k) {
+                p.insert(k.into(), v.clone());
+            }
+        }
+        cfg.insert("prefs".into(), Value::Object(p));
+        self.store.save_config(&cfg).map_err(|e| ApiError(e.to_string()))?;
+        Ok(json!({"prefs": self.prefs()}))
+    }
+
+    fn car_row(&mut self, i: usize) -> Value {
+        let inf = self.info(i);
+        let c = &self.cars[i];
+        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "status": c.status(),
+               "reason": if c.unreadable { c.unreadable_reason.clone() } else { String::new() },
+               "badge": c.path.join("ui").join("badge.png").is_file()})
+    }
+    fn rows(&mut self) -> Value {
+        Value::Array((0..self.cars.len()).map(|i| self.car_row(i)).collect())
+    }
+
+    pub fn api_init(&mut self, _b: &Value) -> AR {
+        let found = !self.ac_path.as_os_str().is_empty() && is_ac(&self.ac_path);
+        Ok(json!({
+            "ac_path": self.ac_path.to_string_lossy(),
+            "found": found,
+            "detected": find_ac_paths(),
+            "cars": self.rows(),
+            "presets": self.presets_detail(),
+            "guided": guided_list(),
+            "levels": ["leger", "normal", "fort"],
+            "online": is_online(&self.store), "stash": stash(&self.store).len(),
+            "prefs": self.prefs(), "version": crate::VERSION,
+            "update_repo": crate::update::repo(),
+        }))
+    }
+
+    pub fn api_set_path(&mut self, b: &Value) -> AR {
+        let p = PathBuf::from(py_strip(&s(b, "path")).trim_matches('"'));
+        if !is_ac(&p) {
+            return err("Ce n'est pas le dossier du jeu : il doit contenir « content » puis « cars ». Dans Content Manager : Paramètres → Général, le chemin est affiché en haut.");
+        }
+        self.ac_path = p.clone();
+        let mut cfg = self.store.load_config();
+        cfg.insert("ac_path".into(), Value::String(p.to_string_lossy().into()));
+        let _ = self.store.save_config(&cfg);
+        self.scan();
+        self.api_init(&Value::Null)
+    }
+
+    pub fn api_rescan(&mut self, _b: &Value) -> AR {
+        self.scan();
+        self.api_init(&Value::Null)
+    }
+
+    fn curve(&self, base: &Files, files: &Files) -> Value {
+        let Some(pf) = power_file(base) else { return Value::Null };
+        let raw = parse_lut(&latin1_decode(&base[&pf]));
+        let rc = files.get(&pf).map(|f| parse_lut(&latin1_decode(f))).unwrap_or_else(|| raw.clone());
+        let (tb, tc) = (turbos(base), turbos(files));
+        json!({"file": pf, "raw": raw.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(), "turbos": turbos_json(&tc),
+               "has_turbo": !tb.is_empty() || !tc.is_empty(),
+               "base": raw.iter().map(|(r, t)| json!([r, t * turbo_factor(&tb, *r)])).collect::<Vec<_>>(),
+               "cur": rc.iter().map(|(r, t)| json!([r, t * turbo_factor(&tc, *r)])).collect::<Vec<_>>()})
+    }
+
+    fn preview_of(car: &Car) -> Option<PathBuf> {
+        let mut dirs: Vec<PathBuf> = fs::read_dir(car.path.join("skins")).ok()?.flatten().map(|e| e.path()).collect();
+        dirs.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default());
+        dirs.into_iter().map(|d| d.join("preview.jpg")).find(|p| p.is_file())
+    }
+
+    pub fn image(&self, cid: &str, kind: &str) -> Option<PathBuf> {
+        let car = self.cars.iter().find(|c| c.id == cid)?;
+        let p = match kind {
+            "badge" => Some(car.path.join("ui").join("badge.png")),
+            "preview" => Service::preview_of(car),
+            _ => None,
+        }?;
+        (p.is_file() && p.metadata().map(|m| m.len() < 8_000_000).unwrap_or(false)).then_some(p)
+    }
+
+    fn saved_edits(&self, i: usize) -> (Option<Value>, bool) {
+        let c = &self.cars[i];
+        let mut saved = if c.marked() { self.store.load_applied(&c.id) } else { None };
+        let mut paused = false;
+        let empty = |v: &Option<Value>| match v {
+            None => true,
+            Some(Value::Object(m)) => m.is_empty(),
+            Some(Value::Null) => true,
+            _ => false,
+        };
+        if empty(&saved) && is_online(&self.store) {
+            if let Some(v @ Value::Object(_)) = stash(&self.store).get(&c.id) {
+                saved = Some(v.clone());
+                paused = true;
+            }
+        }
+        (if empty(&saved) { None } else { saved }, paused)
+    }
+
+    pub fn api_open(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let inf = self.info(i);
+        let c = &self.cars[i];
+        let mut head = json!({"id": c.id, "name": inf.name, "brand": inf.brand, "cls": inf.cls, "year": inf.year,
+            "status": c.status(), "damaged": c.damaged(), "code": server_code(c), "preview": Service::preview_of(c).is_some()});
+        if c.unreadable {
+            head["unreadable"] = json!(true);
+            head["reason"] = json!(c.unreadable_reason);
+            return Ok(head);
+        }
+        let base = self.base(i)?;
+        let (saved, paused) = self.saved_edits(i);
+        let edits = saved.and_then(|v| sanitize_edits(&v).ok()).unwrap_or_default();
+        let (files, _) = build_files(&base, &edits)?;
+        let groups: Vec<Value> = quick_schema(&base)
+            .into_iter()
+            .map(|g| {
+                json!({"name": g.name, "help": g.help, "fields": g.fields.iter().map(|(f, v)| {
+                    let cur = get_value(&files, &f.file, &f.sec, &f.key).filter(|x| !x.is_empty()).unwrap_or_else(|| v.clone());
+                    json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur})
+                }).collect::<Vec<_>>()})
+            })
+            .collect();
+        let c = &self.cars[i];
+        let mut source = if c.has_acd() { "data.acd" } else { "dossier data/" }.to_string();
+        if c.marked() && self.store.car_state(&c.id).get("had_data_dir").map(|v| v.as_bool().unwrap_or(true)).unwrap_or(false) {
+            source = "copie de sécurité du dossier data/ d'origine".into();
+        }
+        let mut names: Vec<&String> = base.keys().collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        let o = head.as_object_mut().unwrap();
+        o.insert("unreadable".into(), json!(false));
+        o.insert("source".into(), json!(source));
+        o.insert("groups".into(), Value::Array(groups));
+        o.insert("edits".into(), edits.to_json());
+        o.insert("paused".into(), json!(paused));
+        o.insert("files".into(), json!(names));
+        o.insert("curve".into(), self.curve(&base, &files));
+        o.insert("turbo".into(), json!(get_value(&base, "engine.ini", "TURBO_0", "MAX_BOOST").is_some()));
+        o.insert("traction".into(), json!(get_value(&base, "drivetrain.ini", "TRACTION", "TYPE").unwrap_or_default()));
+        Ok(head)
+    }
+
+    fn edits_arg(b: &Value, k: &str) -> Result<Edits, ApiError> {
+        Ok(sanitize_edits(b.get(k).unwrap_or(&Value::Null))?)
+    }
+
+    pub fn api_curve(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let base = self.base(i)?;
+        let e = Service::edits_arg(b, "edits")?;
+        let (files, skipped) = build_files(&base, &e)?;
+        Ok(json!({"curve": self.curve(&base, &files), "skipped": skipped}))
+    }
+
+    pub fn api_file(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let base = self.base(i)?;
+        let name = s(b, "name");
+        if !base.contains_key(&name) {
+            return err("Fichier inconnu.");
+        }
+        let (files, _) = build_files(&base, &Service::edits_arg(b, "edits")?)?;
+        let low = name.to_lowercase();
+        if low.ends_with(".ini") {
+            let mut bm: HashMap<(String, String), String> = HashMap::new();
+            for r in parse_ini(&latin1_decode(&base[&name])) {
+                bm.entry((r.section.to_uppercase(), r.key.to_uppercase())).or_insert(r.value);
+            }
+            let rows: Vec<Value> = parse_ini(&latin1_decode(&files[&name]))
+                .into_iter()
+                .take(6000)
+                .map(|r| {
+                    let bv = bm.get(&(r.section.to_uppercase(), r.key.to_uppercase())).cloned();
+                    json!({"sec": r.section, "key": r.key, "value": r.value, "base": bv})
+                })
+                .collect();
+            return Ok(json!({"kind": "ini", "name": name, "rows": rows}));
+        }
+        let f = &files[&name];
+        let textual = [".lut", ".rto", ".txt", ".csv"].iter().any(|e| low.ends_with(e)) || (f.len() < 200_000 && !f[..f.len().min(2000)].contains(&0));
+        if textual {
+            return Ok(json!({"kind": "text", "name": name, "text": latin1_decode(f), "base": latin1_decode(&base[&name])}));
+        }
+        Ok(json!({"kind": "binary", "name": name, "size": f.len()}))
+    }
+
+    fn need_writable(&self, i: usize) -> Result<(), ApiError> {
+        if self.cars[i].unreadable {
+            return err("Cette voiture est illisible : impossible de la modifier.");
+        }
+        Ok(())
+    }
+    fn need_tunes_on(&self) -> Result<(), ApiError> {
+        if is_online(&self.store) {
+            return err("Tes tunes sont désactivés : réactive-les (bouton en haut) avant de modifier une voiture.");
+        }
+        Ok(())
+    }
+
+    pub fn api_apply(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        self.need_tunes_on()?;
+        let e = Service::edits_arg(b, "edits")?;
+        if e.is_empty() {
+            return err("Aucune modification à appliquer.");
+        }
+        let skipped = apply_car(&mut self.cars[i], &e, &self.store).map_err(|m| ApiError(format!("Écriture impossible : {m}")))?;
+        self.invalidate();
+        let live = self.cars[i].live();
+        let md5 = if live.is_file() { file_md5(&live) } else { String::new() };
+        let row = self.car_row(i);
+        let c = &self.cars[i];
+        Ok(json!({"skipped": skipped, "status": c.status(), "row": row, "sync": c.sync_note, "md5": md5, "code": code_of_md5(&md5)}))
+    }
+
+    pub fn api_reset(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let res = reset_car(&mut self.cars[i], &self.store).map_err(|m| ApiError(format!("Suppression impossible : {m}")))?;
+        self.invalidate();
+        let row = self.car_row(i);
+        let c = &self.cars[i];
+        Ok(json!({"result": res, "status": c.status(), "row": row, "sync": c.sync_note, "code": server_code(c)}))
+    }
+
+    pub fn api_server_status(&mut self, _b: &Value) -> AR {
+        let cd = server_cars_dir(&self.store);
+        let mut rows = vec![];
+        for i in 0..self.cars.len() {
+            let c = &self.cars[i];
+            if !(c.marked() && c.server_mode()) {
+                continue;
+            }
+            let mine = file_md5(&c.live());
+            let (mut theirs, mut state) = (String::new(), "inconnu");
+            if let Some(cd) = &cd {
+                let f = cd.join(&c.id).join("data.acd");
+                if !cd.join(&c.id).is_dir() {
+                    state = "absent";
+                } else if !f.is_file() {
+                    state = "sans data.acd";
+                } else {
+                    theirs = file_md5(&f);
+                    state = if theirs == mine { "identique" } else { "différent" };
+                }
+            }
+            let id = c.id.clone();
+            let name = self.info(i).name;
+            rows.push(json!({"id": id, "name": name, "mine": cut(&mine, 8), "server": cut(&theirs, 8), "state": state}));
+        }
+        Ok(json!({"dir": cd.as_ref().map(|d| d.to_string_lossy().to_string()).unwrap_or_default(), "rows": rows, "configured": cd.is_some()}))
+    }
+
+    pub fn api_server_pack(&mut self, _b: &Value) -> AR {
+        let home = home_dir();
+        let mut base = home.join("Desktop");
+        for env in ["OneDrive", "OneDriveConsumer"] {
+            if let Some(od) = std::env::var_os(env) {
+                let d = PathBuf::from(od).join("Desktop");
+                if d.is_dir() && !base.is_dir() {
+                    base = d;
+                }
+            }
+        }
+        if !base.is_dir() {
+            base = home;
+        }
+        let out_dir = base.join("AC Car Tuner - fichiers serveur");
+        let mut done = vec![];
+        for c in &self.cars {
+            if c.marked() && c.server_mode() && c.live().is_file() {
+                let d = out_dir.join(&c.id);
+                fs::create_dir_all(&d).map_err(|e| ApiError(e.to_string()))?;
+                fs::copy(c.live(), d.join("data.acd")).map_err(|e| ApiError(e.to_string()))?;
+                done.push(c.id.clone());
+            }
+        }
+        if done.is_empty() {
+            return err("Aucune voiture tunée. Applique d'abord des réglages à une voiture (avec tes tunes activés).");
+        }
+        crate::platform::open_folder(&out_dir);
+        Ok(json!({"folder": out_dir.to_string_lossy(), "cars": done}))
+    }
+
+    pub fn api_tuned(&mut self, _b: &Value) -> AR {
+        let mut out = vec![];
+        for i in 0..self.cars.len() {
+            let (saved, paused) = self.saved_edits(i);
+            let Some(saved) = saved else { continue };
+            let Ok(e) = sanitize_edits(&saved) else { continue };
+            let n = e.count();
+            if n > 0 {
+                let inf = self.info(i);
+                out.push(json!({"id": self.cars[i].id, "name": inf.name, "brand": inf.brand, "count": n, "paused": paused}));
+            }
+        }
+        out.sort_by_key(|x| x["name"].as_str().unwrap_or("").to_lowercase());
+        Ok(json!({"cars": out}))
+    }
+
+    pub fn api_online(&mut self, _b: &Value) -> AR {
+        let (done, errors) = go_online(&mut self.cars, &self.store);
+        self.invalidate();
+        Ok(json!({"done": done, "errors": errors, "cars": self.rows(), "online": is_online(&self.store), "stash": stash(&self.store).len()}))
+    }
+    pub fn api_forget(&mut self, _b: &Value) -> AR {
+        let (done, errors) = forget_all(&mut self.cars, &self.store);
+        self.invalidate();
+        Ok(json!({"done": done, "errors": errors, "cars": self.rows(), "online": false, "stash": 0}))
+    }
+    pub fn api_solo(&mut self, _b: &Value) -> AR {
+        let (done, errors, missing) = go_solo(&mut self.cars, &self.store);
+        self.invalidate();
+        Ok(json!({"done": done, "errors": errors, "missing": missing, "cars": self.rows(), "online": is_online(&self.store), "stash": stash(&self.store).len()}))
+    }
+
+    pub fn api_guided(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        let base = self.base(i)?;
+        let lvl = match b.get("mult") {
+            Some(v @ Value::Number(_)) => v.clone(),
+            _ => Value::String(b.get("level").map(py_str).unwrap_or_else(|| "normal".into())),
+        };
+        let cur = match b.get("edits") {
+            Some(v) if truthy_v(v) => sanitize_edits(v).map_err(ApiError)?,
+            _ => Edits::default(),
+        };
+        let r = apply_guided(&base, &cur, &s(b, "preset"), &lvl).map_err(ApiError)?;
+        let w = warnings(&base, &r.edits)?;
+        Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "warnings": w}))
+    }
+
+    pub fn api_diff(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let e = Service::edits_arg(b, "edits")?;
+        let base = self.base(i)?;
+        let (files, _) = build_files(&base, &e)?;
+        Ok(json!({"changes": changes_json(&describe_changes(&base, &e)?), "warnings": warnings(&base, &e)?, "curve": self.curve(&base, &files)}))
+    }
+
+    pub fn presets_detail(&self) -> Value {
+        let mut out = vec![];
+        for n in self.store.list_presets() {
+            match self.store.load_preset_data(&n) {
+                Ok(d) => out.push(json!({"name": n, "created": d["created"], "source": d["source_car"], "count": d["ops"].as_array().map(|a| a.len()).unwrap_or(0),
+                    "mode": d["mode"], "description": d["description"], "source_name": d["source_name"], "result_md5": d["result_md5"],
+                    "exact": !d["exact"].is_null(), "acd": d["acd"].as_str().map(|a| !a.is_empty()).unwrap_or(false)})),
+                Err(_) => out.push(json!({"name": n, "created": "", "source": "", "count": 0, "mode": "relative", "description": "(fichier illisible)"})),
+            }
+        }
+        Value::Array(out)
+    }
+
+    pub fn api_preset_save(&mut self, b: &Value) -> AR {
+        let name = py_strip(&s(b, "name")).to_string();
+        if name.is_empty() {
+            return err("Donne un nom au preset.");
+        }
+        let i = self.idx(&s(b, "id"))?;
+        let e = Service::edits_arg(b, "edits")?;
+        if e.is_empty() {
+            return err("Aucune modification à sauvegarder.");
+        }
+        let mode = if b.get("mode").and_then(|v| v.as_str()) == Some("exact") { "exact" } else { "relative" };
+        let base = self.base(i)?;
+        let (ops, notes) = edits_to_ops(&base, &e, mode);
+        let inf = self.info(i);
+        let ops = sanitize_ops(&ops_json(&ops))?;
+        let mut data = json!({"app": "ACCarTuner", "v": 2, "name": name, "description": cut(&s(b, "description"), 300), "mode": mode,
+            "created": today(), "source_car": self.cars[i].id, "source_name": inf.name, "fingerprint": fingerprint(&base), "ops": ops_json(&ops)});
+        data["exact"] = e.to_json();
+        data["full_fp"] = json!(full_fingerprint(&base));
+        let rm = tuned_acd_md5(&mut self.cars[i], &self.store, &e);
+        data["result_md5"] = json!(rm);
+        data["orig_md5"] = json!(original_acd_md5(&self.cars[i]));
+        let c = &self.cars[i];
+        let live = c.live();
+        if c.marked() && live.is_file() && !rm.is_empty() && file_md5(&live) == rm {
+            if let Ok(raw) = fs::read(&live) {
+                data["acd"] = json!(base64::engine::general_purpose::STANDARD.encode(raw));
+            }
+        }
+        let overwrite = b.get("overwrite").map(truthy_v).unwrap_or(true);
+        let saved = self.store.save_preset_data(&clean_preset(&data)?, overwrite)?;
+        let applied = if c.marked() && live.is_file() { file_md5(&live) } else { String::new() };
+        let m = if applied.is_empty() || rm.is_empty() { Value::Null } else { json!(applied == rm) };
+        Ok(json!({"saved": saved, "notes": notes, "presets": self.presets_detail(), "matches_applied": m}))
+    }
+
+    pub fn api_preset_load(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        let data = self.store.load_preset_data(&s(b, "name")).map_err(|e| ApiError(format!("Preset illisible : {e}")))?;
+        let inf = self.info(i);
+        let base = self.base(i)?;
+        let cid = self.cars[i].id.clone();
+        let compat = check_compat(&data, &cid, &inf.name, &base);
+        let cur_edits = || -> Result<Edits, ApiError> {
+            match b.get("edits") {
+                Some(v) if truthy_v(v) => Ok(sanitize_edits(v)?),
+                _ => Ok(Edits::default()),
+            }
+        };
+        if compat["level"] == "block" {
+            return Ok(json!({"blocked": true, "compat": compat, "edits": cur_edits()?.to_json(), "changes": [], "skipped": [], "warnings": []}));
+        }
+        let src = data["source_car"].as_str().unwrap_or("");
+        let same_car = !src.is_empty() && src.to_lowercase() == cid.to_lowercase();
+        let ffp = data["full_fp"].as_str().unwrap_or("");
+        let same_ver = !ffp.is_empty() && ffp == full_fingerprint(&base);
+        let level = b.get("level").map(py_str).unwrap_or_else(|| "normal".into());
+        let has_exact = !data["exact"].is_null();
+        let has_acd = data["acd"].as_str().map(|a| !a.is_empty()).unwrap_or(false);
+        let rcode = code_of_md5(data["result_md5"].as_str().unwrap_or(""));
+        if has_acd && has_exact && same_car {
+            let new = sanitize_edits(&data["exact"])?;
+            return Ok(json!({"edits": new.to_json(), "changes": changes_json(&describe_changes(&base, &new)?), "skipped": [], "mode": data["mode"],
+                "compat": {"level": "ok", "msg": ""}, "blocked": false, "exact": true, "acd": true, "same_version": same_ver, "code": rcode,
+                "my_orig": code_of_md5(&original_acd_md5(&self.cars[i])), "their_orig": code_of_md5(data["orig_md5"].as_str().unwrap_or("")),
+                "warnings": warnings(&base, &new)?}));
+        }
+        if has_exact && same_car && same_ver && level == "normal" {
+            let new = sanitize_edits(&data["exact"])?;
+            return Ok(json!({"edits": new.to_json(), "changes": changes_json(&describe_changes(&base, &new)?), "skipped": [], "mode": data["mode"],
+                "compat": {"level": "ok", "msg": ""}, "blocked": false, "exact": true, "code": rcode, "warnings": warnings(&base, &new)?}));
+        }
+        let start = if b.get("replace").map(truthy_v).unwrap_or(false) { Edits::default() } else { cur_edits()? };
+        let mult = if data["mode"] == "relative" { level_mult(&level).unwrap_or(1.0) } else { 1.0 };
+        let ops = sanitize_ops(&data["ops"])?;
+        let r = apply_ops(&base, &start, &ops, mult, false)?;
+        let diff_ver = same_car && !ffp.is_empty() && !same_ver;
+        Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "mode": data["mode"], "compat": compat, "blocked": false,
+            "exact": false, "diff_version": diff_ver, "same_car": same_car, "code": rcode,
+            "my_orig": code_of_md5(&original_acd_md5(&self.cars[i])), "their_orig": code_of_md5(data["orig_md5"].as_str().unwrap_or("")),
+            "warnings": warnings(&base, &r.edits)?}))
+    }
+
+    pub fn api_preset_install_acd(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        self.need_tunes_on()?;
+        let data = self.store.load_preset_data(&s(b, "name")).map_err(|e| ApiError(format!("Preset illisible : {e}")))?;
+        let acd = data["acd"].as_str().unwrap_or("");
+        if acd.is_empty() || data["exact"].is_null() {
+            return err("Ce preset ne contient pas le fichier de l'auteur.");
+        }
+        let src = data["source_car"].as_str().unwrap_or("");
+        if src.is_empty() || src.to_lowercase() != self.cars[i].id.to_lowercase() {
+            return err("Ce fichier est pour une autre voiture.");
+        }
+        let blob = base64::engine::general_purpose::STANDARD.decode(acd).map_err(|e| ApiError(e.to_string()))?;
+        let e = sanitize_edits(&data["exact"])?;
+        let skipped = install_author_acd(&mut self.cars[i], &self.store, &e, &blob)
+            .map_err(|m| ApiError(if m.contains("dossier") { m } else { format!("Écriture impossible (ferme le jeu et Content Manager) : {m}") }))?;
+        self.invalidate();
+        let md5 = file_md5(&self.cars[i].live());
+        let row = self.car_row(i);
+        let c = &self.cars[i];
+        Ok(json!({"skipped": skipped, "status": c.status(), "row": row, "sync": c.sync_note, "md5": md5, "code": code_of_md5(&md5),
+                  "same": Some(md5.as_str()) == data["result_md5"].as_str()}))
+    }
+
+    pub fn api_preset_delete(&mut self, b: &Value) -> AR {
+        self.store.delete_preset(&s(b, "name"));
+        Ok(json!({"presets": self.presets_detail()}))
+    }
+
+    pub fn api_preset_export(&mut self, b: &Value) -> AR {
+        let names: Vec<String> = match b.get("names") {
+            Some(Value::Array(a)) if !a.is_empty() => a.iter().map(py_str).collect(),
+            _ => match b.get("name") {
+                Some(v) if truthy_v(v) => vec![py_str(v)],
+                _ => vec![],
+            },
+        };
+        let items: Vec<Value> = names.iter().map(|n| self.store.load_preset_data(n)).collect::<Result<_, _>>()?;
+        if items.is_empty() {
+            return err("Rien à exporter.");
+        }
+        let (payload, fname) = if items.len() == 1 {
+            (items[0].clone(), format!("{}.actuner.json", Store::safe(items[0]["name"].as_str().unwrap_or("preset"))))
+        } else {
+            (json!({"app": "ACCarTuner", "presets": items}), "AC Car Tuner presets.actuner.json".to_string())
+        };
+        let text = {
+            use serde::Serialize;
+            let mut buf = Vec::new();
+            let mut ser = serde_json::Serializer::with_formatter(&mut buf, serde_json::ser::PrettyFormatter::with_indent(b" "));
+            payload.serialize(&mut ser).map_err(|e| ApiError(e.to_string()))?;
+            String::from_utf8(buf).unwrap_or_default()
+        };
+        Ok(json!({"code": preset_to_code(&payload), "count": items.len(), "text": text, "filename": fname}))
+    }
+
+    pub fn api_preset_import(&mut self, b: &Value) -> AR {
+        let items = parse_shared(&s(b, "text")).map_err(ApiError)?;
+        let mut names = vec![];
+        for it in &items {
+            names.push(self.store.save_preset_data(it, false).map_err(ApiError)?);
+        }
+        Ok(json!({"imported": names, "presets": self.presets_detail()}))
+    }
+}
+
+fn truthy_v(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().map_or(true, |x| x != 0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
+}
+
+pub fn resolve_ac_path(store: &Store, arg: Option<&Path>) -> PathBuf {
+    let mut cfg = store.load_config();
+    let mut ac = arg.map(|p| p.to_path_buf()).or_else(|| cfg.get("ac_path").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(PathBuf::from)).unwrap_or_default();
+    if ac.as_os_str().is_empty() || !is_ac(&ac) {
+        let found = find_ac_paths();
+        if let Some(f) = found.first() {
+            ac = PathBuf::from(f);
+            cfg.insert("ac_path".into(), Value::String(f.clone()));
+            let _ = store.save_config(&cfg);
+        }
+    }
+    if !ac.as_os_str().is_empty() {
+        if let Ok(a) = std::path::absolute(&ac) {
+            ac = a;
+        }
+    }
+    ac
+}

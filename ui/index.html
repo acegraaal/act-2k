@@ -1,0 +1,1523 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>AC Car Tuner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+window.__BOOT = __PREFS__;
+(function () { var t = (window.__BOOT && window.__BOOT.theme) || "auto";
+  if (t === "auto") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  document.documentElement.dataset.theme = t; })();
+</script>
+<link rel="icon" type="image/png" href="/icon.png">
+<style>
+:root{
+  --bg:#0d1015; --panel:#141820; --panel2:#191e27; --panel3:#1f2530; --line:#252c38; --line2:#1c222c; --line3:#323b4a;
+  --text:#e7ebf1; --text2:#c3cad5; --muted:#8a94a5; --dim:#667083;
+  --inset:#0f1319; --bar:#0b0e12; --th:#161b23; --hover:#232a36; --tipbg:#1a2029;
+  --banner:radial-gradient(120% 140% at 0% 100%,#18202b 0%,#0d1015 60%);
+  --accent:#2dd4bf; --accent-t:#2dd4bf; --accent-soft:rgba(45,212,191,.13); --on-accent:#05211d;
+  --danger:#f0616d; --danger-soft:rgba(240,97,109,.1); --ok:#3ccf8e; --ok-soft:rgba(60,207,142,.1); --info:#7aa2f7; --info-t:#9ab8ff; --warn:#e9b44c; --warn-t:#f0c46a; --warn-soft:rgba(233,180,76,.1);
+  --c-grid:#1f2631; --c-text:#6b7586; --c-base:#5c6678; --c-hp:#e7ebf1; --c-tip:#1a2029;
+  --r:10px; --r-s:7px; --sh:0 10px 30px rgba(0,0,0,.45); --sh-l:0 24px 70px rgba(0,0,0,.55);
+  --font:"Segoe UI Variable Text","Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+  --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  color-scheme:dark;
+}
+:root[data-theme=light]{
+  --bg:#eef1f5; --panel:#ffffff; --panel2:#f5f7fa; --panel3:#eaeef3; --line:#dde2ea; --line2:#edf0f4; --line3:#c5ccd7;
+  --text:#151a22; --text2:#2f3743; --muted:#5d6777; --dim:#7a8494;
+  --inset:#f6f8fb; --bar:#ffffff; --th:#f5f7fa; --hover:#e4e8ef; --tipbg:#ffffff;
+  --banner:radial-gradient(120% 140% at 0% 100%,#ffffff 0%,#e8ecf2 70%);
+  --on-accent:#ffffff; --info:#3b63c4; --info-t:#2a4b9a; --warn:#b7831b; --warn-t:#8a6110;
+  --c-grid:#e7ebf0; --c-text:#748092; --c-base:#99a3b2; --c-hp:#151a22; --c-tip:#ffffff;
+  --sh:0 10px 30px rgba(25,35,55,.12); --sh-l:0 24px 70px rgba(25,35,55,.2);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.5 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+::selection{background:var(--accent-soft)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line3);border:3px solid transparent;background-clip:padding-box;border-radius:10px}
+::-webkit-scrollbar-thumb:hover{background:var(--dim);background-clip:padding-box;border:3px solid transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{transition:border-color .15s,background .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px var(--accent-soft)}
+
+/* ---------- barre du haut ---------- */
+header{height:52px;display:flex;align-items:center;gap:10px;padding:0 14px 0 16px;background:var(--bar);border-bottom:1px solid var(--line);position:relative;z-index:5}
+.brand{font-weight:650;letter-spacing:.02em;font-size:14px;display:flex;align-items:center;gap:10px}
+.brand img{width:24px;height:24px;display:block;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))}
+.brand small{color:var(--dim);font-weight:500;font-size:11px;letter-spacing:.04em}
+header .spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:8px;background:var(--panel3);border:1px solid var(--line3);color:var(--text);padding:7px 14px;cursor:pointer;font-size:12.5px;font-weight:500;white-space:nowrap;border-radius:var(--r-s);
+  transition:background .15s,border-color .15s,color .15s,transform .12s var(--ease),box-shadow .15s,filter .15s}
+.btn:hover{background:var(--hover);border-color:var(--line3)}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn:disabled{opacity:.4;cursor:default;transform:none}
+.btn.primary{background:var(--accent);border-color:transparent;color:var(--on-accent);font-weight:650;box-shadow:0 6px 18px -8px var(--accent)}
+.btn.primary:hover{filter:brightness(1.08);box-shadow:0 8px 22px -8px var(--accent)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--text2)}
+.btn.ghost:hover{background:var(--hover);color:var(--text)}
+.btn.warn{border-color:var(--warn);color:var(--warn-t);background:var(--warn-soft)}
+.btn.warn:hover{background:var(--warn-soft);filter:brightness(1.15)}
+.btn.danger{border-color:var(--danger);color:var(--danger);background:var(--danger-soft)}
+.btn.warnc{border-color:var(--warn);color:var(--warn-t);background:var(--warn-soft);padding:5px 12px}
+.btn .n{display:inline-block;min-width:19px;padding:0 6px;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:11px;text-align:center;border-radius:20px;line-height:18px}
+.btn svg,.icobtn svg{width:15px;height:15px;flex:none}
+.icobtn{display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid transparent;width:34px;height:34px;flex:none;cursor:pointer;color:var(--text2);border-radius:var(--r-s);transition:background .15s,color .15s,transform .15s var(--ease)}
+.icobtn:hover{background:var(--hover);color:var(--text)}
+.icobtn:active{transform:scale(.94)}
+.spin svg{animation:spin .7s linear}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* interrupteur des tunes */
+.tswitch{display:inline-flex;align-items:center;gap:9px;background:transparent;border:1px solid var(--line3);border-radius:30px;padding:5px 12px 5px 6px;cursor:pointer;color:var(--text2);font-size:12.5px;font-weight:500;transition:border-color .2s,background .2s,color .2s}
+.tswitch:hover{background:var(--hover)}
+.tswitch .knob{width:30px;height:18px;border-radius:20px;background:var(--accent);position:relative;transition:background .25s}
+.tswitch .knob::after{content:"";position:absolute;top:2px;left:14px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .25s var(--ease)}
+.tswitch.off{border-color:var(--warn);color:var(--warn-t);background:var(--warn-soft)}
+.tswitch.off .knob{background:var(--line3)}
+.tswitch.off .knob::after{left:2px}
+.tswitch .n{min-width:18px;padding:0 6px;border-radius:20px;background:var(--panel3);color:var(--text2);font-size:11px;font-weight:700;text-align:center;line-height:17px}
+
+/* ---------- mise en page ---------- */
+main{height:calc(100% - 52px);display:grid;grid-template-columns:366px 1fr}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.search{display:flex;gap:6px;padding:12px 12px 8px}
+.search input{flex:1;min-width:0;background:var(--inset);border:1px solid var(--line);padding:8px 11px 8px 32px;outline:none;border-radius:var(--r-s);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%238a94a5' stroke-width='2'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='m9.5 9.5 3.5 3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:11px 50%}
+.search input:focus{border-color:var(--accent)}
+.search .icobtn{border-color:var(--line)}
+.chips{display:flex;gap:4px;padding:0 12px 10px;flex-wrap:wrap}
+.chip{padding:2px 8px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer;font-size:11.5px;border-radius:20px;transition:all .15s}
+.chip:hover{color:var(--text);border-color:var(--line3)}
+.chip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent-t);font-weight:600}
+.count{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px 8px;color:var(--dim);font-size:11px;letter-spacing:.05em;text-transform:uppercase}
+.count select{background:transparent;border:0;color:var(--muted);padding:2px 0;font-size:11.5px;text-transform:none;letter-spacing:0;outline:none;cursor:pointer}
+.list{flex:1;overflow-y:auto;padding:2px 6px 8px}
+.row{display:flex;align-items:center;gap:10px;padding:7px 8px;cursor:pointer;border-radius:var(--r-s);position:relative;margin-bottom:1px;
+  transition:background .14s}
+.row:hover{background:var(--panel2)}
+.row.sel{background:var(--panel3)}
+.row.sel::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--accent);animation:grow .25s var(--ease)}
+.row.bad{opacity:.5}
+@keyframes rowin{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleY(0)}to{transform:none}}
+.badge{width:38px;height:38px;flex:none;background:var(--inset);display:flex;align-items:center;justify-content:center;color:var(--dim);font-weight:650;overflow:hidden;border-radius:8px}
+.badge img{width:100%;height:100%;object-fit:contain;padding:3px}
+.rt{min-width:0;flex:1}
+.rt b{display:block;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt small{display:block;color:var(--dim);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:10.5px;font-weight:600;padding:1px 8px;border-radius:20px;color:var(--muted);background:var(--panel3);flex:none}
+.tag.mod{color:var(--accent-t);background:var(--accent-soft)}
+.tag.bad{color:var(--danger);background:var(--danger-soft)}
+.tag.open{color:var(--info);background:rgba(122,162,247,.12)}
+.row .star{background:none;border:0;cursor:pointer;color:var(--dim);font-size:15px;line-height:1;padding:4px 2px;flex:none;opacity:0;transition:opacity .15s,color .15s,transform .2s var(--ease)}
+.row:hover .star,.row .star.on{opacity:1}
+.row .star:hover{color:var(--accent-t);transform:scale(1.2)}
+.row .star.on{color:var(--warn)}
+.empty{padding:40px 20px;color:var(--muted);text-align:center}
+/* version (en bas a gauche) */
+.verbar{flex:none;padding:10px;border-top:1px solid var(--line);position:relative}
+.verchip{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:9px 12px;cursor:pointer;color:var(--text);transition:background .15s,border-color .15s}
+.verchip:hover{background:var(--panel3);border-color:var(--line3)}
+.verchip b{font-weight:650;font-size:12.5px}
+.verchip span{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:7px}
+.verchip i{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 var(--accent);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(45,212,191,.5)}70%{box-shadow:0 0 0 8px rgba(45,212,191,0)}100%{box-shadow:0 0 0 0 rgba(45,212,191,0)}}
+.vmenu{position:absolute;left:10px;right:10px;bottom:calc(100% - 4px);background:var(--tipbg);border:1px solid var(--line3);border-radius:var(--r);box-shadow:var(--sh-l);padding:6px;z-index:40;transform-origin:bottom center;animation:pop .18s var(--ease)}
+.vmenu .vh{padding:8px 10px 6px;color:var(--muted);font-size:12px}
+.vmenu button{width:100%;display:flex;align-items:center;gap:10px;background:none;border:0;padding:9px 10px;border-radius:var(--r-s);cursor:pointer;text-align:left;font-weight:550}
+.vmenu button:hover{background:var(--hover)}
+.vmenu button svg{width:16px;height:16px;color:var(--muted)}
+.vmenu hr{border:0;border-top:1px solid var(--line);margin:4px 2px}
+@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+
+/* ---------- panneau principal ---------- */
+#main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.banner{position:relative;height:210px;flex:none;background:var(--banner);overflow:hidden;border-bottom:1px solid var(--line)}
+.banner img{position:absolute;right:0;top:0;height:100%;width:62%;object-fit:cover;object-position:center 62%;
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 40%);mask-image:linear-gradient(to right,transparent,#000 40%)}
+#main.enter .banner img{animation:kb .6s var(--ease) both}
+#main.enter .banner .in{animation:up .35s var(--ease) both}
+@keyframes kb{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+.banner .in{position:relative;padding:18px 26px 16px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
+.banner .brandl{color:var(--accent-t);font-size:11px;font-weight:650;letter-spacing:.14em;text-transform:uppercase}
+.banner h1{margin:0;font-size:26px;font-weight:600;letter-spacing:-.01em;line-height:1.15;text-shadow:0 2px 14px var(--bg)}
+.banner .id{color:var(--muted);font-size:12px;text-shadow:0 0 8px var(--bg)}
+.stats{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.stat{background:color-mix(in srgb,var(--panel) 78%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:var(--r-s);padding:6px 12px;min-width:96px}
+.stat small{display:block;color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+.stat b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;transition:color .2s}
+.stat b.m{color:var(--accent-t)}
+.stat .was{display:block;color:var(--dim);font-size:10.5px}
+@keyframes flash{0%{transform:scale(1.06)}100%{transform:none}}
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.tabs{display:flex;gap:4px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--panel);flex:none}
+.tab{padding:12px 14px;cursor:pointer;color:var(--muted);font-size:13px;font-weight:550;position:relative;transition:color .15s;user-select:none}
+.tab:hover{color:var(--text)}
+.tab::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px;background:var(--accent);transform:scaleX(0);transition:transform .25s var(--ease)}
+.tab.on{color:var(--text)}
+.tab.on::after{transform:scaleX(1)}
+.tab .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-left:7px;vertical-align:middle}
+.pane{flex:1;overflow-y:auto;padding:18px 20px 26px;min-height:0;animation:fadein .15s ease-out}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.footer{flex:none;display:flex;align-items:center;gap:8px;padding:10px 18px;background:var(--bar);border-top:1px solid var(--line)}
+.footer .st{flex:1;color:var(--muted);font-size:12.5px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.footer .st .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:20px;background:var(--panel3);color:var(--text2);font-size:12px}
+.footer .st .pill.live{background:var(--accent-soft);color:var(--accent-t)}
+.footer .st .pill.todo{background:var(--warn-soft);color:var(--warn-t)}
+.footer .st .pill i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.footer .code{font-family:var(--mono);letter-spacing:.06em}
+
+/* ---------- reglages ---------- */
+.tools{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+.tools input[type=text]{background:var(--inset);border:1px solid var(--line);padding:7px 11px;outline:none;width:340px;max-width:100%;border-radius:var(--r-s)}
+.tools input[type=text]:focus{border-color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+#main.enter .card,#main.enter .gc,#main.enter .pc{animation:soft .3s ease-out both}
+@keyframes soft{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.card.wide{grid-column:1/-1}
+.card h3{margin:0;padding:12px 16px 10px;font-size:12px;font-weight:650;letter-spacing:.04em;color:var(--text2);display:flex;align-items:center;gap:8px}
+.card .body{padding:2px 16px 10px}
+.f{display:grid;grid-template-columns:1fr 112px 52px 78px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line2)}
+.f label{color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.f.mod label{color:var(--text);font-weight:550}
+.f.mod label::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:8px;vertical-align:middle}
+.f input{width:100%;background:var(--inset);border:1px solid var(--line);padding:5px 9px;text-align:right;outline:none;font-variant-numeric:tabular-nums;border-radius:6px}
+.f input:focus{border-color:var(--accent)}
+.f.mod input{border-color:color-mix(in srgb,var(--accent) 60%,transparent);color:var(--accent-t)}
+.f .u{color:var(--dim);font-size:11px}
+.f .o{background:none;border:0;color:var(--dim);cursor:pointer;font-size:11px;text-align:right;padding:0;visibility:hidden;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.f.mod .o{visibility:visible;color:var(--muted)}
+.f.mod .o:hover{color:var(--accent-t)}
+.fcell{display:flex;align-items:center;min-width:0}
+.power{display:grid;grid-template-columns:1fr 290px;gap:18px;padding:6px 16px 16px}
+.chartwrap{position:relative;height:240px}
+canvas{width:100%;height:100%;display:block}
+.pctl{display:flex;flex-direction:column;gap:14px;justify-content:center}
+.big{font-size:30px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}
+.big span{font-size:13px;color:var(--muted);margin-left:4px}
+.pctl .lbl{color:var(--muted);font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+.pctl .line{display:flex;align-items:baseline;gap:10px}
+.pctl .line .arrow{color:var(--dim)}
+.pctl .line .new{color:var(--accent-t)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;background:var(--line3);outline:none;margin:10px 0;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;border:3px solid var(--panel);box-shadow:0 0 0 1px var(--accent),0 2px 6px rgba(0,0,0,.4);transition:transform .15s var(--ease)}
+input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-slider-thumb{transform:scale(1.2)}
+.sl{display:flex;align-items:center;gap:8px}
+.sl input[type=number]{width:70px;background:var(--inset);border:1px solid var(--line);padding:5px 7px;text-align:right;outline:none;border-radius:6px}
+.sl input[type=number]:focus{border-color:var(--accent)}
+.note{color:var(--muted);font-size:12px}
+.legend{display:flex;gap:16px;color:var(--muted);font-size:11.5px;margin-top:6px}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px;border-radius:2px}
+
+/* ---------- avance ---------- */
+.adv{display:grid;grid-template-columns:220px 1fr;gap:14px;height:100%;min-height:0}
+.adv .files{background:var(--panel);border:1px solid var(--line);overflow-y:auto;min-height:0;border-radius:var(--r);padding:6px}
+.fl{padding:6px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:8px;border-radius:6px;transition:background .12s;font-size:12.5px}
+.fl:hover{background:var(--panel2)}
+.fl.on{background:var(--accent-soft);color:var(--accent-t);font-weight:600}
+.fl i{width:6px;height:6px;border-radius:50%;background:var(--accent);align-self:center;flex:none}
+.fl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adv .view{background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;min-height:0;border-radius:var(--r);overflow:hidden}
+.vbar{display:flex;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.vbar input[type=text]{background:var(--inset);border:1px solid var(--line);padding:6px 10px;outline:none;width:240px;border-radius:6px}
+.vbar label{color:var(--muted);display:flex;gap:6px;align-items:center;cursor:pointer}
+.tablewrap{overflow:auto;flex:1;min-height:0}
+table{border-collapse:collapse;width:100%}
+th{position:sticky;top:0;background:var(--th);text-align:left;color:var(--muted);font-weight:600;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;padding:8px 12px;border-bottom:1px solid var(--line);z-index:1}
+td{padding:2px 12px;border-bottom:1px solid var(--line2);vertical-align:middle}
+td.s{color:var(--dim);width:150px}
+td.k{width:230px}
+td.o{color:var(--muted);width:150px;font-size:12px}
+tr.mod td.k{color:var(--accent-t)}
+td input{width:100%;background:transparent;border:1px solid transparent;padding:3px 6px;outline:none;font-family:var(--mono);font-size:12px;border-radius:5px}
+td input:hover{border-color:var(--line)}
+td input:focus{border-color:var(--accent);background:var(--inset)}
+tr.mod td input{color:var(--accent-t)}
+textarea.txt{flex:1;width:100%;background:var(--inset);border:0;padding:12px 14px;font:12px/1.55 var(--mono);resize:none;outline:none;color:var(--text);min-height:0;box-shadow:none!important}
+
+/* ---------- assistant et presets ---------- */
+.lvl{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--inset);border:1px solid var(--line);border-radius:var(--r-s);padding:3px;gap:2px}
+.seg button{background:transparent;border:0;padding:5px 14px;cursor:pointer;color:var(--muted);font-size:12px;border-radius:5px;transition:background .15s,color .15s}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--panel3);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.gcards,.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.gc,.pc{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:15px 16px;display:flex;flex-direction:column;gap:6px;
+  transition:border-color .18s,box-shadow .18s}
+.gc:hover,.pc:hover{border-color:var(--line3);box-shadow:var(--sh)}
+.gc .top{display:flex;align-items:center;gap:8px}
+.gc .tg{align-self:flex-start;font-size:10.5px;font-weight:650;color:var(--accent-t);background:var(--accent-soft);padding:2px 9px;border-radius:20px}
+.gc .q{margin-left:auto}
+.gc b,.pc b{font-size:15px;font-weight:600;margin-top:2px}
+.gc .tl{color:var(--text2)}
+.gc .a,.pc .a{margin-top:auto;padding-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pc small{color:var(--muted)}
+.gauge{margin-top:6px;background:var(--inset);border:1px solid var(--line2);border-radius:var(--r-s);padding:8px 10px 6px}
+.gauge .gh{display:flex;justify-content:space-between;align-items:baseline}
+.gauge .gv{color:var(--accent-t);font-weight:650;font-variant-numeric:tabular-nums}
+.gauge .gq{display:flex;gap:5px;flex-wrap:wrap;margin-top:0}
+.chipb{background:transparent;border:1px solid var(--line);color:var(--text2);padding:2px 10px;font-size:11.5px;cursor:pointer;border-radius:20px;transition:all .15s}
+.chipb:hover{border-color:var(--accent);color:var(--accent-t)}
+.saveform{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.saveform input{background:var(--inset);border:1px solid var(--line);padding:7px 11px;outline:none;width:280px;border-radius:var(--r-s)}
+.saveform input:focus{border-color:var(--accent)}
+.md select,.saveform select,.pc select{background:var(--inset);border:1px solid var(--line);padding:6px 9px;outline:none;color:var(--text);border-radius:6px}
+.rowtools{display:flex;gap:8px;margin:2px 0 14px;flex-wrap:wrap;align-items:center}
+.tpl{font-size:11.5px;color:var(--dim)}
+
+/* ---------- etats ---------- */
+.big-empty{margin:auto;max-width:520px;text-align:center;color:var(--muted);padding:40px;animation:up .4s var(--ease) both}
+.big-empty h2{font-weight:600;color:var(--text);font-size:21px;margin:0 0 8px}
+.big-empty img{filter:drop-shadow(0 10px 24px rgba(0,0,0,.4))}
+.alert{background:var(--danger-soft);border:1px solid color-mix(in srgb,var(--danger) 45%,transparent);border-radius:var(--r);padding:16px 18px;max-width:760px;margin:14px 20px 0}
+.alert h3{margin:0 0 6px;color:var(--danger);font-weight:650;font-size:13px}
+.alert p{margin:6px 0;color:var(--text2)}
+.alert code{background:var(--inset);padding:1px 6px;color:var(--muted);border-radius:4px}
+.onbar{flex:none;padding:9px 20px;background:var(--warn-soft);border-bottom:1px solid color-mix(in srgb,var(--warn) 40%,transparent);color:var(--warn-t);font-size:12.5px;animation:up .3s var(--ease)}
+.pane.paused{opacity:.5;filter:grayscale(.8)}
+.pane.paused input,.pane.paused select,.pane.paused textarea{cursor:not-allowed}
+.skel{border-radius:var(--r);background:linear-gradient(90deg,var(--panel) 0%,var(--panel3) 50%,var(--panel) 100%);background-size:200% 100%;animation:shimmer 1.1s linear infinite}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+
+/* ---------- aide "?" ---------- */
+.q{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;border-radius:50%;background:var(--panel3);color:var(--muted);font-size:10px;font-weight:700;cursor:help;margin-left:6px;user-select:none;outline:none;transition:background .15s,color .15s}
+.q:hover,.q:focus{background:var(--accent-soft);color:var(--accent-t)}
+#tip{position:fixed;z-index:80;display:none;max-width:320px;background:var(--tipbg);border:1px solid var(--line3);border-radius:var(--r-s);padding:9px 12px;color:var(--text2);font-size:12px;line-height:1.5;box-shadow:var(--sh);pointer-events:none;white-space:pre-line;animation:pop .14s var(--ease)}
+
+/* ---------- tableaux de changements ---------- */
+table.dt{width:100%}
+table.dt th{position:static;background:none;padding:6px 8px}
+table.dt td{padding:6px 8px;border-bottom:1px solid var(--line2)}
+table.dt td.b{color:var(--muted);text-align:right;white-space:nowrap;width:90px;font-variant-numeric:tabular-nums}
+table.dt td.a{color:var(--accent-t);text-align:right;white-space:nowrap;width:90px;font-weight:600;font-variant-numeric:tabular-nums}
+table.dt td.dl{color:var(--muted);text-align:right;white-space:nowrap;width:110px;font-size:12px}
+.warnbox,.okbox,.infobox{margin-top:12px;border-radius:var(--r-s);padding:10px 14px;border:1px solid}
+.warnbox{border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:var(--warn-soft)}
+.warnbox b{color:var(--warn-t);font-size:12.5px}
+.warnbox.bad{border-color:color-mix(in srgb,var(--danger) 45%,transparent);background:var(--danger-soft)}
+.warnbox.bad b{color:var(--danger)}
+.warnbox ul{margin:6px 0 0;padding-left:18px;color:var(--text2)}
+.okbox{border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:var(--ok-soft)}
+.okbox b{color:var(--ok);font-weight:650}
+.infobox{border-color:color-mix(in srgb,var(--info) 40%,transparent);background:rgba(122,162,247,.08)}
+
+/* ---------- parametres / aide ---------- */
+.help h5,.set h5{margin:18px 0 8px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.help h5:first-child,.set h5:first-child{margin-top:0}
+.set h5{border-top:1px solid var(--line);padding-top:16px}
+.set h5:first-child{border-top:0;padding-top:0}
+.help p,.help li{color:var(--text2);margin:4px 0}
+.help ul{padding-left:18px;margin:4px 0}
+.steps{counter-reset:s;list-style:none;padding:0!important}
+.steps li{counter-increment:s;position:relative;padding-left:32px;margin:10px 0}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent-t);font-weight:700;font-size:12px;text-align:center;line-height:22px}
+.det{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.det .btn{text-align:left;overflow:hidden;text-overflow:ellipsis}
+.set .rw{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+.set .rw>span:first-child{min-width:180px;color:var(--text2)}
+.set label.ck,.plist label.ck{display:flex;gap:8px;align-items:center;margin:6px 0;color:var(--text2);cursor:pointer}
+.set .plist,.plist{max-height:190px;overflow:auto;border:1px solid var(--line);background:var(--inset);padding:6px 10px;margin:8px 0;border-radius:var(--r-s)}
+.set input[type=text]{background:var(--inset);border:1px solid var(--line);padding:7px 10px;outline:none;border-radius:6px}
+.swatches2{display:flex;gap:8px}
+.swatches2 .sw{width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:transform .15s var(--ease)}
+.swatches2 .sw:hover{transform:scale(1.12)}
+.swatches2 .sw.on{border-color:var(--text);box-shadow:0 0 0 2px var(--panel) inset}
+input[type=checkbox],input[type=radio]{width:auto!important;min-width:0!important;flex:none;accent-color:var(--accent)}
+.lnk{background:none;border:0;color:var(--accent-t);cursor:pointer;padding:0;font-weight:600;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px;transition:text-decoration-color .15s}
+.lnk:hover{text-decoration-color:currentColor}
+.path-hint{color:var(--muted);font-family:var(--mono);font-size:12px;word-break:break-all;background:var(--inset);padding:8px 10px;border:1px solid var(--line);border-radius:6px}
+.rel{border:1px solid var(--line);border-radius:var(--r-s);padding:10px 12px;margin:8px 0;background:var(--panel2)}
+.rel .rh{display:flex;align-items:center;gap:10px}
+.rel .rh b{font-size:14px}
+.rel .rh .tag{margin-left:2px}
+.rel .rh .btn{margin-left:auto}
+.notes{white-space:pre-wrap;color:var(--text2);font-size:12.5px;margin-top:6px;max-height:180px;overflow:auto}
+
+/* ---------- modales / toasts ---------- */
+.ov{position:fixed;inset:0;background:rgba(5,8,12,.58);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:50;animation:ovin .18s ease-out}
+.ov.out{animation:ovout .16s ease-in forwards}
+.ov.out .md{animation:mdout .16s ease-in forwards}
+@keyframes ovin{from{opacity:0}to{opacity:1}}
+@keyframes ovout{to{opacity:0}}
+@keyframes mdin{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes mdout{to{opacity:0;transform:translateY(6px) scale(.98)}}
+.md{background:var(--panel);border:1px solid var(--line3);border-radius:14px;min-width:420px;max-width:560px;box-shadow:var(--sh-l);animation:mdin .22s var(--ease);overflow:hidden}
+.md.wide{max-width:700px;min-width:560px}
+.md h4{margin:0;padding:16px 20px 6px;font-size:16px;font-weight:650;letter-spacing:-.005em}
+.md .mb{padding:10px 20px 16px;color:var(--text2)}
+.md .mb.scroll{max-height:60vh;overflow:auto}
+.md .mb p{margin:0 0 10px}
+.md .mb ul{margin:6px 0;padding-left:18px;color:var(--muted);max-height:180px;overflow:auto}
+.md .mb input[type=text]{width:100%;background:var(--inset);border:1px solid var(--line);padding:8px 11px;outline:none;border-radius:var(--r-s)}
+.md .mb input:focus{border-color:var(--accent)}
+.md textarea{width:100%;min-height:110px;background:var(--inset);border:1px solid var(--line);padding:9px 11px;outline:none;font:12px/1.45 var(--mono);resize:vertical;color:var(--text);border-radius:var(--r-s)}
+.md textarea:focus{border-color:var(--accent)}
+.md .ma{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:var(--panel2)}
+#toasts{position:fixed;right:18px;bottom:70px;display:flex;flex-direction:column;gap:8px;z-index:60;align-items:flex-end}
+.toast{background:var(--tipbg);border:1px solid var(--line3);border-radius:var(--r);padding:10px 14px 10px 12px;min-width:240px;max-width:440px;box-shadow:var(--sh);display:flex;gap:10px;align-items:flex-start;animation:tin .3s var(--ease)}
+.toast::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:6px;flex:none}
+.toast.err::before{background:var(--danger)}
+.toast.out{animation:tout .25s ease-in forwards}
+@keyframes tin{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes tout{to{opacity:0;transform:translateX(24px)}}
+.drop{position:fixed;inset:0;z-index:90;background:rgba(5,8,12,.7);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;pointer-events:none}
+.drop div{border:2px dashed var(--accent);border-radius:18px;padding:46px 70px;font-size:18px;font-weight:600;background:var(--panel);color:var(--accent-t);animation:pop .2s var(--ease)}
+:root[data-theme=light] .badge{background:#8e96a3}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/icon.png" alt="">AC Car Tuner</div>
+  <div class="spacer"></div>
+  <button class="btn" id="impBtn" title="Importer un preset (fichier ou code). Tu peux aussi glisser le fichier dans la fenêtre."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 12.5V14h10v-1.5"/></svg>Importer</button>
+  <button class="tswitch" id="onlineBtn"></button>
+  <button class="btn" id="setBtn" title="Paramètres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Paramètres</button>
+  <button class="icobtn" id="helpBtn" title="Aide" aria-label="Aide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3"/><circle cx="8" cy="11.4" r=".4" fill="currentColor"/></svg></button>
+  <button class="icobtn" id="themeBtn" title="Thème clair / sombre" aria-label="Changer de thème"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button>
+  </header>
+<main>
+  <aside>
+    <div class="search"><input id="q" type="text" placeholder="Rechercher une voiture…" autocomplete="off"><button class="icobtn" id="rescanBtn" title="Actualiser la liste" aria-label="Actualiser"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8A5.5 5.5 0 1 1 11.8 4"/><path d="M13.5 2.5V5.6h-3.1"/></svg></button></div>
+    <div class="chips" id="chips"></div>
+    <div class="count" id="count"></div>
+    <div class="list" id="list"></div>
+    <div class="verbar"><button class="verchip" id="verBtn"><b id="ver">v__VERSION__</b><span id="verState">Mises à jour</span></button></div>
+  </aside>
+  <section id="main"></section>
+</main>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+const TOKEN = "__TOKEN__";
+const $ = (s, r = document) => r.querySelector(s);
+
+/* ---------- utilitaires (aucun innerHTML avec des donnees : pas d'injection) ---------- */
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "value") e.value = v;
+    else if (k === "checked") e.checked = !!v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+async function api(name, body = {}) {
+  const r = await fetch("/api/" + name, { method: "POST", headers: { "Content-Type": "application/json", "X-Token": TOKEN }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: "Réponse invalide du serveur" }));
+  if (!r.ok) throw new Error(j.error || ("Erreur " + r.status));
+  return j;
+}
+function toast(msg, err) {
+  const t = h("div", { class: "toast" + (err ? " err" : "") }, msg);
+  $("#toasts").append(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 260); }, err ? 6500 : 3800);
+}
+function modal({ title, body, actions, wide, scroll }) {
+  return new Promise(res => {
+    let done = false;
+    const close = v => { if (done) return; done = true; ov.classList.add("out"); setTimeout(() => ov.remove(), 150); res(v); };
+    const ov = h("div", { class: "ov", onmousedown: e => { if (e.target === ov) close(null); } },
+      h("div", { class: "md" + (wide ? " wide" : "") }, h("h4", null, title), h("div", { class: "mb" + (scroll ? " scroll" : "") }, body),
+        h("div", { class: "ma" }, actions.map(a => h("button", { class: "btn " + (a.kind || ""), onclick: () => close(a.value) }, a.label)))));
+    document.body.append(ov);
+    const inp = $("input[type=text][data-auto]", ov); if (inp) { inp.focus(); inp.select(); inp.addEventListener("keydown", e => { if (e.key === "Enter") close(inp.value); }); }
+    const b = ov.querySelector(".ma .btn.primary"); if (!inp && b) b.focus({ preventScroll: true });
+    ov.__inp = inp; ov.close = close;
+    ov.addEventListener("keydown", e => { if (e.key === "Escape") close(null); });
+  });
+}
+const confirmBox = (title, text, ok = "Continuer", extra) =>
+  modal({ title, body: [h("p", null, text), extra], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: ok, kind: "primary", value: true }] });
+async function promptBox(title, label, val = "") {
+  const inp = h("input", { type: "text", value: val, "data-auto": 1 });
+  const v = await modal({ title, body: [h("p", null, label), inp], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Valider", kind: "primary", value: "__ok" }] });
+  return v === "__ok" ? inp.value : v;
+}
+const tipEl = h("div", { id: "tip" });
+function helpIcon(text) {
+  if (!text) return null;
+  const e = h("span", { class: "q", tabindex: "0", "aria-label": "Aide" }, "?");
+  const show = () => {
+    tipEl.textContent = text; tipEl.style.display = "block";
+    const r = e.getBoundingClientRect(), w = tipEl.offsetWidth, hh = tipEl.offsetHeight;
+    tipEl.style.left = Math.max(8, Math.min(r.left - 8, innerWidth - w - 10)) + "px";
+    tipEl.style.top = (r.bottom + 8 + hh > innerHeight - 8 ? Math.max(8, r.top - hh - 8) : r.bottom + 8) + "px";
+  };
+  const hide = () => { tipEl.style.display = "none"; };
+  e.addEventListener("mouseenter", show); e.addEventListener("focus", show);
+  e.addEventListener("mouseleave", hide); e.addEventListener("blur", hide);
+  return e;
+}
+function changesTable(ch) {
+  return h("table", { class: "dt" }, h("thead", null, h("tr", null, h("th", null, "Réglage"), h("th", { style: "text-align:right" }, "Origine"), h("th", { style: "text-align:right" }, "Nouveau"), h("th", { style: "text-align:right" }, "Écart"))),
+    h("tbody", null, ch.map(c => h("tr", null, h("td", null, c.label), h("td", { class: "b" }, c.before), h("td", { class: "a" }, c.after), h("td", { class: "dl" }, deltaTxt(c.before, c.after))))));
+}
+function stepTable(ch) {
+  // Origine = toujours la vraie valeur d'origine de la voiture ; Actuel = ce que tu avais avant ce clic (si different)
+  const showCur = ch.some(c => String(c.before) !== String(c.origin ?? c.before));
+  const cols = ["Réglage", "Origine"].concat(showCur ? ["Actuel"] : [], ["Nouveau", "Écart"]);
+  return h("table", { class: "dt" }, h("thead", null, h("tr", null, cols.map((t, i) => h("th", { style: i ? "text-align:right" : "" }, t)))),
+    h("tbody", null, ch.map(c => { const o = c.origin ?? c.before; return h("tr", null, h("td", null, c.label), h("td", { class: "b" }, o),
+      showCur ? h("td", { class: "b" }, c.before) : null, h("td", { class: "a" }, c.after), h("td", { class: "dl" }, deltaTxt(o, c.after))); })));
+}
+const skippedBox = sk => sk && sk.length ? [h("p", { class: "note", style: "margin-top:12px" }, `${sk.length} réglage(s) absents de cette voiture, ignorés :`),
+  h("ul", null, sk.slice(0, 12).map(x => h("li", null, x)))] : null;
+const warnBox = w => w && w.length ? h("div", { class: "warnbox" }, h("b", null, "À vérifier"), h("ul", null, w.map(x => h("li", null, x)))) : null;
+function copyText(text) {
+  const done = () => toast("Copié dans le presse-papiers");
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done)); else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) { const t = h("textarea", { style: "position:fixed;opacity:0" }); t.value = text; document.body.append(t); t.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Copie impossible : sélectionne le texte à la main", true); } t.remove(); }
+function downloadText(name, text) {
+  const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const fmt = (n, d = 0) => Number(n).toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const sameVal = (a, b) => {
+  a = String(a).trim(); b = String(b).trim(); if (a === b) return true;
+  const re = /^-?[\d.,]+$/; if (!re.test(a) || !re.test(b)) return false;
+  return Math.abs(parseFloat(a.replace(",", ".")) - parseFloat(b.replace(",", "."))) < 1e-12;
+};
+
+/* ---------- etat ---------- */
+const isFav = id => PREFS.favs.includes(id);
+function toggleFav(id) {
+  const i = PREFS.favs.indexOf(id);
+  if (i >= 0) PREFS.favs.splice(i, 1); else PREFS.favs.push(id);
+  savePrefs(); renderList();
+}
+const S = { online: false, stash: 0, warn: [], guided: [], level: "normal", found: true, detected: [], cars: [], presets: [], ac_path: "", filter: "all", q: "", cur: null, edits: null, saved: "", tab: "tune", file: null, fileData: null, fq: "", onlyMod: false, tq: "" };
+const emptyEdits = () => ({ ini: {}, lut: {}, ops: [] });
+const dirty = () => S.cur && !S.cur.unreadable && JSON.stringify(S.edits) !== S.saved;
+function setIni(f, s, k, v) { ((S.edits.ini[f] ??= {})[s.toUpperCase()] ??= {})[k.toUpperCase()] = v; }
+function delIni(f, s, k) {
+  s = s.toUpperCase(); k = k.toUpperCase();
+  const a = S.edits.ini[f]?.[s]; if (!a) return; delete a[k];
+  if (!Object.keys(a).length) delete S.edits.ini[f][s];
+  if (!Object.keys(S.edits.ini[f]).length) delete S.edits.ini[f];
+}
+const getIni = (f, s, k) => S.edits.ini[f]?.[s.toUpperCase()]?.[k.toUpperCase()];
+function normEdits(e) {
+  const o = emptyEdits(); o.lut = e.lut || {}; o.ops = e.ops || [];
+  for (const f in e.ini || {}) for (const sec in e.ini[f]) for (const k in e.ini[f][sec]) ((o.ini[f] ??= {})[sec.toUpperCase()] ??= {})[k.toUpperCase()] = e.ini[f][sec][k];
+  return o;
+}
+function nEdits() {
+  let n = 0; for (const f in S.edits.ini) for (const s in S.edits.ini[f]) n += Object.keys(S.edits.ini[f][s]).length;
+  return n + Object.keys(S.edits.lut).length + S.edits.ops.length;
+}
+const fileChanged = f => !!S.edits.ini[f] || f in S.edits.lut || S.edits.ops.some(o => o.file === f);
+const baseOf = new Map();           // "fichier|SECTION|CLE" -> valeur d'origine (reglages rapides)
+const key3 = (f, s, k) => f + "|" + s + "|" + k;
+const curField = (f, s, k) => getIni(f, s, k) ?? baseOf.get(key3(f, s, k));
+
+/* ---------- liste des voitures ---------- */
+const STATUS = { arepare: ["à réparer", "bad"], modifiee: ["modifiée", "mod"], "data ouvert": ["data ouvert", "open"], illisible: ["illisible", "bad"], origine: null };
+const SORTS = [["name", "Nom A → Z"], ["brand", "Marque"], ["mod", "Modifiées d'abord"], ["fav", "Favorites d'abord"]];
+const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
+function renderList() {
+  const q = S.q.trim().toLowerCase();
+  const cnt = { all: S.cars.length, fav: S.cars.filter(c => isFav(c.id)).length, mod: S.cars.filter(c => c.status === "modifiee").length, bad: S.cars.filter(c => c.status === "illisible").length };
+  $("#chips").replaceChildren(...[["all", "Toutes"], ["fav", "★ Favorites"], ["mod", "Modifiées"], ["bad", "Illisibles"]].map(([k, l]) =>
+    h("button", { class: "chip" + (S.filter === k ? " on" : ""), onclick: () => { S.filter = k; renderList(); } }, `${l} ${cnt[k]}`)));
+  const ok = c => (S.filter === "all" || (S.filter === "fav" && isFav(c.id)) || (S.filter === "mod" && c.status === "modifiee") || (S.filter === "bad" && c.status === "illisible"))
+    && (!q || (c.name + " " + c.id + " " + c.brand).toLowerCase().includes(q));
+  const sortKey = {
+    name: byName,
+    brand: (a, b) => (a.brand || "~").localeCompare(b.brand || "~", "fr", { sensitivity: "base" }) || byName(a, b),
+    mod: (a, b) => (b.status === "modifiee") - (a.status === "modifiee") || byName(a, b),
+    fav: (a, b) => isFav(b.id) - isFav(a.id) || byName(a, b),
+  }[PREFS.sort] || byName;
+  const rows = S.cars.filter(ok).sort(sortKey);
+  const sel = h("select", { title: "Trier la liste", onchange: e => { PREFS.sort = e.target.value; savePrefs(); renderList(); } }, SORTS.map(([v, l]) => h("option", { value: v, selected: v === PREFS.sort }, l)));
+  $("#count").replaceChildren(h("span", null, `${rows.length} voiture${rows.length > 1 ? "s" : ""}`), sel);
+  $("#list").replaceChildren(...(rows.length ? rows.map(c => {
+    const st = STATUS[c.status], fav = isFav(c.id);
+    return h("div", { class: "row" + (S.cur?.id === c.id ? " sel" : "") + (c.status === "illisible" ? " bad" : ""), onclick: () => openCar(c.id), title: c.id },
+      h("div", { class: "badge" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : (c.name[0] || "?").toUpperCase()),
+      h("div", { class: "rt" }, h("b", null, c.name), h("small", null, c.id)),
+      st && h("span", { class: "tag " + st[1] }, st[0]),
+      h("button", { class: "star" + (fav ? " on" : ""), title: fav ? "Retirer des favorites" : "Ajouter aux favorites", "aria-label": "Favori", onclick: e => { e.stopPropagation(); toggleFav(c.id); } }, fav ? "★" : "☆"));
+  }) : [h("div", { class: "empty" }, S.filter === "fav" && S.cars.length ? "Aucune favorite : clique sur ☆ à droite d'une voiture." : S.cars.length ? "Aucune voiture ne correspond." : "Aucune voiture trouvée dans ce dossier.")]));
+  updateModeBtn(cnt.mod);
+}
+function updateModeBtn(nMod) {
+  const b = $("#onlineBtn"), n = S.online ? S.stash : nMod;
+  b.className = "tswitch" + (S.online ? " off" : "");
+  b.title = S.online ? "Tes voitures sont d'origine (serveurs publics). Clique pour remettre tes réglages."
+    : "Tes réglages sont actifs (solo et serveur privé). À couper seulement pour un serveur public.";
+  b.replaceChildren(...[h("span", { class: "knob" }), S.online ? "Tunes coupés" : "Tunes actifs", n ? h("span", { class: "n" }, n) : null].filter(Boolean));
+}
+function applyRow(row) {
+  const i = S.cars.findIndex(c => c.id === row.id); if (i >= 0) S.cars[i] = row; renderList();
+}
+
+async function openCar(id, force) {
+  if (!force && dirty() && S.cur?.id !== id &&
+    !await confirmBox("Modifications non appliquées", "Abandonner les modifications non appliquées de cette voiture ?", "Abandonner")) return;
+  const m = $("#main"), slow = setTimeout(() => m.replaceChildren(h("div", { class: "skel", style: "height:210px;border-radius:0" }), h("div", { style: "padding:20px;display:grid;gap:14px;grid-template-columns:1fr 1fr" }, [1, 2, 3, 4].map(() => h("div", { class: "skel", style: "height:160px" })))), 120);
+  try {
+    const d = await api("open", { id });
+    clearTimeout(slow);
+    S.enter = true;
+    S.cur = d; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
+    if (!["presets", "guided"].includes(S.tab)) S.tab = "tune";
+    S.file = null; S.fileData = null; S.tq = "";
+    baseOf.clear();
+    for (const g of d.groups || []) for (const f of g.fields) baseOf.set(key3(f.file, f.sec.toUpperCase(), f.key.toUpperCase()), f.base);
+    renderList(); renderMain();
+  } catch (e) { clearTimeout(slow); toast(e.message, true); renderMain(); }
+}
+
+/* ---------- panneau principal ---------- */
+function curveStats() {
+  const c = S.cur.curve; if (!c) return null;
+  const pk = pts => { let hp = [0, 0], tq = [0, 0]; for (const [r, t] of pts) { if (r * t / 7127 > hp[0]) hp = [r * t / 7127, r]; if (t > tq[0]) tq = [t, r]; } return { hp, tq }; };
+  return { base: pk(c.base), cur: pk(c.cur) };
+}
+function parseLut(text) { const o = []; for (const l of text.split(/\r?\n/)) { const m = l.match(/^\s*(-?[\d.]+)\s*\|\s*(-?[\d.]+)/); if (m) o.push([+m[1], +m[2]]); } return o; }
+function turboFactor(tb, rpm) {
+  let f = 1; for (const t of tb || []) { const cap = t.wg > 0 ? Math.min(t.max, t.wg) : t.max; f += Math.max(0, Math.min(cap, t.max * Math.pow(Math.max(rpm, 0) / t.ref, t.gamma)) * t.adj); }
+  return f;
+}
+function recomputeCurve() {
+  const c = S.cur.curve; if (!c) return;
+  let pts = S.edits.lut[c.file] ? parseLut(S.edits.lut[c.file]) : c.raw.map(p => p.slice());
+  const op = S.edits.ops.find(o => o.file === c.file);
+  if (op) pts = pts.map(([x, y]) => [x, y * op.factor]);
+  c.cur = pts.map(([x, y]) => [x, y * turboFactor(c.turbos, x)]);
+}
+
+function renderMain() {
+  $("#main").classList.toggle("enter", !!S.enter); S.enter = false;
+  renderMain0();
+  if (S.cur?.damaged) $("#main").prepend(h("div", { class: "alert" }, h("h3", null, "Fichier d'origine à restaurer"),
+    h("p", null, "Une ancienne version de l'app a écrasé le data.acd d'origine de cette voiture. Les valeurs « Origine » ne sont donc pas fiables."),
+    h("p", null, "Remets le vrai data.acd (voiture officielle : Steam › Propriétés › Fichiers installés › Vérifier l'intégrité ; mod : réinstalle-le), puis clique sur « Remettre d'origine ».")));
+  if (S.online) $("#main").prepend(h("div", { class: "onbar" }, h("b", null, "Tunes coupés. "), "Tes voitures sont d'origine dans le jeu. Tes réglages sont gardés : réactive-les avec l'interrupteur en haut."));
+}
+function renderMain0() {
+  const m = $("#main"); const d = S.cur;
+  if (!d) {
+    if (!S.found) return m.replaceChildren(setupScreen());
+    m.replaceChildren(h("div", { class: "big-empty" }, h("img", { src: "/icon.png", alt: "", style: "width:76px;height:76px;margin-bottom:16px" }), h("h2", null, "Choisis une voiture"),
+      h("p", null, "Rien n'est écrit dans le jeu avant « Appliquer »."),
+      h("p", null, h("button", { class: "btn", onclick: showHelp }, "Comment ça marche"))));
+    return;
+  }
+  const banner = h("div", { class: "banner" },
+    d.preview && h("img", { src: `/img/${TOKEN}/preview/${encodeURIComponent(d.id)}`, alt: "" }),
+    h("div", { class: "in" },
+      h("div", { class: "brandl" }, [d.brand, d.cls, d.year].filter(Boolean).join("  ·  ") || " "),
+      h("h1", null, d.name), h("div", { class: "id" }, d.id),
+      h("div", { class: "stats", id: "stats" })));
+  if (d.unreadable) {
+    m.replaceChildren(banner, h("div", { class: "pane" }, h("div", { class: "alert" },
+      h("h3", null, "Voiture illisible"),
+      h("p", null, "Son data.acd est protégé ou dans un format inconnu. Elle est laissée telle quelle."),
+      h("p", null, "Détail : ", h("code", null, d.reason || "inconnu")))));
+    renderStats(); return;
+  }
+  const mods = nEdits();
+  const tabs = h("div", { class: "tabs" }, [["guided", "Assistant"], ["tune", "Réglages"], ["adv", "Avancé"], ["presets", "Presets"]].map(([k, l]) =>
+    h("div", { class: "tab" + (S.tab === k ? " on" : ""), onclick: () => { S.tab = k; renderMain(); } }, l,
+      k === "adv" && S.cur.files.some(fileChanged) && h("span", { class: "dot" }))));
+  const pane = h("div", { class: "pane" + (S.online ? " paused" : ""), id: "pane", style: S.tab === "adv" ? "display:flex;flex-direction:column;padding-bottom:18px" : "" });
+  if (S.tab === "guided") buildGuided(pane); else if (S.tab === "tune") buildTune(pane); else if (S.tab === "adv") buildAdv(pane); else buildPresets(pane);
+  const footer = h("div", { class: "footer" },
+    h("div", { class: "st", id: "fstatus" }),
+    h("div", { id: "fwarn" }),
+    h("button", { class: "btn ghost", id: "undoBtn", onclick: doUndo, title: "Revenir au dernier « Appliquer »" }, "Annuler les changements"),
+    h("button", { class: "btn", id: "resetBtn", onclick: doReset }, "Remettre d'origine"),
+    h("button", { class: "btn primary", id: "applyBtn", onclick: () => doApply() }, "Appliquer à la voiture"));
+  m.replaceChildren(banner, tabs, pane, footer);
+  if (S.online) freezePane(pane);
+  renderStats(); renderFooter();
+}
+function freezePane(pane) {
+  const lock = () => pane.querySelectorAll("input,select,textarea,button").forEach(e => { if (!e.disabled) e.disabled = true; });
+  lock(); new MutationObserver(lock).observe(pane, { childList: true, subtree: true });
+}
+function renderStats() {
+  const el = $("#stats"); if (!el || !S.cur || S.cur.unreadable) { if (el) el.replaceChildren(); return; }
+  const f = (file, s, k) => curField(file, s.toUpperCase(), k.toUpperCase());
+  const b = (file, s, k) => baseOf.get(key3(file, s, k));
+  const items = [];
+  const mass = f("car.ini", "BASIC", "TOTALMASS");
+  if (mass) { const o = b("car.ini", "BASIC", "TOTALMASS"); items.push(["Masse", fmt(parseFloat(mass)) + " kg", !sameVal(mass, o), o !== undefined ? fmt(parseFloat(o)) + " kg" : ""]); }
+  const cs = curveStats();
+  if (cs) {
+    items.push(["Puissance", "≈ " + fmt(cs.cur.hp[0]) + " ch", Math.abs(cs.cur.hp[0] - cs.base.hp[0]) > .5, "≈ " + fmt(cs.base.hp[0]) + " ch"]);
+    items.push(["Couple max", fmt(cs.cur.tq[0]) + " Nm", Math.abs(cs.cur.tq[0] - cs.base.tq[0]) > .5, fmt(cs.base.tq[0]) + " Nm"]);
+  }
+  const lim = f("engine.ini", "ENGINE_DATA", "LIMITER");
+  if (lim) { const o = b("engine.ini", "ENGINE_DATA", "LIMITER"); items.push(["Limiteur", fmt(parseFloat(lim)) + " tr/min", !sameVal(lim, o), o !== undefined ? fmt(parseFloat(o)) + " tr/min" : ""]); }
+  if (S.cur.traction) items.push(["Transmission", S.cur.traction, false, ""]);
+  el.replaceChildren(...items.map(([l, v, mod, was]) => h("div", { class: "stat" }, h("small", null, l), h("b", { class: mod ? "m" : "" }, v), mod && was ? h("span", { class: "was" }, "origine : " + was) : null)));
+}
+function renderFooter() {
+  const st = $("#fstatus"); if (!st) return;
+  const n = nEdits(), marked = S.cars.find(c => c.id === S.cur.id)?.status === "modifiee";
+  const parts = [];
+  if (n) parts.push(h("button", { class: "lnk", title: "Voir ce qui change par rapport à l'origine", onclick: showChanges }, `${n} réglage${n > 1 ? "s" : ""} modifié${n > 1 ? "s" : ""}`));
+  else parts.push(h("span", null, "Voiture d'origine"));
+  if (S.online) parts.push(h("span", { class: "pill todo" }, h("i"), "en pause"));
+  else if (dirty()) parts.push(h("span", { class: "pill todo" }, h("i"), "pas encore appliqué"));
+  else if (marked) parts.push(h("span", { class: "pill live" }, h("i"), "dans le jeu"));
+  if (S.cur.code) parts.push(h("button", { class: "lnk code", style: "margin-left:6px", title: "Empreinte du data.acd envoyée au serveur : elle doit être la même chez toi, tes potes et sur le serveur", onclick: codeHelp }, "Code " + S.cur.code));
+  st.replaceChildren(...parts);
+  $("#applyBtn").disabled = S.online || !n || (!dirty() && marked);
+  $("#resetBtn").disabled = S.online || !marked;
+  $("#undoBtn").style.display = dirty() ? "" : "none";
+  scheduleWarn();
+}
+
+async function codeHelp() {
+  await modal({ title: "Code serveur : " + S.cur.code, body: [
+    h("p", null, "C'est l'empreinte du data.acd de « " + S.cur.name + " », celle que le jeu envoie au serveur. Pour rouler ensemble, toi, tes potes et le serveur devez avoir le même code, sinon le serveur répond « checksum mismatch »."),
+    h("ol", { class: "steps help" }, h("li", null, "Applique tes réglages."), h("li", null, "Presets › Sauvegarder, puis Exporter. Envoie le fichier."),
+      h("li", null, "Ton pote clique sur « Importer » : l'app ouvre la bonne voiture et installe ton fichier exact."),
+      h("li", null, "Le serveur doit avoir le même data.acd : Paramètres › « Préparer les fichiers du serveur », puis redémarre-le.")),
+    dirty() ? h("p", { class: "note" }, "Des changements ne sont pas encore appliqués : le code changera.") : null],
+    actions: [{ label: "Copier le code", kind: "ghost", value: "c" }, { label: "OK", kind: "primary", value: true }] }).then(v => { if (v === "c") copyText(S.cur.code); });
+}
+async function showChanges() {
+  try {
+    const r = await api("diff", { id: S.cur.id, edits: S.edits });
+    await modal({ title: "Ce qui change par rapport à l'origine", wide: true, scroll: true,
+      body: [r.changes.length ? changesTable(r.changes) : h("p", null, "Aucune modification."), warnBox(r.warnings)],
+      actions: [{ label: "Fermer", kind: "primary", value: true }] });
+  } catch (e) { toast(e.message, true); }
+}
+let warnT;
+function scheduleWarn() {
+  clearTimeout(warnT);
+  warnT = setTimeout(async () => {
+    if (!S.cur || S.cur.unreadable) return;
+    const el = $("#fwarn"); if (!el) return;
+    if (!nEdits()) { S.warn = []; el.replaceChildren(); return; }
+    try {
+      const r = await api("diff", { id: S.cur.id, edits: S.edits }); S.warn = r.warnings || [];
+      if (r.curve && S.cur.curve) { S.cur.curve.turbos = r.curve.turbos; recomputeCurve(); drawChart(); renderStats(); const pi = $("#pinfo"); if (pi && window.__fillInfo) window.__fillInfo(); }
+      const el2 = $("#fwarn"); if (!el2) return; el2.replaceChildren();
+      if (S.warn.length) el2.append(h("button", { class: "btn warnc", onclick: () => modal({ title: "À vérifier", body: [warnBox(S.warn), h("p", { class: "note", style: "margin-top:12px" }, "Rien n'est bloqué, c'est juste pour info.")], actions: [{ label: "OK", kind: "primary", value: true }] }) },
+        `${S.warn.length} point${S.warn.length > 1 ? "s" : ""} à vérifier`));
+    } catch (e) { }
+  }, 450);
+}
+/* ---------- onglet reglages ---------- */
+const nm = v => { const m = String(v).match(/^-?[\d.]+(?:[.,]\d+)?$/); return m ? parseFloat(String(v).replace(",", ".")) : null; };
+function stepFor(v) { const x = Math.abs(v) || 1; return Math.max(Math.pow(10, Math.floor(Math.log10(x)) - 1), 0.0001); }
+function decimals(step) { return Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)); }
+
+/* carrossage : la plage reglable dans le jeu (setup.ini) suit le carrossage de base, gauche = droite */
+const fieldInputs = new Map();
+const CAMBER_PAIR = { CAMBER_LF: "CAMBER_RF", CAMBER_LR: "CAMBER_RR" };
+function setupFile() { return (S.cur.files || []).find(n => n.toLowerCase() === "setup.ini"); }
+function setField(file, sec, key, v) {
+  const b = baseOf.get(key3(file, sec, key));
+  if (b !== undefined && sameVal(v, b)) delIni(file, sec, key); else setIni(file, sec, key, v);
+  const el = fieldInputs.get(key3(file, sec, key));
+  if (el && el.value !== v) { el.value = v; el.dispatchEvent(new Event("refresh")); }
+}
+function camberLinks(f, v) {
+  const sec = f.sec.toUpperCase(), key = f.key.toUpperCase(), sf = setupFile();
+  if (!sf) return;
+  if (f.file.toLowerCase() === "setup.ini" && CAMBER_PAIR[sec]) {           // gauche = droite
+    if (v === "" || sameVal(v, f.base)) delIni(sf, CAMBER_PAIR[sec], key); else setIni(sf, CAMBER_PAIR[sec], key, v);
+    return;
+  }
+  if (key !== "STATIC_CAMBER") return;
+  const x = numOf(v); if (x === null) return;
+  const left = sec === "FRONT" ? "CAMBER_LF" : "CAMBER_LR";
+  const mn = numOf(curField(sf, left, "MIN")), mx = numOf(curField(sf, left, "MAX"));
+  const put = (k, val) => { const s = String(Math.round(val * 10) / 10); setField(sf, left, k, s); camberLinks({ file: sf, sec: left, key: k, base: baseOf.get(key3(sf, left, k)) }, s); };
+  if (mn !== null && x < mn) put("MIN", Math.floor(x * 10) / 10);
+  if (mx !== null && x > mx) put("MAX", Math.ceil(x * 10) / 10);
+}
+function fieldRow(f) {
+  const row = h("div", { class: "f" }), inp = h("input", { type: "text", value: getIni(f.file, f.sec, f.key) ?? f.base, spellcheck: "false", inputmode: "decimal" });
+  fieldInputs.set(key3(f.file, f.sec.toUpperCase(), f.key.toUpperCase()), inp);
+  const orig = h("button", { class: "o", title: "Revenir à la valeur d'origine" }, "↺ " + f.base);
+  const refresh = () => row.classList.toggle("mod", !sameVal(inp.value, f.base));
+  const commit = () => {
+    const v = inp.value.trim();
+    if (v === "" || sameVal(v, f.base)) delIniAny(f); else setIniAny(f, v);
+    camberLinks(f, v === "" ? f.base : v);
+    refresh(); renderStats(); renderFooter(); renderTabsDot();
+  };
+  inp.addEventListener("refresh", refresh);
+  inp.addEventListener("input", commit);
+  inp.addEventListener("blur", () => { if (inp.value.trim() === "") { inp.value = f.base; commit(); } });
+  inp.addEventListener("keydown", e => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    const v = nm(inp.value); if (v === null) return; e.preventDefault();
+    const st = stepFor(f.base !== "" && nm(f.base) ? nm(f.base) : v) * (e.shiftKey ? 10 : 1) * (e.key === "ArrowUp" ? 1 : -1);
+    const d = decimals(Math.abs(st)); inp.value = (v + st).toFixed(Math.max(d, (String(inp.value).split(".")[1] || "").length)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""); commit();
+  });
+  orig.addEventListener("click", () => { inp.value = f.base; commit(); });
+  row.append(h("div", { class: "fcell" }, h("label", { title: `${f.file} [${f.sec}] ${f.key}` }, f.label), helpIcon(f.help)), inp, h("span", { class: "u" }, f.unit || ""), orig);
+  row.dataset.l = (f.label + " " + f.key + " " + f.sec).toLowerCase();
+  refresh(); return row;
+}
+const setIniAny = (f, v) => setIni(f.file, f.sec, f.key, v);
+const delIniAny = f => delIni(f.file, f.sec, f.key);
+function renderTabsDot() { /* le point de l'onglet Avance se met a jour au prochain rendu */ }
+
+function buildTune(pane) {
+  const d = S.cur;
+  fieldInputs.clear();
+  const tools = h("div", { class: "tools" }, h("input", { type: "text", placeholder: "Filtrer les réglages (ex : ressort, turbo…)", title: "Astuce : ↑ ↓ dans un champ ajuste la valeur, Maj = ×10", value: S.tq,
+    oninput: e => { S.tq = e.target.value; const q = S.tq.trim().toLowerCase(); pane.querySelectorAll(".f").forEach(r => r.style.display = !q || r.dataset.l.includes(q) ? "" : "none"); pane.querySelectorAll(".card[data-g]").forEach(c => c.style.display = [...c.querySelectorAll(".f")].some(r => r.style.display !== "none") ? "" : "none"); } }),
+    null);
+  const grid = h("div", { class: "grid" });
+  if (d.curve) grid.append(powerCard());
+  for (const g of d.groups) grid.append(h("div", { class: "card", "data-g": 1 }, h("h3", null, g.name, helpIcon(g.help)), h("div", { class: "body" }, g.fields.map(fieldRow))));
+  if (!d.groups.length && !d.curve) grid.append(h("div", { class: "empty" }, "Aucun réglage rapide trouvé : utilise l'onglet Avancé."));
+  pane.append(tools, grid);
+  if (S.tq) tools.firstChild.dispatchEvent(new Event("input"));
+  requestAnimationFrame(drawChart);
+}
+
+function powerCard() {
+  const c = S.cur.curve, op = S.edits.ops.find(o => o.file === c.file);
+  const pct = h("input", { type: "number", min: 50, max: 300, step: 1, value: Math.round((op ? op.factor : 1) * 1000) / 10 });
+  const rng = h("input", { type: "range", min: 50, max: 250, step: 1, value: pct.value });
+  const info = h("div", { id: "pinfo" });
+  const set = v => {
+    v = Math.min(300, Math.max(10, parseFloat(v) || 100)); const f = v / 100;
+    S.edits.ops = S.edits.ops.filter(o => o.file !== c.file);
+    if (Math.abs(f - 1) > 1e-9) S.edits.ops.push({ type: "scale_lut", file: c.file, factor: f });
+    delete S.edits.lut[c.file];
+    recomputeCurve(); drawChart(); fillInfo(); renderStats(); renderFooter();
+  };
+  rng.addEventListener("input", () => { pct.value = rng.value; set(rng.value); });
+  pct.addEventListener("input", () => { if (pct.value !== "") { rng.value = Math.min(250, Math.max(50, pct.value)); set(pct.value); } });
+  const reset = h("button", { class: "btn ghost", onclick: () => { pct.value = rng.value = 100; set(100); } }, "100 %");
+  function fillInfo() {
+    const cs = curveStats(), mod = Math.abs(cs.cur.hp[0] - cs.base.hp[0]) > .5 || Math.abs(cs.cur.tq[0] - cs.base.tq[0]) > .5;
+    info.replaceChildren(
+      h("div", null, h("div", { class: "lbl" }, "Puissance max" + (S.cur.curve.has_turbo ? " (turbo inclus)" : "")), h("div", { class: "line" },
+        h("div", { class: "big" }, fmt(cs.base.hp[0]), h("span", null, "ch")), mod && h("span", { class: "arrow" }, "→"), mod && h("div", { class: "big new" }, fmt(cs.cur.hp[0]), h("span", null, "ch")))),
+      h("div", { style: "margin-top:10px" }, h("div", { class: "lbl" }, "Couple max"), h("div", { class: "line" },
+        h("div", { style: "font-size:19px;font-weight:300" }, fmt(cs.base.tq[0]) + " Nm"), mod && h("span", { class: "arrow" }, "→"), mod && h("div", { class: "new", style: "font-size:19px;font-weight:300" }, fmt(cs.cur.tq[0]) + " Nm"))));
+  }
+  window.__fillInfo = fillInfo; setTimeout(fillInfo, 0);
+  return h("div", { class: "card wide" }, h("h3", null, "Puissance · courbe de couple", helpIcon("Couple (en couleur) et puissance (trait clair) à chaque régime. Le curseur multiplie toute la courbe : 110 % = 10 % de puissance en plus partout. Puissance estimée au moteur.")),
+    h("div", { class: "power" },
+      h("div", null, h("div", { class: "chartwrap" }, h("canvas", { id: "chart" })),
+        h("div", { class: "legend" }, h("span", null, h("i", { style: "border-color:var(--c-base);border-top-style:dashed" }), "Origine"),
+          h("span", null, h("i", { style: "border-color:var(--accent)" }), "Couple (Nm)"), h("span", null, h("i", { style: "border-color:var(--c-hp)" }), "Puissance (ch)"))),
+      h("div", { class: "pctl" }, info,
+        h("div", null, h("div", { class: "lbl" }, "Puissance globale"), h("div", { class: "sl" }, rng, pct, h("span", { class: "note" }, "%"), reset)),
+        null)));
+}
+
+const cv_ = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function drawChart() {
+  const cv = $("#chart"); if (!cv || !S.cur?.curve) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const { base, cur } = S.cur.curve, all = base.concat(cur);
+  if (!all.length) return;
+  const xs = all.map(p => p[0]), xmax = Math.max(...xs), xmin = 0;
+  const tmax = Math.max(...all.map(p => p[1])) * 1.12 || 1;
+  const hp = pts => pts.map(([r, t]) => [r, r * t / 7127]), hpmax = Math.max(...hp(all).map(p => p[1])) * 1.12 || 1;
+  const L = 44, R = 46, T = 10, B = 26, pw = W - L - R, ph = H - T - B;
+  const X = r => L + (r - xmin) / (xmax - xmin) * pw, Y = (v, m) => T + ph - v / m * ph;
+  g.font = "11px 'Segoe UI Variable Text','Segoe UI',sans-serif"; g.lineWidth = 1;
+  const stepY = niceStep(tmax / 5);
+  g.fillStyle = cv_("--c-text"); g.strokeStyle = cv_("--c-grid"); g.textAlign = "right"; g.textBaseline = "middle";
+  for (let v = 0; v <= tmax; v += stepY) { const y = Math.round(Y(v, tmax)) + .5; g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); g.fillText(Math.round(v), L - 6, y); }
+  g.textAlign = "left"; const stepH = niceStep(hpmax / 5);
+  for (let v = 0; v <= hpmax; v += stepH) { g.fillText(Math.round(v), W - R + 6, Y(v, hpmax)); }
+  g.textAlign = "center"; g.textBaseline = "top";
+  const sx = xmax > 9000 ? 2000 : 1000;
+  for (let r = 0; r <= xmax; r += sx) { const x = Math.round(X(r)) + .5; g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.strokeStyle = cv_("--c-grid"); g.stroke(); g.fillText(r / 1000 + "k", x, T + ph + 7); }
+  const path = (pts, m) => { g.beginPath(); pts.forEach(([r, v], i) => i ? g.lineTo(X(r), Y(v, m)) : g.moveTo(X(r), Y(v, m))); };
+  const acc = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#2dd4bf";
+  g.setLineDash([5, 4]); g.strokeStyle = cv_("--c-base"); g.lineWidth = 1.4; path(base, tmax); g.stroke(); g.setLineDash([]);
+  g.beginPath(); cur.forEach(([r, t], i) => i ? g.lineTo(X(r), Y(t, tmax)) : g.moveTo(X(r), Y(t, tmax)));
+  g.lineTo(X(cur[cur.length - 1][0]), T + ph); g.lineTo(X(cur[0][0]), T + ph); g.closePath();
+  const grad = g.createLinearGradient(0, T, 0, T + ph); grad.addColorStop(0, acc + "55"); grad.addColorStop(1, acc + "05"); g.fillStyle = grad; g.fill();
+  g.strokeStyle = acc; g.lineWidth = 2; path(cur, tmax); g.stroke();
+  g.strokeStyle = cv_("--c-hp"); g.lineWidth = 1.6; path(hp(cur), hpmax); g.stroke();
+  cv.onmousemove = e => {
+    const rect = cv.getBoundingClientRect(), mx = e.clientX - rect.left; if (mx < L || mx > W - R) return drawChart();
+    drawChartHover(mx, { L, W, R, T, ph, X, Y, tmax, hpmax, g, cur, xmax });
+  };
+  cv.onmouseleave = () => drawChart();
+}
+function drawChartHover(mx, c) {
+  const { g, cur } = c; drawChartBase(); const r = (mx - c.L) / (c.W - c.L - c.R) * c.xmax;
+  let a = cur[0], b = cur[cur.length - 1];
+  for (let i = 0; i < cur.length - 1; i++) if (cur[i][0] <= r && cur[i + 1][0] >= r) { a = cur[i]; b = cur[i + 1]; break; }
+  const k = b[0] === a[0] ? 0 : (r - a[0]) / (b[0] - a[0]), t = a[1] + (b[1] - a[1]) * k;
+  g.strokeStyle = cv_("--c-text"); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(mx, c.T); g.lineTo(mx, c.T + c.ph); g.stroke(); g.setLineDash([]);
+  const txt = `${fmt(r)} tr/min · ${fmt(t)} Nm · ${fmt(r * t / 7127)} ch`, w = g.measureText(txt).width + 16, x = Math.min(mx + 10, c.W - w - 4);
+  g.fillStyle = cv_("--c-tip"); g.beginPath(); g.roundRect ? g.roundRect(x, c.T + 4, w, 22, 6) : g.rect(x, c.T + 4, w, 22); g.fill(); g.strokeStyle = cv_("--c-grid"); g.stroke();
+  g.fillStyle = cv_("--c-hp"); g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(txt, x + 8, c.T + 15);
+}
+function drawChartBase() { const cv = $("#chart"), mm = cv.onmousemove, ml = cv.onmouseleave; drawChart(); cv.onmousemove = mm; cv.onmouseleave = ml; }
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))), n = x / p; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p; }
+
+/* ---------- onglet avance ---------- */
+function buildAdv(pane) {
+  const list = h("div", { class: "files" }), view = h("div", { class: "view" });
+  const files = S.cur.files.filter(f => /\.(ini|lut|rto|txt|csv)$/i.test(f));
+  for (const f of files) list.append(h("div", { class: "fl" + (S.file === f ? " on" : ""), onclick: () => loadFile(f) }, h("span", null, f), fileChanged(f) && h("i")));
+  pane.append(h("div", { class: "adv" }, list, view));
+  if (!S.file || !files.includes(S.file)) S.file = files.includes("engine.ini") ? "engine.ini" : files[0];
+  loadFile(S.file);
+}
+async function loadFile(name) {
+  S.file = name;
+  document.querySelectorAll(".fl").forEach(e => e.classList.toggle("on", e.firstChild.textContent === name));
+  let d, err = null;
+  try { d = await api("file", { id: S.cur.id, name, edits: S.edits }); S.fileData = d; } catch (e) { err = e; }
+  const view = $(".adv .view"); if (!view || S.file !== name) return;     // l'onglet a change entre-temps
+  if (err) return view.replaceChildren(h("div", { class: "empty" }, err.message));
+  if (d.kind === "ini") renderIni(view, d); else if (d.kind === "text") renderText(view, d);
+  else view.replaceChildren(h("div", { class: "empty" }, "Fichier binaire (" + fmt(d.size) + " octets), non modifiable ici."));
+}
+function renderIni(view, d) {
+  const count = {}; for (const r of d.rows) { const k = r.sec.toUpperCase() + "|" + r.key.toUpperCase(); count[k] = (count[k] || 0) + 1; }
+  const tb = h("tbody");
+  const rows = d.rows.map(r => {
+    const dup = count[r.sec.toUpperCase() + "|" + r.key.toUpperCase()] > 1, mod = r.base != null && !sameVal(r.value, r.base);
+    const inp = h("input", { type: "text", value: r.value, spellcheck: "false", disabled: dup || r.base == null, title: dup ? "Clé en double : modifiable seulement dans le fichier brut" : "" });
+    const tr = h("tr", { class: mod ? "mod" : "" }, h("td", { class: "s" }, r.sec), h("td", { class: "k" }, r.key), h("td", null, inp), h("td", { class: "o" }, mod ? r.base : ""));
+    tr.dataset.t = (r.sec + " " + r.key + " " + r.value).toLowerCase(); tr.dataset.m = mod ? "1" : "";
+    inp.addEventListener("input", () => {
+      const v = inp.value.trim();
+      if (r.base != null && sameVal(v, r.base)) delIni(d.name, r.sec, r.key); else if (v !== "") setIni(d.name, r.sec, r.key, v);
+      const nowMod = r.base != null && !sameVal(v, r.base);
+      tr.classList.toggle("mod", nowMod); tr.dataset.m = nowMod ? "1" : ""; tr.lastChild.textContent = nowMod ? r.base : "";
+      renderStats(); renderFooter(); markFile(d.name);
+    });
+    tb.append(tr); return tr;
+  });
+  const filt = () => { const q = S.fq.trim().toLowerCase(); rows.forEach(tr => tr.style.display = (!q || tr.dataset.t.includes(q)) && (!S.onlyMod || tr.dataset.m) ? "" : "none"); };
+  view.replaceChildren(
+    h("div", { class: "vbar" }, h("input", { type: "text", placeholder: "Filtrer (section, clé, valeur)…", value: S.fq, oninput: e => { S.fq = e.target.value; filt(); } }),
+      h("label", null, h("input", { type: "checkbox", checked: S.onlyMod, onchange: e => { S.onlyMod = e.target.checked; filt(); } }), "Modifiés seulement"),
+      h("span", { class: "note", style: "margin-left:auto" }, d.name + " · " + d.rows.length + " valeurs")),
+    h("div", { class: "tablewrap" }, h("table", null, h("thead", null, h("tr", null, h("th", null, "Section"), h("th", null, "Clé"), h("th", null, "Valeur"), h("th", null, "Origine"))), tb)));
+  filt();
+}
+function markFile(name) {
+  document.querySelectorAll(".fl").forEach(e => { if (e.firstChild.textContent === name) { const has = fileChanged(name), i = e.querySelector("i"); if (has && !i) e.append(h("i")); if (!has && i) i.remove(); } });
+}
+function renderText(view, d) {
+  const ta = h("textarea", { class: "txt", spellcheck: "false" }); ta.value = d.text;
+  view.replaceChildren(
+    h("div", { class: "vbar" }, h("span", { class: "note" }, d.name + " · un point par ligne : x|y"),
+      h("button", { class: "btn ghost", style: "margin-left:auto", onclick: () => { delete S.edits.lut[d.name]; S.edits.ops = S.edits.ops.filter(o => o.file !== d.name); afterLutChange(d.name); toast("Fichier remis d'origine"); loadFile(d.name); } }, "Revenir à l'origine"),
+      h("button", { class: "btn primary", onclick: () => {
+        const had = S.edits.ops.some(o => o.file === d.name);
+        if (ta.value === d.base) delete S.edits.lut[d.name]; else S.edits.lut[d.name] = ta.value;
+        S.edits.ops = S.edits.ops.filter(o => o.file !== d.name);
+        afterLutChange(d.name); toast(had ? "Enregistré (le % de puissance est intégré au texte)" : "Fichier enregistré");
+      } }, "Enregistrer ce fichier")),
+    ta);
+}
+function afterLutChange(name) { recomputeCurve(); renderStats(); renderFooter(); markFile(name); }
+
+/* ---------- resume : origine vs actuel ---------- */
+const numOf = v => { const x = parseFloat(String(v).replace(",", ".")); return Number.isFinite(x) ? x : null; };
+function deltaTxt(o, c) {
+  const a = numOf(o), b = numOf(c); if (a === null || b === null || Math.abs(a - b) < 1e-9) return "";
+  const d = b - a, pct = a ? " (" + (d > 0 ? "+" : "") + fmt(d / Math.abs(a) * 100, 0) + " %)" : "";
+  return (d > 0 ? "+" : "") + fmt(d, Math.abs(d) < 10 ? 3 : 0).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") + pct;
+}
+/* ---------- assistant (reglages guides) ---------- */
+const LEVEL_TXT = { leger: ["Léger", "Petit coup de pouce (environ la moitié de l'effet)"], normal: ["Normal", "L'effet décrit sur chaque carte"], fort: ["Fort", "Effet marqué (environ 1,6 fois)"] };
+function levelSeg() {
+  return h("div", { class: "seg" }, ["leger", "normal", "fort"].map(k =>
+    h("button", { class: S.level === k ? "on" : "", title: LEVEL_TXT[k][1], onclick: () => { S.level = k; renderMain(); } }, LEVEL_TXT[k][0])));
+}
+const GL = { leger: 50, normal: 100, fort: 160 };
+const gPct = g => (S.gmult ||= {})[g.id] ?? GL[S.level] ?? 100;
+const gTxt = v => v === 0 ? "0 % (origine)" : (v < 0 ? "−" : "") + Math.abs(v) + " %";
+function buildGuided(pane) {
+  pane.append(
+    h("div", { class: "lvl" }, h("span", { class: "note" }, "100 % = l'effet décrit. Au-dessus c'est plus fort, en dessous plus doux, 0 % revient à l'origine. Tu vois la liste des changements avant de valider.")),
+    h("div", { class: "gcards" }, S.guided.map(g => {
+      const val = h("span", { class: "gv" }, gTxt(gPct(g)));
+      const rng = h("input", { type: "range", min: -100, max: 300, step: 5, value: gPct(g), "aria-label": "Intensité : " + g.name });
+      const set = v => { S.gmult[g.id] = v; rng.value = v; val.textContent = gTxt(v); };
+      rng.addEventListener("input", () => set(+rng.value));
+      return h("div", { class: "gc" },
+        h("div", { class: "top" }, h("span", { class: "tg" }, g.tag), helpIcon(g.effects.map(e => "• " + e).join("\n") + (g.note ? "\n\n" + g.note : ""))),
+        h("b", null, g.name), h("div", { class: "tl" }, g.tagline),
+        h("div", { class: "gauge" }, h("div", { class: "gh" }, h("span", { class: "note" }, "Intensité"), val), rng,
+          h("div", { class: "gq" }, [["leger", "Léger"], ["normal", "Normal"], ["fort", "Fort"]].map(([k, l]) => h("button", { class: "chipb", title: LEVEL_TXT[k][1], onclick: () => set(GL[k]) }, l)),
+            h("button", { class: "chipb", title: "Revenir à l'origine pour cette carte", onclick: () => set(0) }, "0 %"))),
+        h("div", { class: "a" }, h("button", { class: "btn primary", onclick: () => doGuided(g) }, "Voir les changements")));
+    })));
+}
+async function doGuided(g) {
+  try {
+    const pct = gPct(g);
+    const r = await api("guided", { id: S.cur.id, edits: S.edits, preset: g.id, mult: pct / 100 });
+    if (!r.changes.length) return toast(r.skipped.length ? "Cette voiture n'a pas les réglages utilisés par cette carte." : "Rien à changer : c'est déjà le cas.", true);
+    const ok = await modal({ title: `${g.name} · ${gTxt(pct)}`, wide: true, scroll: true,
+      body: [h("p", null, `${r.changes.length} réglage${r.changes.length > 1 ? "s" : ""} vont changer sur ${S.cur.name} :`), stepTable(r.changes), warnBox(r.warnings), skippedBox(r.skipped),
+        h("p", { class: "note", style: "margin-top:12px" }, "Rien n'est encore écrit dans le jeu. L'intensité part toujours de l'origine : tu peux revenir ajuster la jauge.")],
+      actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Ajouter à mes réglages", kind: "primary", value: true }] });
+    if (!ok) return;
+    S.edits = normEdits(r.edits); recomputeCurve(); S.tab = "tune"; renderMain(); toast("Ajouté. Les valeurs modifiées sont en couleur, il reste à appliquer.");
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- presets (sauver, charger, partager) ---------- */
+function buildPresets(pane) {
+  const nameIn = h("input", { type: "text", placeholder: "Nom du preset (ex : Drift, Grip max…)" });
+  const descIn = h("input", { type: "text", placeholder: "Description (facultatif)", style: "width:260px" });
+  const modeSel = h("select", null, h("option", { value: "relative" }, "Adaptable (recommandé)"), h("option", { value: "exact" }, "Valeurs exactes"));
+  const save = async () => {
+    try {
+      const r = await api("preset_save", { name: nameIn.value, description: descIn.value, mode: modeSel.value, edits: S.edits, id: S.cur.id });
+      S.presets = r.presets; toast(`Preset « ${r.saved} » sauvegardé`); if (r.notes?.length) toast(r.notes[0], true);
+      if (r.matches_applied === false) toast("Ce preset ne correspond pas à ce qui est appliqué sur la voiture : applique-le aussi chez toi pour avoir le même fichier que tes potes.", true);
+      renderMain();
+    } catch (e) { toast(e.message, true); }
+  };
+  nameIn.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
+  pane.append(
+    h("div", { class: "card", style: "margin-bottom:16px" }, h("h3", null, "Sauvegarder les réglages actuels", helpIcon("« Adaptable » enregistre des pourcentages : le preset marche aussi sur d'autres voitures. « Valeurs exactes » garde les chiffres : seulement pour cette voiture.")),
+      h("div", { class: "body", style: "padding:14px" }, h("div", { class: "saveform", style: "margin:0;flex-wrap:wrap" }, nameIn, descIn, modeSel,
+        h("button", { class: "btn primary", disabled: !nEdits(), onclick: save }, "Sauvegarder"),
+        !nEdits() && h("span", { class: "note", style: "align-self:center" }, "Aucun réglage modifié pour l'instant")))),
+    h("div", { class: "rowtools" }, h("button", { class: "btn", onclick: importBox }, "Importer…"), h("button", { class: "btn", onclick: exportTunedBox }, "Exporter une voiture tunée…"),
+      S.presets.length > 1 && h("button", { class: "btn ghost", onclick: () => exportBox(S.presets.map(p => p.name)) }, "Tout exporter"),
+      S.presets.length > 0 && h("button", { class: "btn ghost", onclick: deleteAllPresets }, "Supprimer tous les presets"),
+      helpIcon("« Exporter » donne un fichier ou un code à coller dans un message. Ton pote clique sur « Importer ».")),
+    S.presets.length ? h("div", { class: "pcards" }, S.presets.map(p => {
+      const lv = h("select", { title: "Intensité" }, ["leger", "normal", "fort"].map(k => h("option", { value: k, selected: k === "normal" }, LEVEL_TXT[k][0])));
+      return h("div", { class: "pc" }, h("b", null, p.name),
+        p.description && h("small", null, p.description),
+        h("small", { class: "tpl" }, `${p.count} réglage${p.count > 1 ? "s" : ""} · ${p.mode === "exact" ? "valeurs exactes" : "adaptable"}` + (p.source_name || p.source ? " · " + (p.source_name || p.source) : "") + (p.created ? " · " + p.created : "")),
+        h("div", { class: "a" }, h("button", { class: "btn primary", onclick: () => loadPreset(p, p.mode === "relative" ? lv.value : "normal") }, "Charger"),
+          p.mode === "relative" && lv,
+          h("button", { class: "btn ghost", onclick: () => exportBox([p.name]) }, "Exporter"),
+          h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer le preset", `Supprimer « ${p.name} » ?`, "Supprimer")) { S.presets = (await api("preset_delete", { name: p.name })).presets; renderMain(); } } }, "Supprimer")));
+    }))
+      : h("div", { class: "empty" }, "Pas encore de preset."));
+}
+async function loadPreset(p, level = "normal") {
+  try {
+    const mine = nEdits() > 0;
+    let r = await api("preset_load", { name: p.name, id: S.cur.id, edits: S.edits, level });
+    if (r.acd) return installPresetDialog(p.name);
+    if (r.exact) {
+      if (!await modal({ title: `Preset « ${p.name} » · copie exacte`, wide: true, scroll: true,
+        body: [h("div", { class: "okbox", style: "margin-top:0" }, h("b", null, "Copie exacte"), h("p", { style: "margin:4px 0 0" }, `Même voiture, même version : même fichier que l'auteur${r.code ? " (code " + r.code + ")" : ""}. Tes réglages actuels sur cette voiture sont remplacés.`)), stepTable(r.changes), warnBox(r.warnings)],
+        actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Charger", kind: "primary", value: true }] })) return;
+      S.edits = normEdits(r.edits); recomputeCurve(); S.tab = "tune"; renderMain(); return toast(`Preset « ${p.name} » chargé : clique sur « Appliquer à la voiture »`);
+    }
+    if (r.blocked) return void await modal({ title: "Preset incompatible", wide: true,
+      body: [h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Impossible de le charger ici"), h("p", { style: "margin:6px 0 0" }, r.compat.msg))],
+      actions: [{ label: "OK", kind: "primary", value: true }] });
+    if (!r.changes.length) return toast(r.skipped.length ? "Aucun réglage de ce preset n'existe sur cette voiture." : "Rien à changer : ce preset est déjà en place.", true);
+    const actions = [{ label: "Annuler", kind: "ghost", value: false }];
+    if (mine) actions.push({ label: "Remplacer mes réglages", value: "replace" });
+    actions.push({ label: mine ? "Ajouter à mes réglages" : "Charger", kind: "primary", value: true });
+    const ok = await modal({ title: `Preset « ${p.name} »`, wide: true, scroll: true,
+      body: [h("p", null, `${r.changes.length} réglage${r.changes.length > 1 ? "s" : ""} vont changer sur ${S.cur.name} :`), stepTable(r.changes), r.compat?.msg ? h("div", { class: "warnbox" }, h("b", null, "Info"), h("p", { style: "margin:4px 0 0" }, r.compat.msg)) : null, warnBox(r.warnings), skippedBox(r.skipped)], actions });
+    if (!ok) return;
+    if (ok === "replace") r = await api("preset_load", { name: p.name, id: S.cur.id, edits: S.edits, level, replace: true });
+    S.edits = normEdits(r.edits); recomputeCurve(); S.tab = "tune"; renderMain(); toast(`Preset « ${p.name} » chargé (pas encore appliqué)`);
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteAllPresets() {
+  if (!await confirmBox("Supprimer tous les presets", `Supprimer les ${S.presets.length} presets ? Tes voitures ne changent pas.`, "Tout supprimer")) return;
+  try { for (const p of [...S.presets]) await api("preset_delete", { name: p.name }); S.presets = []; toast("Presets supprimés"); renderMain(); } catch (e) { toast(e.message, true); }
+}
+async function forgetAll() {
+  if (!await confirmBox("Tout remettre d'origine", "Toutes les voitures modifiées repassent d'origine et les réglages mémorisés sont oubliés. Tes presets sont conservés.", "Tout remettre d'origine")) return;
+  try { const r = await api("forget"); setMode(r); toast(`${r.done.length} voiture(s) remise(s) d'origine`); if (S.cur) await openCar(S.cur.id, true); } catch (e) { toast(e.message, true); }
+}
+async function exportTunedBox() {
+  let r; try { r = await api("tuned"); } catch (e) { return toast(e.message, true); }
+  if (!r.cars.length) return void await modal({ title: "Exporter une voiture tunée", body: h("p", null, "Aucune voiture tunée pour l'instant."), actions: [{ label: "OK", kind: "primary", value: true }] });
+  let pick = r.cars[0].id;
+  const name = h("input", { type: "text", value: r.cars[0].name }), desc = h("input", { type: "text", placeholder: "Description (facultatif)" });
+  const modeSel = h("select", null, h("option", { value: "relative" }, "Adaptable (aussi pour d'autres voitures)"), h("option", { value: "exact" }, "Valeurs exactes (cette voiture seulement)"));
+  const list = h("div", { class: "plist", style: "max-height:220px" }, r.cars.map(c => h("label", { class: "ck" },
+    h("input", { type: "radio", name: "tc", checked: c.id === pick, onchange: () => { pick = c.id; name.value = c.name; } }),
+    c.name, h("small", { class: "tpl" }, ` · ${c.count} réglage${c.count > 1 ? "s" : ""}${c.paused ? " · en pause" : ""}`))));
+  const v = await modal({ title: "Exporter une voiture tunée", wide: true, scroll: true,
+    body: h("div", { class: "set" }, h("h5", null, "Voiture"), list,
+      h("h5", null, "Preset"), h("div", { class: "rw" }, name), h("div", { class: "rw" }, desc), h("div", { class: "rw" }, modeSel),
+      h("p", { class: "note", style: "margin:0" }, "Il est aussi ajouté à ta liste de presets.")),
+    actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Copier le code", value: "code" }, { label: "Exporter en fichier", kind: "primary", value: "file" }] });
+  if (v === null || v === false) return;
+  try {
+    const o = await api("open", { id: pick });
+    const sv = await api("preset_save", { name: name.value, description: desc.value, mode: modeSel.value, edits: o.edits, id: pick });
+    S.presets = sv.presets;
+    const ex = await api("preset_export", { names: [sv.saved] });
+    if (v === "code") copyText(ex.code); else { downloadText(ex.filename, ex.text); toast(`« ${sv.saved} » enregistré dans Téléchargements`); }
+    if (S.cur && !S.cur.unreadable && S.tab === "presets") renderMain();
+  } catch (e) { toast(e.message, true); }
+}
+async function exportBox(names) {
+  try {
+    const r = await api("preset_export", { names });
+    const code = h("textarea", { readonly: true, spellcheck: "false" }); code.value = r.code;
+    await modal({ title: names.length > 1 ? `Exporter ${names.length} presets` : `Exporter « ${names[0]} »`, wide: true,
+      body: [names.length === 1 && !(S.presets.find(x => x.name === names[0]) || {}).acd ? h("div", { class: "warnbox", style: "margin-top:0" }, h("b", null, "Ton data.acd n'est pas inclus"),
+          h("p", { style: "margin:4px 0 0" }, "Si ton pote n'a pas exactement la même version du mod, le serveur refusera sa voiture. Pour l'inclure : applique ces réglages à la voiture, sauvegarde le preset sous le même nom, puis exporte.")) : null,
+        h("p", { style: "margin-top:12px" }, "Envoie le fichier à ton pote. Il clique sur « Importer » et l'app installe la même voiture que toi."),
+        h("button", { class: "btn primary", onclick: () => downloadText(r.filename, r.text) }, "Télécharger " + r.filename),
+        r.code ? [h("p", { class: "note", style: "margin-top:16px" }, "Ou copie ce code dans un message :"), code,
+          h("p", { style: "margin-top:8px" }, h("button", { class: "btn", onclick: () => copyText(r.code) }, "Copier le code"))] : null],
+      actions: [{ label: "Fermer", kind: "primary", value: true }] });
+  } catch (e) { toast(e.message, true); }
+}
+async function importText(text) {
+  try {
+    const r = await api("preset_import", { text }); S.presets = r.presets;
+    toast(`${r.imported.length} preset(s) importé(s) : ${r.imported.slice(0, 3).join(", ")}`);
+    if (r.imported.length !== 1) { if (S.cur && !S.cur.unreadable) { S.tab = "presets"; renderMain(); } return; }
+    const pr = S.presets.find(x => x.name === r.imported[0]);
+    const tgt = pr && pr.source ? S.cars.find(c => c.id.toLowerCase() === pr.source.toLowerCase() && c.status !== "illisible") : null;
+    if (tgt && (!S.cur || S.cur.id !== tgt.id)) {           // la voiture du preset est installée : on l'ouvre directement
+      await openCar(tgt.id);
+      if (!S.cur || S.cur.id !== tgt.id) return;
+      toast("Voiture du preset ouverte : " + tgt.name);
+    } else if (pr && pr.source && !tgt) {
+      const ok = await modal({ title: "Voiture du preset introuvable", wide: true, body: [
+        h("p", null, `« ${pr.name} » est fait pour ${pr.source_name || pr.source} (dossier ${pr.source}), que tu n'as pas.`),
+        h("p", { class: "note" }, "Installe d'abord le même mod. Le preset reste dans ta liste."),
+        S.cur && !S.cur.unreadable ? h("p", { class: "note" }, `Tu peux aussi l'adapter à « ${S.cur.name} » en pourcentages, mais ce ne sera pas la même voiture pour un serveur.`) : null],
+        actions: [{ label: "OK", kind: "primary", value: false }].concat(S.cur && !S.cur.unreadable ? [{ label: "Adapter à " + S.cur.name, kind: "ghost", value: true }] : []) });
+      if (!ok) { if (S.cur && !S.cur.unreadable) { S.tab = "presets"; renderMain(); } return; }
+    }
+    if (S.cur && !S.cur.unreadable) await installPresetDialog(r.imported[0]);
+  } catch (e) { toast(e.message, true); }
+}
+/* Apres un import : « Installer ce preset pour cette voiture ? » (apercu des changements, puis ecriture dans le jeu) */
+async function installPresetDialog(name) {
+  try {
+    if (S.online) { S.tab = "presets"; renderMain(); return toast("Tes tunes sont coupés : réactive-les en haut, puis installe ce preset.", true); }
+    const lvl = "normal";
+    let r = await api("preset_load", { name, id: S.cur.id, edits: S.edits, level: lvl });
+    if (r.blocked) return void await modal({ title: "Preset incompatible", wide: true,
+      body: [h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Pas compatible avec cette voiture"), h("p", { style: "margin:6px 0 0" }, r.compat.msg)),
+        h("p", { class: "note", style: "margin-top:10px" }, "Il reste dans ta liste de presets.")],
+      actions: [{ label: "OK", kind: "primary", value: true }] });
+    const p = S.presets.find(x => x.name === name) || {};
+    if (!r.changes.length) { S.tab = "presets"; renderMain(); return toast(r.skipped.length ? "Aucun réglage de ce preset n'existe sur cette voiture." : "Rien à changer : la voiture a déjà ces réglages.", true); }
+    const mine = nEdits() > 0 && !r.exact;
+    const other = !!p.source && p.source.toLowerCase() !== S.cur.id.toLowerCase();
+    const actions = [{ label: "Plus tard", kind: "ghost", value: false }];
+    if (mine) actions.push({ label: "Remplacer mes réglages et installer", value: "replace" });
+    actions.push({ label: other ? "Installer quand même" : "Installer", kind: other ? "warn" : "primary", value: true });
+    const ok = await modal({ title: `Installer « ${name} » sur ${S.cur.name} ?`, wide: true, scroll: true,
+      body: [r.acd ? h("div", { class: "okbox", style: "margin-top:0" }, h("b", null, "Fichier de l'auteur inclus"),
+          h("p", { style: "margin:4px 0 0" }, `Tu installes son data.acd tel quel${r.code ? " (code " + r.code + ")" : ""} : même voiture que lui et que son serveur.${nEdits() ? " Tes réglages actuels sur cette voiture sont remplacés." : ""}`),
+          !r.same_version && r.my_orig && r.their_orig && r.my_orig !== r.their_orig ? h("p", { class: "note", style: "margin:6px 0 0" }, `Ta version du mod (${r.my_orig}) n'est pas la sienne (${r.their_orig}). Ce n'est pas un problème : son fichier remplace le tien, et « Remettre d'origine » rend le tien.`) : null)
+        : r.exact ? h("div", { class: "okbox", style: "margin-top:0" }, h("b", null, "Copie exacte"), h("p", { style: "margin:4px 0 0" }, `Même voiture, même version que l'auteur : même fichier${r.code ? " (code " + r.code + ")" : ""}.${nEdits() ? " Tes réglages actuels sur cette voiture sont remplacés." : ""}`)) : null,
+        r.diff_version ? h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Ta version de cette voiture n'est pas celle de l'auteur"), h("p", { style: "margin:4px 0 0" }, `Fichiers différents${r.my_orig && r.their_orig ? " (toi : " + r.my_orig + ", lui : " + r.their_orig + ")" : ""}, et ce preset n'inclut pas son data.acd. Le résultat ne sera pas identique : demande-lui de réexporter le preset après avoir appliqué la voiture.`)) : null,
+        other ? h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Ce n'est pas la voiture du preset"), h("p", { style: "margin:4px 0 0" }, `Il a été fait pour ${p.source_name || p.source}. Si ce n'est pas voulu, choisis « Plus tard ».`)) : null,
+        p.description ? h("p", { class: "note", style: "margin-top:10px" }, p.description) : null,
+        h("p", { style: "margin-top:12px" }, `${r.changes.length} réglage${r.changes.length > 1 ? "s" : ""} :`), stepTable(r.changes),
+        r.compat?.msg ? h("div", { class: "infobox" }, r.compat.msg) : null, warnBox(r.warnings), skippedBox(r.skipped),
+        mine ? h("p", { class: "note", style: "margin-top:12px" }, "« Installer » garde tes réglages en cours et ajoute ceux du preset. « Remplacer » repart de l'origine (à choisir pour jouer en ligne).") : null,
+        h("p", { class: "note", style: "margin-top:10px" }, "C'est écrit dans le jeu tout de suite. Ferme le jeu et Content Manager avant.")],
+      actions });
+    if (!ok) { S.tab = "presets"; renderMain(); return toast("Preset gardé dans ta liste."); }
+    if (r.acd) {
+      try {
+        const x = await api("preset_install_acd", { name, id: S.cur.id });
+        S.edits = normEdits(r.edits); S.saved = JSON.stringify(S.edits); S.cur.code = x.code || ""; applyRow(x.row); recomputeCurve(); S.tab = "tune"; renderMain();
+        await modal({ title: x.same ? "Installé, identique à l'auteur" : "Installé, mais différent",
+          body: [h("div", { class: x.same ? "okbox" : "warnbox bad", style: "margin-top:0" }, h("b", null, "Code " + x.code), h("p", { style: "margin:4px 0 0" }, x.same ? "Même fichier que l'auteur : si son serveur l'a aussi, vous pouvez rouler ensemble." : "Le fichier obtenu n'est pas celui de l'auteur."))].concat(x.sync ? [h("p", { class: "note", style: "margin-top:10px" }, x.sync)] : []),
+          actions: [{ label: "OK", kind: "primary", value: true }] });
+      } catch (e) { toast(e.message, true); }
+      return;
+    }
+    if (ok === "replace") r = await api("preset_load", { name, id: S.cur.id, edits: S.edits, level: lvl, replace: true });
+    S.edits = normEdits(r.edits); recomputeCurve(); S.tab = "tune"; renderMain();
+    const md5 = await doApply(true);
+    if (md5 && p.result_md5 && !other) {
+      const same = md5 === p.result_md5;
+      await modal({ title: same ? "Identique à l'auteur" : "Différent de l'auteur",
+        body: same ? [h("div", { class: "okbox", style: "margin-top:0" }, h("b", null, "Code " + S.cur.code), h("p", { style: "margin:4px 0 0" }, "Même fichier que l'auteur : si le serveur l'a aussi, vous pouvez rouler ensemble."))]
+          : [h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Le serveur refusera cette voiture"), h("p", { style: "margin:4px 0 0" }, "Le data.acd obtenu n'est pas celui de l'auteur.")),
+            h("p", { class: "note", style: "margin-top:10px" }, "Souvent : une autre version du mod, ou des réglages en cours avant l'installation. Remets la voiture d'origine et réinstalle le preset avec « Remplacer ».")],
+        actions: [{ label: "OK", kind: "primary", value: true }] });
+    }
+  } catch (e) { toast(e.message, true); }
+}
+function setupDrop() {
+  const ov = h("div", { class: "drop" }, h("div", null, "Dépose le preset ici"));
+  document.body.append(ov);
+  let n = 0;
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+  window.addEventListener("dragenter", e => { if (hasFiles(e)) { n++; ov.style.display = "flex"; } });
+  window.addEventListener("dragleave", e => { if (hasFiles(e) && --n <= 0) { n = 0; ov.style.display = "none"; } });
+  window.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener("drop", async e => {
+    if (!hasFiles(e)) return; e.preventDefault(); n = 0; ov.style.display = "none";
+    for (const f of [...e.dataTransfer.files].slice(0, 20)) {
+      if (f.size > 15e6) { toast(f.name + " : fichier trop gros", true); continue; }
+      await importText(await f.text());
+    }
+  });
+}
+async function importBox() {
+  const ta = h("textarea", { placeholder: "Colle ici le code reçu (commence par ACT1:)…", spellcheck: "false" });
+  const file = h("input", { type: "file", accept: ".json,.txt", onchange: async e => { const f = e.target.files[0]; if (f) ta.value = await f.text(); } });
+  const v = await modal({ title: "Importer un preset", wide: true,
+    body: [h("p", null, "Colle un code, choisis un fichier .actuner.json, ou glisse le fichier dans la fenêtre."), ta, h("p", { style: "margin-top:10px" }, file),
+      h("p", { class: "note" }, "Un preset ne peut modifier que des réglages de voiture : son contenu est vérifié avant d'être utilisé.")],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Importer", kind: "primary", value: true }] });
+  if (!v) return;
+  await importText(ta.value);
+}
+
+/* ---------- actions ---------- */
+async function doApply(skipConfirm) {
+  if (S.online) return toast("Tes tunes sont coupés : réactive-les en haut pour modifier une voiture.", true);
+  if (!nEdits()) return toast("Aucune modification à appliquer.", true);
+  const sep = S.ac_path.includes("\\") ? "\\" : "/", path = [S.ac_path.replace(/[\\/]+$/, ""), "content", "cars", S.cur.id, "data"].join(sep);
+  let ch = [], wn = []; try { const d = await api("diff", { id: S.cur.id, edits: S.edits }); ch = d.changes; wn = d.warnings; } catch (e) { }
+  const ok = skipConfirm === true || !PREFS.confirmApply || await modal({ title: "Appliquer à la voiture", wide: true, scroll: true,
+    body: [ch.length ? [h("p", null, `${ch.length} réglage${ch.length > 1 ? "s" : ""} modifié${ch.length > 1 ? "s" : ""} sur ${S.cur.name} :`), changesTable(ch)] : null, warnBox(wn),
+      h("p", { style: "margin-top:12px" }, "Écrit dans :"), h("div", { class: "path-hint" }, path),
+      h("p", { class: "note", style: "margin-top:10px" }, "Le data.acd d'origine est mis de côté, jamais supprimé : « Remettre d'origine » le remet. Ferme le jeu et Content Manager avant.")],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Appliquer", kind: "primary", value: true }] });
+  if (!ok) return;
+  try {
+    const r = await api("apply", { id: S.cur.id, edits: S.edits });
+    S.cur.code = r.code || ""; S.saved = JSON.stringify(S.edits); applyRow(r.row); renderFooter();
+    toast("Appliqué sur " + S.cur.name + (r.sync ? " · " + r.sync : ""));
+    if (r.skipped.length) await modal({ title: "Réglages ignorés", body: [h("p", null, "Absents de cette voiture, non écrits :"), h("ul", null, r.skipped.slice(0, 30).map(s => h("li", null, s)))], actions: [{ label: "OK", kind: "primary", value: true }] });
+    return r.md5 || "";
+  } catch (e) { toast(e.message, true); }
+}
+async function doUndo() {
+  if (!await confirmBox("Annuler les changements", "Revenir aux réglages du dernier « Appliquer » ?", "Annuler les changements")) return;
+  S.edits = normEdits(JSON.parse(S.saved)); recomputeCurve(); renderMain(); toast("Changements annulés");
+}
+async function doReset() {
+  if (!await confirmBox("Remettre d'origine", `« ${S.cur.name} » repasse d'origine dans le jeu. Tes presets sont conservés.`, "Remettre d'origine")) return;
+  try { const r = await api("reset", { id: S.cur.id }); applyRow(r.row); toast("Voiture remise d'origine" + (r.sync ? " · " + r.sync : "")); await openCar(S.cur.id, true); } catch (e) { toast(e.message, true); }
+}
+function toggleMode() { return S.online ? doSolo() : doOnline(); }
+function setMode(r) { S.cars = r.cars; S.online = r.online; S.stash = r.stash; renderList(); }
+async function doOnline() {
+  const mods = S.cars.filter(c => c.status === "modifiee");
+  if (!mods.length) {
+    await modal({ title: "Tunes", body: h("p", null, "Aucune voiture tunée : tous les serveurs t'acceptent déjà."), actions: [{ label: "OK", kind: "primary", value: true }] });
+    return;
+  }
+  const ok = await modal({ title: "Couper les tunes ?", wide: true, body: [
+    h("div", { class: "infobox", style: "margin-top:0" }, h("b", null, "Serveur privé avec tes potes : laisse-les actifs. "), "Il suffit d'avoir le même code que le serveur."),
+    h("p", { style: "margin-top:12px" }, `Pour un serveur public, ${mods.length} voiture${mods.length > 1 ? "s" : ""} repasse${mods.length > 1 ? "nt" : ""} d'origine. Tes réglages sont mémorisés et reviennent en un clic.`),
+    h("ul", null, mods.slice(0, 40).map(c => h("li", null, c.name)))],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Couper les tunes", kind: "warn", value: true }] });
+  if (!ok) return;
+  try {
+    const r = await api("online"); setMode(r);
+    if (r.errors.length) await modal({ title: "Tunes coupés", body: [h("p", null, `${r.done.length} voiture(s) remise(s) d'origine. Problèmes :`), h("ul", null, r.errors.map(s => h("li", null, s)))], actions: [{ label: "OK", kind: "primary", value: true }] });
+    else toast(`Tunes coupés : ${r.done.length} voiture(s) d'origine`);
+    if (S.cur) await openCar(S.cur.id, true);
+  } catch (e) { toast(e.message, true); }
+}
+async function doSolo() {
+  if (!await confirmBox("Réactiver les tunes", `${S.stash} voiture${S.stash > 1 ? "s" : ""} retrouve${S.stash > 1 ? "nt" : ""} tes réglages. Ferme le jeu avant.`, "Réactiver")) return;
+  try {
+    const r = await api("solo"); setMode(r);
+    const bad = [...r.errors, ...r.missing.map(m => m + " : voiture introuvable")];
+    if (bad.length) await modal({ title: "Tunes réactivés", body: [h("p", null, `${r.done.length} voiture(s) réglée(s). Problèmes :`), h("ul", null, bad.map(s => h("li", null, s)))], actions: [{ label: "OK", kind: "primary", value: true }] });
+    else toast(`Tunes réactivés : ${r.done.length} voiture(s)`);
+    if (S.cur) await openCar(S.cur.id, true);
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- aide / chemin du jeu ---------- */
+function pathHelp() {
+  return h("ol", { class: "steps help" },
+    h("li", null, h("b", null, "Content Manager"), " : Paramètres › Général, le dossier est affiché en haut."),
+    h("li", null, h("b", null, "Steam"), " : clic droit sur Assetto Corsa › Gérer › Parcourir les fichiers locaux, puis copie l'adresse."),
+    h("li", null, "Colle-le ici. C'est le dossier qui contient ", h("code", null, "content"), " et ", h("code", null, "system"), "."));
+}
+async function setPath(v) {
+  try { applyInit(await api("set_path", { path: v })); S.cur = null; renderMain(); toast("Dossier enregistré"); return true; } catch (e) { toast(e.message, true); return false; }
+}
+function setupScreen() {
+  const inp = h("input", { type: "text", placeholder: "Ex : C:\\Program Files (x86)\\Steam\\steamapps\\common\\assettocorsa", style: "flex:1;background:var(--inset);border:1px solid var(--line);padding:8px 10px;outline:none" });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") setPath(inp.value); });
+  return h("div", { class: "big-empty", style: "text-align:left;max-width:640px" },
+    h("h2", null, "Où est installé Assetto Corsa ?"),
+    h("p", null, S.detected.length ? "Installation trouvée :" : "Le jeu n'a pas été trouvé automatiquement. Indique son dossier :"),
+    S.detected.length ? h("div", { class: "det" }, S.detected.map(d => h("button", { class: "btn", onclick: () => setPath(d) }, d))) : null,
+    pathHelp(), h("div", { style: "display:flex;gap:8px" }, inp, h("button", { class: "btn primary", onclick: () => setPath(inp.value) }, "Valider")));
+}
+async function changePath() {
+  const inp = h("input", { type: "text", value: S.ac_path, "data-auto": 1 });
+  const det = S.detected.filter(d => d !== S.ac_path);
+  const v = await modal({ title: "Dossier Assetto Corsa", wide: true,
+    body: [det.length ? [h("p", null, "Autres installations :"), h("div", { class: "det" }, det.map(d => h("button", { class: "btn", onclick: () => { inp.value = d; } }, d)))] : null,
+      h("p", null, "Dossier assettocorsa :"), inp, h("div", { style: "margin-top:12px" }, pathHelp())],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Valider", kind: "primary", value: true }] });
+  if (v) await setPath(inp.value);
+}
+function showHelp() {
+  return modal({ title: "Aide", wide: true, scroll: true, body: h("div", { class: "help" },
+    h("h5", null, "Le principe"),
+    h("p", null, "Les réglages d'une voiture sont dans son fichier data.acd. L'app écrit une version modifiée et met l'original de côté, sans jamais le supprimer. « Remettre d'origine » le remet en place. Ferme le jeu avant d'appliquer."),
+    h("h5", null, "Les onglets"),
+    h("ul", null, h("li", null, h("b", null, "Assistant"), " : des réglages tout faits avec une jauge d'intensité."),
+      h("li", null, h("b", null, "Réglages"), " : les valeurs principales, avec la courbe de puissance. ↑ ↓ dans un champ ajuste la valeur, Maj pour aller plus vite."),
+      h("li", null, h("b", null, "Avancé"), " : tous les fichiers de la voiture."),
+      h("li", null, h("b", null, "Presets"), " : sauvegarder, partager, importer.")),
+    h("h5", null, "Rouler en ligne"),
+    h("ul", null, h("li", null, h("b", null, "Serveur privé"), " : exporte ton preset, ton pote l'importe et obtient exactement ton fichier. Le code affiché en bas doit être le même chez vous deux et sur le serveur."),
+      h("li", null, h("b", null, "Serveur public"), " : coupe les tunes avec l'interrupteur en haut. Tes voitures repassent d'origine, tes réglages reviennent en un clic.")),
+    h("h5", null, "Voitures illisibles"),
+    h("p", null, "Certains mods sont protégés : ils sont ignorés et jamais modifiés."),
+    h("h5", null, "Où est le dossier du jeu ?"), pathHelp(),
+    h("h5", null, "Tes données"),
+    h("p", null, "Presets et sauvegardes : %APPDATA%\\ACCarTuner. ", h("button", { class: "lnk", onclick: () => api("open_data").catch(() => { }) }, "Ouvrir le dossier"))),
+    actions: [{ label: "Fermer", kind: "primary", value: true }] });
+}
+
+/* ---------- preferences / parametres ---------- */
+const PREFS = { theme: "auto", tab: "tune", level: "normal", confirmApply: true, zoom: 100, accent: "#2dd4bf", sort: "name", favs: [], serverDir: "", skipUpdate: "", autoUpdate: true };
+Object.assign(PREFS, window.__BOOT || {}); if (!Array.isArray(PREFS.favs)) PREFS.favs = [];
+let prefT;
+function savePrefs() {
+  applyPrefs();
+  clearTimeout(prefT);
+  prefT = setTimeout(() => api("prefs", PREFS).catch(() => { }), 150);
+}
+const resolvedTheme = () => PREFS.theme === "light" || PREFS.theme === "dark" ? PREFS.theme : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+const shade = (hex, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, "0")).join("");
+function applyPrefs() {
+  const root = document.documentElement;
+  root.dataset.theme = resolvedTheme();
+  root.style.zoom = String(Math.min(130, Math.max(80, +PREFS.zoom || 100)) / 100);
+  const c = /^#[0-9a-f]{6}$/i.test(PREFS.accent) ? PREFS.accent : ACCENTS[0];
+  root.style.setProperty("--accent", c);
+  root.style.setProperty("--accent-soft", c + (resolvedTheme() === "light" ? "1f" : "24"));
+  root.style.setProperty("--accent-t", resolvedTheme() === "light" ? shade(c, .4) : c);
+  document.querySelectorAll(".sw").forEach(sw => sw.classList.toggle("on", sw.dataset.c === c));
+  const tb = $("#themeBtn"); if (tb) tb.title = resolvedTheme() === "dark" ? "Thème clair" : "Thème sombre";
+  root.style.setProperty("--on-accent", lum(c) > .55 ? "#06201c" : "#ffffff");
+  setTimeout(drawChart, 30);
+}
+function lum(hex) { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); return .2126 * r + .7152 * g + .0722 * b; }
+function toggleTheme() { PREFS.theme = resolvedTheme() === "dark" ? "light" : "dark"; savePrefs(); }
+/* ---------- mises a jour ---------- */
+const IC_REFRESH = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.innerHTML = '<path d="M13.5 8A5.5 5.5 0 1 1 11.8 4M13.5 2.5V5.6h-3.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'; return s; };
+const IC_BACK = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.innerHTML = '<path d="M6 4 2.5 7.5 6 11M3 7.5h6.5a4 4 0 0 1 0 8H8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'; return s; };
+const IC_NOTE = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.innerHTML = '<path d="M4 2h6l3 3v9H4zM6.5 8h4M6.5 10.5h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>'; return s; };
+function versionMenu() {
+  const old = $(".vmenu"); if (old) return old.remove();
+  const close = () => { m.remove(); document.removeEventListener("mousedown", away); };
+  const away = e => { if (!m.contains(e.target) && e.target.closest("#verBtn") === null) close(); };
+  const m = h("div", { class: "vmenu" },
+    h("div", { class: "vh" }, "Version v" + APPV + " installée"),
+    h("button", { onclick: () => { close(); checkUpdate(true); } }, IC_REFRESH(), "Rechercher des mises à jour"),
+    h("button", { onclick: () => { close(); showVersions(); } }, IC_BACK(), "Autres versions"),
+    S.update?.available ? [h("hr"), h("button", { onclick: () => { close(); offerUpdate(S.update); } }, IC_NOTE(), "Installer la v" + S.update.release.version)] : null);
+  $(".verbar").append(m); setTimeout(() => document.addEventListener("mousedown", away), 0);
+}
+function setVerState(txt, hot) {
+  const st = $("#verState"); if (!st) return;
+  st.replaceChildren(...[hot ? h("i") : null, txt].filter(Boolean));
+}
+async function checkUpdate(manual) {
+  if (manual) setVerState("Recherche…");
+  let r;
+  try { r = await api("update_check"); } catch (e) { setVerState("Mises à jour"); if (manual) toast(e.message, true); return; }
+  S.update = r;
+  if (!r.configured) { setVerState("Mises à jour"); if (manual) toast("Cette version n'est pas reliée à GitHub : les mises à jour sont désactivées.", true); return; }
+  if (r.error) { setVerState("Mises à jour"); if (manual) toast("Vérification impossible : " + r.error, true); return; }
+  if (!r.available) { setVerState("À jour"); if (manual) toast("Tu as la dernière version (v" + r.current + ")"); return; }
+  setVerState("v" + r.release.version + " dispo", true);
+  if (!manual && PREFS.skipUpdate === r.release.version) return;
+  offerUpdate(r);
+}
+function notesBlock(list) {
+  return h("div", null, list.map(x => h("div", { class: "rel" }, h("div", { class: "rh" }, h("b", null, "v" + x.version), x.date ? h("span", { class: "tpl" }, x.date) : null),
+    x.notes ? h("div", { class: "notes" }, x.notes) : h("div", { class: "note" }, "Pas de notes pour cette version."))));
+}
+async function offerUpdate(r) {
+  const v = await modal({ title: "Mise à jour disponible", wide: true, scroll: true, body: [
+    h("p", null, `v${r.current} → `, h("b", null, "v" + r.release.version)),
+    notesBlock(r.missed && r.missed.length ? r.missed : [{ version: r.release.version, date: r.release.date, notes: r.release.notes }]),
+    h("p", { class: "note", style: "margin-top:10px" }, "Tes voitures, presets et réglages sont conservés. Ferme le jeu avant.")],
+    actions: [{ label: "Ignorer cette version", kind: "ghost", value: "skip" }, { label: "Plus tard", kind: "ghost", value: false }, { label: "Mettre à jour et redémarrer", kind: "primary", value: "go" }] });
+  if (v === "skip") { PREFS.skipUpdate = r.release.version; savePrefs(); return toast("v" + r.release.version + " ignorée. Elle reste dans le menu de version."); }
+  if (v === "go") installVersion(r.release.tag, r.release.version);
+}
+async function installVersion(tag, version) {
+  if (dirty() && !await confirmBox("Changer de version", "Des changements ne sont pas appliqués : ils seront perdus.", "Continuer")) return;
+  const scr = h("div", { class: "ov" }, h("div", { class: "md", style: "min-width:380px" }, h("h4", null, "Installation de la v" + version),
+    h("div", { class: "mb" }, h("div", { class: "skel", style: "height:6px;border-radius:6px;margin:6px 0 12px" }), h("p", { class: "note", style: "margin:0" }, "Téléchargement et vérification. L'app redémarre toute seule."))));
+  document.body.append(scr);
+  try {
+    await api("update_install", { tag });
+    scr.querySelector(".note").textContent = "Installé. Redémarrage…";
+  } catch (e) { scr.remove(); toast(e.message, true); }
+}
+async function showVersions() {
+  let r; try { r = await api("update_list"); } catch (e) { return toast(e.message, true); }
+  const cur = r.current;
+  const vt = s => String(s).split(".").map(Number);
+  const cmp = (a, b) => { const x = vt(a), y = vt(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+  const body = r.releases.length ? r.releases.map(x => {
+    const c = cmp(x.version, cur);
+    return h("div", { class: "rel" }, h("div", { class: "rh" }, h("b", null, "v" + x.version), x.date ? h("span", { class: "tpl" }, x.date) : null,
+      x.prerelease ? h("span", { class: "tag open" }, "bêta") : null, c === 0 ? h("span", { class: "tag mod" }, "installée") : null,
+      c !== 0 ? h("button", { class: "btn " + (c > 0 ? "primary" : "ghost"), onclick: () => { document.querySelector(".ov")?.close(null); installVersion(x.tag, x.version); } }, c > 0 ? "Installer" : "Revenir à cette version") : null),
+      x.notes ? h("div", { class: "notes" }, x.notes) : null);
+  }) : [h("p", null, "Aucune version publiée pour l'instant.")];
+  await modal({ title: "Versions", wide: true, scroll: true, body, actions: [{ label: "Fermer", kind: "primary", value: true }] });
+}
+async function uninstallBox() {
+  const reset = h("input", { type: "checkbox", checked: true });
+  const ok = await modal({ title: "Désinstaller AC Car Tuner", body: [
+    h("p", null, "Le programme et ses raccourcis sont supprimés. Tes presets et sauvegardes restent dans %APPDATA%\\ACCarTuner."),
+    h("label", { class: "ck", style: "display:flex;gap:8px;align-items:center" }, reset, "Remettre d'abord toutes les voitures d'origine")],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Désinstaller", kind: "danger", value: true }] });
+  if (!ok) return;
+  try { await api("uninstall", { reset: reset.checked }); document.body.replaceChildren(h("div", { class: "big-empty", style: "margin-top:20vh" }, h("h2", null, "AC Car Tuner est désinstallé"))); } catch (e) { toast(e.message, true); }
+}
+async function doQuit() {
+  if (dirty() && !await confirmBox("Quitter", "Tu as des modifications non appliquées sur cette voiture. Quitter quand même ?", "Quitter")) return;
+  try { await api("quit"); } catch (e) { }
+  document.body.replaceChildren(h("div", { class: "big-empty", style: "margin-top:20vh" }, h("img", { src: "/icon.png", alt: "", style: "width:64px;height:64px" }), h("h2", null, "AC Car Tuner est fermé"), h("p", null, "Tu peux fermer cette fenêtre.")));
+  setTimeout(() => { try { window.close(); } catch (e) { } }, 300);
+}
+async function showSettings() {
+  const sel = new Set();
+  const listBox = h("div", { class: "plist" });
+  const countTxt = h("span", { class: "note" });
+  const drawList = () => {
+    countTxt.textContent = S.presets.length ? `${sel.size} sélectionné${sel.size > 1 ? "s" : ""} sur ${S.presets.length}` : "";
+    listBox.replaceChildren(...(S.presets.length ? S.presets.map(p => h("label", { class: "ck" }, h("input", { type: "checkbox", checked: sel.has(p.name), onchange: e => { e.target.checked ? sel.add(p.name) : sel.delete(p.name); drawList(); } }),
+      p.name, h("small", { class: "tpl" }, ` · ${p.mode === "exact" ? "exact" : "adaptable"}`))) : [h("p", { class: "note" }, "Aucun preset sauvegardé.")]));
+  };
+  const picked = () => { if (!sel.size) { toast("Coche d'abord au moins un preset", true); return null; } return [...sel]; };
+  const exportFile = async () => { const n = picked(); if (!n) return; try { const r = await api("preset_export", { names: n }); downloadText(r.filename, r.text); toast(`${n.length} preset(s) exporté(s) dans ton dossier Téléchargements`); } catch (e) { toast(e.message, true); } };
+  const exportCode = async () => { const n = picked(); if (!n) return; try { const r = await api("preset_export", { names: n }); copyText(r.code); } catch (e) { toast(e.message, true); } };
+  const delSel = async () => {
+    const n = picked(); if (!n) return;
+    if (!await confirmBox("Supprimer les presets", `Supprimer ${n.length} preset(s) ? Tes voitures ne changent pas.`, "Supprimer")) return;
+    try { for (const x of n) await api("preset_delete", { name: x }); S.presets = S.presets.filter(p => !n.includes(p.name)); sel.clear(); drawList(); toast("Supprimé"); } catch (e) { toast(e.message, true); }
+  };
+  drawList();
+  const seg = (opts, cur, on) => h("div", { class: "seg" }, opts.map(([v, l]) => h("button", { class: String(cur) === String(v) ? "on" : "", onclick: e => { on(v); e.target.parentNode.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.target)); } }, l)));
+  const sw = h("div", { class: "swatches2" }, ACCENTS.map(c => h("div", { class: "sw" + (PREFS.accent === c ? " on" : ""), "data-c": c, style: "background:" + c, onclick: () => { PREFS.accent = c; savePrefs(); } })));
+  const closeThen = fn => () => { document.querySelector(".ov")?.close(null); fn(); };
+  const body = h("div", { class: "set" },
+    h("h5", null, "Apparence"),
+    h("div", { class: "rw" }, h("span", null, "Thème"), seg([["auto", "Auto"], ["dark", "Sombre"], ["light", "Clair"]], PREFS.theme, v => { PREFS.theme = v; savePrefs(); })),
+    h("div", { class: "rw" }, h("span", null, "Couleur"), sw),
+    h("div", { class: "rw" }, h("span", null, "Taille"), seg([[90, "Petite"], [100, "Normale"], [115, "Grande"]], PREFS.zoom, v => { PREFS.zoom = v; savePrefs(); })),
+    h("h5", null, "Comportement"),
+    h("div", { class: "rw" }, h("span", null, "Onglet par défaut"), seg([["guided", "Assistant"], ["tune", "Réglages"]], PREFS.tab, v => { PREFS.tab = v; savePrefs(); })),
+    h("div", { class: "rw" }, h("span", null, "Intensité de l'assistant"), seg([["leger", "Léger"], ["normal", "Normal"], ["fort", "Fort"]], PREFS.level, v => { PREFS.level = v; S.level = v; savePrefs(); })),
+    h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.confirmApply, onchange: e => { PREFS.confirmApply = e.target.checked; savePrefs(); } }), "Demander confirmation avant d'appliquer"),
+    h("h5", null, "Mises à jour"),
+    h("div", { class: "rw" }, h("span", null, "Version installée"), h("b", null, "v" + APPV)),
+    h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.autoUpdate !== false, onchange: e => { PREFS.autoUpdate = e.target.checked; savePrefs(); } }), "Vérifier à chaque démarrage"),
+    h("div", { class: "rw" }, h("button", { class: "btn", onclick: closeThen(() => checkUpdate(true)) }, "Rechercher maintenant"), h("button", { class: "btn ghost", onclick: closeThen(showVersions) }, "Autres versions")),
+    h("h5", null, "Serveur privé"),
+    h("p", { class: "note", style: "margin:0 0 8px" }, "Si ton serveur est sur ce PC, indique son dossier : l'app y copie le data.acd à chaque « Appliquer »."),
+    h("div", { class: "rw" }, h("span", null, "Dossier du serveur"),
+      h("input", { type: "text", placeholder: "ex. C:\\acserver (facultatif)", value: PREFS.serverDir || "", style: "flex:1;min-width:200px", onchange: e => { PREFS.serverDir = e.target.value.trim(); savePrefs(); toast(PREFS.serverDir ? "Le serveur sera mis à jour à chaque « Appliquer »" : "Synchronisation du serveur coupée"); } })),
+    h("div", { class: "rw" }, h("button", { class: "btn", onclick: async () => {
+      try {
+        const r = await api("server_status");
+        const rows = r.rows.length ? r.rows.map(x => h("tr", null, h("td", null, x.name), h("td", null, h("code", null, x.mine)), h("td", null, h("code", null, x.server || "—")), h("td", { style: "color:" + (x.state === "identique" ? "var(--ok,#30b36b)" : x.state === "inconnu" ? "var(--muted)" : "var(--danger)") }, x.state))) : [h("tr", null, h("td", { colspan: 4 }, "Aucune voiture tunée en mode serveur."))];
+        await modal({ title: "Ma voiture ↔ le serveur", wide: true, scroll: true, body: [
+          h("p", { class: "note" }, r.configured ? "Dossier du serveur : " + r.dir : "Aucun dossier de serveur indiqué dans les paramètres."),
+          h("table", { class: "dt" }, h("thead", null, h("tr", null, ["Voiture", "Ton fichier", "Serveur", "État"].map(t => h("th", null, t)))), h("tbody", null, rows)),
+          h("p", { class: "note", style: "margin-top:8px" }, "Les deux empreintes doivent être identiques. Redémarre le serveur après chaque changement.")], actions: [{ label: "Fermer", kind: "primary", value: true }] });
+      } catch (e) { toast(e.message, true); }
+    } }, "Comparer avec le serveur")),
+    h("div", { class: "rw" }, h("button", { class: "btn primary", onclick: async () => { try { const r = await api("server_pack"); toast("Fichiers prêts (" + r.cars.length + " voiture(s)) : " + r.folder); } catch (e) { toast(e.message, true); } } }, "Préparer les fichiers du serveur"),
+      h("span", { class: "note" }, "À copier dans content/cars/ du serveur.")),
+    h("h5", null, "Jeu"),
+    h("div", { class: "rw" }, h("code", { style: "word-break:break-all" }, S.ac_path || "dossier non défini")),
+    h("div", { class: "rw" }, h("button", { class: "btn", onclick: closeThen(changePath) }, "Changer le dossier…"),
+      h("button", { class: "btn", onclick: async () => { try { applyInit(await api("rescan")); toast("Liste mise à jour"); } catch (e) { toast(e.message, true); } } }, "Rescanner"),
+      h("button", { class: "btn", onclick: async () => { try { const r = await api("shortcuts"); toast(r.paths.length ? "Raccourcis recréés (Bureau et menu Démarrer)" : "Raccourcis indisponibles ici"); } catch (e) { toast(e.message, true); } } }, "Recréer les raccourcis")),
+    h("h5", null, "Presets"),
+    h("div", { class: "rw" }, h("button", { class: "btn", onclick: closeThen(exportTunedBox) }, "Exporter une voiture tunée…"), h("span", { class: "note" }, "ou coche des presets :")),
+    h("div", { class: "rw", style: "margin-bottom:0" }, h("button", { class: "btn ghost", onclick: () => { S.presets.forEach(p => sel.add(p.name)); drawList(); } }, "Tout cocher"),
+      h("button", { class: "btn ghost", onclick: () => { sel.clear(); drawList(); } }, "Aucun"), countTxt),
+    listBox,
+    h("div", { class: "rw" }, h("button", { class: "btn", onclick: exportFile }, "Exporter la sélection"), h("button", { class: "btn", onclick: exportCode }, "Copier un code"),
+      h("button", { class: "btn ghost", onclick: delSel }, "Supprimer"), h("button", { class: "btn", onclick: closeThen(importBox) }, "Importer…")),
+    h("h5", null, "Programme"),
+    h("div", { class: "rw" }, h("button", { class: "btn warn", onclick: closeThen(forgetAll) }, "Tout remettre d'origine"),
+      h("button", { class: "btn ghost", onclick: () => api("open_data").catch(e => toast(e.message, true)) }, "Dossier des données"),
+      h("button", { class: "btn danger", onclick: closeThen(uninstallBox) }, "Désinstaller…")));
+  await modal({ title: "Paramètres", wide: true, scroll: true, body, actions: [{ label: "Fermer", kind: "primary", value: true }] });
+}
+
+/* ---------- demarrage ---------- */
+const ACCENTS = ["#2dd4bf", "#5b8cff", "#a78bfa", "#f05d6c", "#ff8a1f", "#facc15"];
+const APPV = "__VERSION__";
+async function init() {
+  if (PREFS.v2 !== true) { if (!PREFS.accent || PREFS.accent === "#ff8a1f") PREFS.accent = ACCENTS[0]; PREFS.v2 = true; savePrefs(); }
+  applyPrefs(); S.level = PREFS.level; S.tab = PREFS.tab;
+  $("#setBtn").addEventListener("click", showSettings);
+  $("#themeBtn").addEventListener("click", toggleTheme);
+  $("#helpBtn").addEventListener("click", showHelp);
+  $("#verBtn").addEventListener("click", e => { e.stopPropagation(); versionMenu(); });
+  matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", () => { if (PREFS.theme === "auto") applyPrefs(); });
+  const ping = () => api("ping").catch(() => { }); ping(); setInterval(ping, 15000);
+  $("#q").addEventListener("input", e => { S.q = e.target.value; renderList(); });
+  $("#onlineBtn").addEventListener("click", toggleMode);
+  $("#impBtn").addEventListener("click", importBox);
+  $("#rescanBtn").addEventListener("click", async e => { const b = e.currentTarget; b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); try { applyInit(await api("rescan")); toast("Liste à jour"); } catch (e) { toast(e.message, true); } });
+  window.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !document.querySelector(".ov")) { e.preventDefault(); $("#q").focus(); $("#q").select(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !document.querySelector(".ov") && S.cur && dirty()) { e.preventDefault(); doApply(); }
+  });
+  setupDrop();
+  document.body.append(tipEl);
+  window.addEventListener("resize", drawChart);
+  window.addEventListener("beforeunload", e => { if (dirty() && document.querySelector("#main")) { e.preventDefault(); e.returnValue = ""; } });
+  try { applyInit(await api("init")); } catch (e) { toast(e.message, true); }
+  renderMain();
+  if (PREFS.autoUpdate !== false) setTimeout(() => checkUpdate(false), 1200);
+}
+function applyInit(d) {
+  S.cars = d.cars; S.presets = d.presets; S.ac_path = d.ac_path; S.guided = d.guided || S.guided; S.detected = d.detected || []; S.found = d.found;
+  S.online = !!d.online; S.stash = d.stash || 0;
+  if (d.version) $("#ver").textContent = "v" + d.version;
+  S.repo = d.update_repo || "";
+  renderList();
+  if (!d.found) $("#list").replaceChildren(h("div", { class: "empty" }, "Aucune voiture : indique d'abord où est installé le jeu."));
+}
+init();
+</script>
+</body>
+</html>
