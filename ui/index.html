@@ -123,6 +123,49 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .row .star.on{color:var(--warn)}
 .empty{padding:40px 20px;color:var(--muted);text-align:center}
 #modbar:empty{display:none}
+/* accueil : grille des voitures */
+.brand{cursor:pointer;border-radius:8px;padding:4px 6px;margin-left:-6px;transition:background .15s}
+.brand:hover{background:var(--hover)}
+.home{flex:1;overflow-y:auto;padding:22px 24px 30px;min-height:0;animation:fadein .2s ease-out}
+.home-h{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}
+.home-h h2{margin:0;font-size:22px;font-weight:650}
+.home-h p{margin:2px 0 0;color:var(--muted)}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.cc{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;position:relative;transition:border-color .18s,box-shadow .18s,transform .18s var(--ease)}
+.cc:hover{border-color:var(--line3);box-shadow:var(--sh);transform:translateY(-2px)}
+.cc .im{aspect-ratio:16/9;background:radial-gradient(120% 120% at 50% 100%,var(--panel3),var(--inset));overflow:hidden;display:flex;align-items:center;justify-content:center}
+.cc .im img{width:100%;height:100%;object-fit:cover;transition:transform .35s var(--ease)}
+.cc:hover .im img{transform:scale(1.05)}
+.cc .im .ph{width:46px;height:46px;opacity:.6;object-fit:contain}
+.cc .bt{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--line2)}
+.cc .bt img{width:20px;height:20px;object-fit:contain;flex:none}
+.cc .bt b{flex:1;min-width:0;font-weight:550;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc .tag{position:absolute;top:8px;right:8px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.cc.bad{opacity:.5}
+/* import */
+.dz{border:2px dashed var(--line3);border-radius:14px;padding:28px 20px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s,transform .2s var(--ease);background:var(--inset)}
+.dz:hover,.dz.over{border-color:var(--accent);background:var(--accent-soft)}
+.dz.over{transform:scale(1.01)}
+.dz .di{width:46px;height:46px;margin:0 auto 10px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-t);transition:transform .25s var(--ease)}
+.dz:hover .di,.dz.over .di{transform:translateY(-3px)}
+.dz .di svg{width:24px;height:24px}
+.dz b{display:block;font-size:14px;font-weight:600;color:var(--text)}
+.dz span{color:var(--muted);font-size:12px}
+.fchip{display:flex;align-items:center;gap:12px;border:1px solid var(--line3);border-radius:12px;padding:12px 12px 12px 14px;background:var(--panel2);animation:pop .2s var(--ease)}
+.fchip .fi{width:38px;height:38px;border-radius:10px;background:var(--accent-soft);color:var(--accent-t);display:flex;align-items:center;justify-content:center;flex:none}
+.fchip .fi svg{width:20px;height:20px}
+.fchip .ft{flex:1;min-width:0}
+.fchip .ft b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.fchip .ft small{color:var(--muted)}
+.fchip .fchip-x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:18px;line-height:1;padding:4px 6px;border-radius:6px}
+.fchip .fchip-x:hover{background:var(--hover);color:var(--text)}
+.orcode{margin-top:14px}
+.orcode summary{cursor:pointer;color:var(--muted);font-size:12.5px;list-style:none;display:inline-flex;align-items:center;gap:6px;user-select:none}
+.orcode summary::-webkit-details-marker{display:none}
+.orcode summary::before{content:"›";display:inline-block;transition:transform .2s;font-size:15px}
+.orcode[open] summary::before{transform:rotate(90deg)}
+.orcode summary:hover{color:var(--text)}
+.orcode textarea{margin-top:8px;min-height:80px}
 /* accueil (premier lancement) */
 .intro{width:560px;max-width:92vw;text-align:center;padding:30px 34px 22px}
 .intro .ico{width:64px;height:64px;margin:4px auto 16px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-t);animation:float 3s ease-in-out infinite}
@@ -394,7 +437,8 @@ input[type=checkbox],input[type=radio]{width:auto!important;min-width:0!importan
 </head>
 <body>
 <header>
-  <div class="brand"><img src="/icon.png" alt="">AC Car Tuner</div>
+  <div class="brand" id="homeBtn" title="Accueil : toutes les voitures"><img src="/icon.png" alt="">AC Car Tuner</div>
+  <button class="btn ghost" id="homeBtn2" title="Accueil : toutes les voitures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Accueil</button>
   <div class="spacer"></div>
   <button class="btn" id="impBtn" title="Importer un preset (fichier ou code). Tu peux aussi glisser le fichier dans la fenêtre."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 12.5V14h10v-1.5"/></svg>Importer</button>
   <button class="tswitch" id="onlineBtn"></button>
@@ -562,6 +606,8 @@ function renderList() {
     fav: (a, b) => isFav(b.id) - isFav(a.id) || byName(a, b),
   }[PREFS.sort] || byName;
   const rows = S.cars.filter(ok).sort(sortKey);
+  S.visible = rows;
+  if (!S.cur && S.found && $(".home")) renderHome();
   const sel = h("select", { title: "Trier la liste", onchange: e => { PREFS.sort = e.target.value; savePrefs(); renderList(); } }, SORTS.map(([v, l]) => h("option", { value: v, selected: v === PREFS.sort }, l)));
   $("#count").replaceChildren(h("span", null, `${rows.length} voiture${rows.length > 1 ? "s" : ""}`), sel);
   $("#list").replaceChildren(...(rows.length ? rows.map(c => {
@@ -636,9 +682,8 @@ function renderMain0() {
   const m = $("#main"); const d = S.cur;
   if (!d) {
     if (!S.found) return m.replaceChildren(setupScreen());
-    m.replaceChildren(h("div", { class: "big-empty" }, h("img", { src: "/icon.png", alt: "", style: "width:76px;height:76px;margin-bottom:16px" }), h("h2", null, "Choisis une voiture"),
-      h("p", null, "Rien n'est écrit dans le jeu avant « Appliquer »."),
-      h("p", null, h("button", { class: "btn", onclick: showHelp }, "Comment ça marche"))));
+    m.replaceChildren(h("div", { class: "home" }));
+    renderHome();
     return;
   }
   const banner = h("div", { class: "banner" },
@@ -669,6 +714,28 @@ function renderMain0() {
   m.replaceChildren(banner, tabs, pane, footer);
   if (S.online) freezePane(pane);
   renderStats(); renderFooter();
+}
+function renderHome() {
+  const box = $(".home"); if (!box) return;
+  const cars = S.visible || S.cars;
+  const filt = { all: "Toutes les voitures", fav: "Favorites", mod: "Voitures modifiées", bad: "Voitures illisibles" }[S.filter] || "Toutes les voitures";
+  const grid = h("div", { class: "cgrid" }, cars.slice(0, 600).map(c => {
+    const st = STATUS[c.status];
+    const ph = () => c.badge ? h("img", { class: "ph", src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, alt: "" }) : h("img", { class: "ph", src: "/icon.png", alt: "" });
+    const im = h("div", { class: "im" }, h("img", { src: `/img/${TOKEN}/preview/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(ph()) }));
+    return h("div", { class: "cc" + (c.status === "illisible" ? " bad" : ""), title: c.id, onclick: () => openCar(c.id) }, im,
+      st && h("span", { class: "tag " + st[1] }, st[0]),
+      h("div", { class: "bt" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : null, h("b", null, c.name)));
+  }));
+  box.replaceChildren(h("div", { class: "home-h" }, h("div", null, h("h2", null, filt), h("p", null, `${cars.length} voiture${cars.length > 1 ? "s" : ""}${S.q.trim() ? " pour « " + S.q.trim() + " »" : ""} · clique sur une voiture pour la régler`)),
+    h("button", { class: "btn ghost", onclick: showHelp }, "Comment ça marche")),
+    cars.length ? grid : h("div", { class: "empty" }, "Aucune voiture ne correspond."));
+}
+async function goHome() {
+  if (!S.cur) return;
+  if (dirty() && !await confirmBox("Modifications non appliquées", "Revenir à l'accueil sans appliquer les changements de cette voiture ?", "Revenir à l'accueil")) return;
+  S.cur = null; S.edits = null; S.saved = "";
+  renderList(); renderMain();
 }
 function freezePane(pane) {
   const lock = () => pane.querySelectorAll("input,select,textarea,button").forEach(e => { if (!e.disabled) e.disabled = true; });
@@ -1207,14 +1274,50 @@ function setupDrop() {
   });
 }
 async function importBox() {
-  const ta = h("textarea", { placeholder: "Colle ici le code reçu (commence par ACT1:)…", spellcheck: "false" });
-  const file = h("input", { type: "file", accept: ".json,.txt", onchange: async e => { const f = e.target.files[0]; if (f) ta.value = await f.text(); } });
-  const v = await modal({ title: "Importer un preset", wide: true,
-    body: [h("p", null, "Colle un code, choisis un fichier .actuner.json, ou glisse le fichier dans la fenêtre."), ta, h("p", { style: "margin-top:10px" }, file),
-      h("p", { class: "note" }, "Un preset ne peut modifier que des réglages de voiture : son contenu est vérifié avant d'être utilisé.")],
+  const svg = d => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'; return s; };
+  let text = "", fileName = "";
+  const ta = h("textarea", { placeholder: "ACT1:…", spellcheck: "false" });
+  const input = h("input", { type: "file", accept: ".json,.txt", style: "display:none" });
+  const slot = h("div");
+  const okBtn = () => document.querySelector(".ov .ma .btn.primary");
+  const sync = () => { const b = okBtn(); if (b) b.disabled = !(text || ta.value.trim()); };
+  const describe = t => {
+    try { const j = JSON.parse(t), it = Array.isArray(j.presets) ? j.presets : [j];
+      if (it.length > 1) return it.length + " presets";
+      const p = it[0] || {}; return [p.source_name || p.source_car, p.acd ? "voiture exacte incluse" : ""].filter(Boolean).join(" · ") || "Preset AC Car Tuner";
+    } catch (e) { return "Fichier de preset"; }
+  };
+  const show = () => {
+    if (!text) {
+      const dz = h("div", { class: "dz", tabindex: "0", onclick: () => input.click(), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } } },
+        h("div", { class: "di" }, svg("M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3")),
+        h("b", null, "Glisse ton preset ici"), h("span", null, "ou clique pour choisir un fichier .actuner.json"));
+      ["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); dz.classList.add("over"); }));
+      dz.addEventListener("dragleave", e => { e.stopPropagation(); dz.classList.remove("over"); });
+      dz.addEventListener("drop", e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) load(f); });
+      slot.replaceChildren(dz);
+    } else {
+      slot.replaceChildren(h("div", { class: "fchip" }, h("div", { class: "fi" }, svg("M7 3h7l5 5v13H7zM14 3v5h5")),
+        h("div", { class: "ft" }, h("b", null, fileName), h("small", null, describe(text))),
+        h("button", { class: "fchip-x", title: "Retirer", onclick: () => { text = ""; fileName = ""; input.value = ""; show(); } }, "×")));
+    }
+    sync();
+  };
+  const load = async f => {
+    if (f.size > 15e6) return toast(f.name + " : fichier trop gros", true);
+    text = await f.text(); fileName = f.name; show();
+  };
+  input.addEventListener("change", () => { const f = input.files[0]; if (f) load(f); });
+  ta.addEventListener("input", sync);
+  const code = h("details", { class: "orcode" }, h("summary", null, "Tu as reçu un code plutôt qu'un fichier ?"), ta);
+  setTimeout(show, 0);
+  show();
+  const v = await modal({ title: "Importer un preset", body: [slot, input, code,
+      h("p", { class: "note", style: "margin:14px 0 0" }, "Le contenu est vérifié : un preset ne peut modifier que des réglages de voiture.")],
     actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Importer", kind: "primary", value: true }] });
   if (!v) return;
-  await importText(ta.value);
+  const t = text || ta.value.trim(); if (!t) return;
+  await importText(t);
 }
 
 /* ---------- actions ---------- */
@@ -1545,6 +1648,8 @@ async function init() {
   $("#setBtn").addEventListener("click", showSettings);
   $("#themeBtn").addEventListener("click", toggleTheme);
   $("#helpBtn").addEventListener("click", showHelp);
+  $("#homeBtn").addEventListener("click", goHome);
+  $("#homeBtn2").addEventListener("click", goHome);
   $("#verBtn").addEventListener("click", e => { e.stopPropagation(); versionMenu(); });
   matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", () => { if (PREFS.theme === "auto") applyPrefs(); });
   const ping = () => api("ping").catch(() => { }); ping(); setInterval(ping, 15000);
