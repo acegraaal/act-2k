@@ -2,6 +2,12 @@
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 
+## [2.0.1] - 2026-12-18
+
+- Changement d'onglet plus doux : l'animation d'ouverture ne se rejoue plus à chaque clic.
+- Les chiffres et la liste ne clignotent plus pendant la saisie.
+- Bouton « Paramètres » plus visible, avec une vraie roue crantée.
+
 ## [2.0.0] - 2026-12-18
 
 - Réécriture complète en Rust : un seul fichier .exe, plus besoin de Python.
