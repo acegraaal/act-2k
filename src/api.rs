@@ -136,7 +136,7 @@ impl Service {
                 }
             }
         }
-        for k in ["confirmApply", "autoUpdate", "v2"] {
+        for k in ["confirmApply", "autoUpdate", "v2", "intro"] {
             if let Some(Value::Bool(b)) = raw.get(k) {
                 out.insert(k.into(), Value::Bool(*b));
             }
@@ -165,7 +165,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }

@@ -64,7 +64,12 @@ fn agent() -> ureq::Agent {
 }
 
 fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let r = agent().get(url).set("Accept", "application/vnd.github+json, application/octet-stream, */*").call().map_err(|e| match e {
+    let r = agent()
+        .get(url)
+        .set("Accept", "application/vnd.github+json, application/octet-stream, */*")
+        .set("Cache-Control", "no-cache")
+        .call()
+        .map_err(|e| match e {
         ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => "GitHub limite les vérifications : réessaie dans une heure".to_string(),
         ureq::Error::Status(404, _) => "dépôt introuvable sur GitHub (privé ou supprimé ?)".to_string(),
         ureq::Error::Status(c, _) => format!("GitHub a répondu {c}"),
@@ -80,20 +85,36 @@ fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
 
 /// Releases publiees (hors brouillons) qui contiennent l'exe, de la plus recente a la plus ancienne.
 pub fn releases() -> Result<Vec<Value>, String> {
+    releases_full().map(|(l, _)| l)
+}
+
+/// (releases avec exe, version la plus recente publiee sans exe = encore en preparation)
+fn releases_full() -> Result<(Vec<Value>, Option<String>), String> {
     let repo = repo();
     if repo.is_empty() {
         return Err("mises à jour non configurées dans cette version".into());
     }
-    let raw = get(&format!("{}/repos/{repo}/releases?per_page=30", api_base()), 5_000_000)?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    // parametre unique : evite la liste en cache de GitHub juste apres une publication
+    let raw = get(&format!("{}/repos/{repo}/releases?per_page=30&t={now}", api_base()), 5_000_000)?;
     let list: Value = serde_json::from_slice(&raw).map_err(|_| "réponse de GitHub illisible".to_string())?;
     let mut out = vec![];
+    let mut pending: Option<String> = None;
     for r in list.as_array().cloned().unwrap_or_default() {
         if r["draft"].as_bool().unwrap_or(false) {
             continue;
         }
         let assets = r["assets"].as_array().cloned().unwrap_or_default();
         let find = |name: &str| assets.iter().find(|a| a["name"].as_str().map(|n| n.eq_ignore_ascii_case(name)).unwrap_or(false)).cloned();
-        let Some(exe) = find(ASSET) else { continue };
+        let Some(exe) = find(ASSET) else {
+            if !r["prerelease"].as_bool().unwrap_or(false) {
+                let t = r["tag_name"].as_str().unwrap_or("").to_string();
+                if pending.as_ref().map_or(true, |p| vtuple(&t) > vtuple(p)) {
+                    pending = Some(t);
+                }
+            }
+            continue;
+        };
         let url = exe["browser_download_url"].as_str().unwrap_or("");
         if !url_ok(url) {
             continue;
@@ -114,7 +135,7 @@ pub fn releases() -> Result<Vec<Value>, String> {
         }));
     }
     out.sort_by(|a, b| vtuple(b["tag"].as_str().unwrap_or("")).cmp(&vtuple(a["tag"].as_str().unwrap_or(""))));
-    Ok(out)
+    Ok((out, pending))
 }
 
 pub fn check() -> Value {
@@ -123,9 +144,18 @@ pub fn check() -> Value {
     if repo.is_empty() {
         return info;
     }
-    match releases() {
-        Ok(list) => {
+    match releases_full() {
+        Ok((list, pending)) => {
             let cur = vtuple(crate::VERSION);
+            // une version plus recente est publiee mais son .exe n'est pas encore en ligne : on attend
+            if let Some(p) = pending {
+                let newest = list.iter().find(|r| !r["prerelease"].as_bool().unwrap_or(false)).map(|r| vtuple(r["tag"].as_str().unwrap_or("")));
+                if vtuple(&p) > cur && newest.map_or(true, |n| vtuple(&p) > n) {
+                    let v = vtuple(&p);
+                    info["pending"] = json!(format!("{}.{}.{}", v[0], v[1], v[2]));
+                    return info;
+                }
+            }
             if let Some(latest) = list.iter().find(|r| !r["prerelease"].as_bool().unwrap_or(false)) {
                 info["latest"] = latest["version"].clone();
                 if vtuple(latest["tag"].as_str().unwrap_or("")) > cur {

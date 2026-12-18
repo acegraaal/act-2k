@@ -2,6 +2,12 @@
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 
+## [2.0.3] - 2026-12-18
+
+- Bouton « Tout remettre d'origine » en haut de la liste dès qu'une voiture est modifiée.
+- Présentation au premier lancement (on peut la passer, et la revoir depuis l'aide).
+- Mises à jour : la dernière version est toujours proposée, même juste après sa publication.
+
 ## [2.0.2] - 2026-12-18
 
 - Carrossage : nouvelle carte « Géométrie » (carrossage et pincement avant / arrière). La plage réglable dans le menu Réglages du jeu suit automatiquement.
