@@ -2,6 +2,9 @@
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 
+## [2.0.5]
+- Nouveau logo.
+
 ## [2.0.4]
 - Nouvel accueil : toutes les voitures en grandes vignettes, avec recherche et filtres. On y revient par le bouton « Accueil » ou le logo.
 - Fenêtre d'import refaite : zone où glisser le fichier, aperçu de la voiture concernée, code en option.
