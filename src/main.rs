@@ -1,0 +1,389 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+//! AC Car Tuner : reglages physiques des voitures d'Assetto Corsa.
+//! Un serveur local (127.0.0.1 uniquement, jeton par lancement) sert l'interface,
+//! affichee dans une fenetre native (WebView2 sous Windows).
+
+mod api;
+mod car;
+mod core;
+mod platform;
+mod update;
+mod util;
+
+use serde_json::{json, Value};
+use std::io::Read;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const UI: &str = include_str!("../ui/index.html");
+const ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
+const ICON_SVG: &[u8] = include_bytes!("../assets/icon.svg");
+const ICON_ICO: &[u8] = include_bytes!("../assets/icon.ico");
+
+struct Args {
+    no_window: bool,
+    port: u16,
+    ac_path: Option<PathBuf>,
+    data_dir: Option<PathBuf>,
+    reset_all: bool,
+    portable: bool,
+    updated: bool,
+}
+
+fn parse_args() -> Args {
+    let mut a = Args { no_window: false, port: 0, ac_path: None, data_dir: None, reset_all: false, portable: false, updated: false };
+    let v: Vec<String> = std::env::args().skip(1).collect();
+    let mut i = 0;
+    while i < v.len() {
+        match v[i].as_str() {
+            "--no-window" | "--no-browser" => a.no_window = true,
+            "--reset-all" => a.reset_all = true,
+            "--portable" => a.portable = true,
+            "--updated" => a.updated = true,
+            "--port" if i + 1 < v.len() => {
+                a.port = v[i + 1].parse().unwrap_or(0);
+                i += 1;
+            }
+            "--ac-path" if i + 1 < v.len() => {
+                a.ac_path = Some(PathBuf::from(&v[i + 1]));
+                i += 1;
+            }
+            "--data-dir" if i + 1 < v.len() => {
+                a.data_dir = Some(PathBuf::from(&v[i + 1]));
+                i += 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    a
+}
+
+struct Shared {
+    svc: Mutex<api::Service>,
+    token: String,
+    port: Mutex<u16>,
+    last_ping: Mutex<Instant>,
+    win: Mutex<Option<Box<dyn Fn(platform::WinMsg) + Send + Sync>>>,
+}
+
+fn token() -> String {
+    use rand::Rng;
+    const C: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let mut r = rand::thread_rng();
+    (0..32).map(|_| C[r.gen_range(0..C.len())] as char).collect()
+}
+
+fn header(req: &tiny_http::Request, name: &str) -> String {
+    req.headers().iter().find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name)).map(|h| h.value.as_str().to_string()).unwrap_or_default()
+}
+
+fn respond(req: tiny_http::Request, code: u16, body: Vec<u8>, ctype: &str, extra: &[(&str, &str)]) {
+    let mut r = tiny_http::Response::from_data(body).with_status_code(code);
+    let mut hs = vec![("Content-Type", ctype), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff")];
+    for (k, v) in extra {
+        if *k == "Cache-Control" {
+            hs.retain(|(a, _)| *a != "Cache-Control");
+        }
+        hs.push((k, v));
+    }
+    for (k, v) in hs {
+        if let Ok(h) = tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()) {
+            r.add_header(h);
+        }
+    }
+    let _ = req.respond(r);
+}
+
+fn json_resp(req: tiny_http::Request, code: u16, v: &Value) {
+    respond(req, code, serde_json::to_vec(v).unwrap_or_default(), "application/json; charset=utf-8", &[]);
+}
+
+fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError> {
+    use api::ApiError as E;
+    match name {
+        "ping" => {
+            *sh.last_ping.lock().unwrap() = Instant::now();
+            return Ok(json!({}));
+        }
+        "quit" => {
+            let sh2 = sh.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                if let Some(w) = sh2.win.lock().unwrap().as_ref() {
+                    w(platform::WinMsg::Quit);
+                }
+                std::thread::sleep(Duration::from_millis(500));
+                std::process::exit(0);
+            });
+            return Ok(json!({}));
+        }
+        "update_check" => return Ok(update::check()),
+        "update_list" => {
+            return update::releases()
+                .map(|l| json!({"releases": l, "current": VERSION, "repo": update::repo()}))
+                .map_err(E);
+        }
+        "update_install" => {
+            let tag = b.get("tag").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let v = update::install(&tag).map_err(|e| E(format!("Mise à jour impossible : {e}")))?;
+            let sh2 = sh.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(600));
+                update::spawn_new();
+                if let Some(w) = sh2.win.lock().unwrap().as_ref() {
+                    w(platform::WinMsg::Quit);
+                }
+                std::thread::sleep(Duration::from_millis(400));
+                std::process::exit(0);
+            });
+            return Ok(json!({"version": v}));
+        }
+        "open_url" => {
+            platform::open_url(b.get("url").and_then(|v| v.as_str()).unwrap_or(""));
+            return Ok(json!({}));
+        }
+        "open_data" => {
+            platform::open_folder(&sh.svc.lock().unwrap().store.root);
+            return Ok(json!({}));
+        }
+        "shortcuts" => {
+            let exe = std::env::current_exe().map_err(|e| E(e.to_string()))?;
+            return Ok(json!({"paths": platform::make_shortcuts(&exe)}));
+        }
+        "uninstall" => {
+            {
+                let mut s = sh.svc.lock().unwrap();
+                if b.get("reset").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    let api::Service { cars, store, .. } = &mut *s;
+                    car::forget_all(cars, store);
+                }
+            }
+            platform::uninstall();
+            let sh2 = sh.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(600));
+                if let Some(w) = sh2.win.lock().unwrap().as_ref() {
+                    w(platform::WinMsg::Quit);
+                }
+                std::process::exit(0);
+            });
+            return Ok(json!({}));
+        }
+        _ => {}
+    }
+    let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+    match name {
+        "init" => s.api_init(b),
+        "set_path" => s.api_set_path(b),
+        "rescan" => s.api_rescan(b),
+        "open" => s.api_open(b),
+        "curve" => s.api_curve(b),
+        "file" => s.api_file(b),
+        "apply" => s.api_apply(b),
+        "preset_install_acd" => s.api_preset_install_acd(b),
+        "reset" => s.api_reset(b),
+        "online" => s.api_online(b),
+        "solo" => s.api_solo(b),
+        "forget" => s.api_forget(b),
+        "preset_save" => s.api_preset_save(b),
+        "preset_load" => s.api_preset_load(b),
+        "preset_delete" => s.api_preset_delete(b),
+        "preset_export" => s.api_preset_export(b),
+        "preset_import" => s.api_preset_import(b),
+        "guided" => s.api_guided(b),
+        "diff" => s.api_diff(b),
+        "prefs" => s.api_prefs(b),
+        "tuned" => s.api_tuned(b),
+        "server_pack" => s.api_server_pack(b),
+        "server_status" => s.api_server_status(b),
+        _ => Err(E("__404".into())),
+    }
+}
+
+fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
+    let port = *sh.port.lock().unwrap();
+    let host = header(&req, "Host");
+    if host != format!("127.0.0.1:{port}") && host != format!("localhost:{port}") {
+        return respond(req, 403, b"forbidden".to_vec(), "text/plain", &[]);
+    }
+    let url = req.url().split('?').next().unwrap_or("").to_string();
+    if *req.method() == tiny_http::Method::Get {
+        match url.as_str() {
+            "/" => {
+                let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
+                let html = UI.replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
+                    "Content-Security-Policy",
+                    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
+                )]);
+            }
+            "/alive" => return respond(req, 200, b"ACCarTuner".to_vec(), "text/plain", &[]),
+            "/focus" => {
+                if let Some(w) = sh.win.lock().unwrap().as_ref() {
+                    w(platform::WinMsg::Focus);
+                }
+                return respond(req, 200, b"ok".to_vec(), "text/plain", &[]);
+            }
+            "/icon.png" => return respond(req, 200, ICON_PNG.to_vec(), "image/png", &[("Cache-Control", "max-age=3600")]),
+            "/icon.svg" => return respond(req, 200, ICON_SVG.to_vec(), "image/svg+xml", &[("Cache-Control", "max-age=3600")]),
+            "/favicon.ico" => return respond(req, 200, ICON_ICO.to_vec(), "image/x-icon", &[("Cache-Control", "max-age=3600")]),
+            _ => {}
+        }
+        let parts: Vec<&str> = url.splitn(5, '/').collect(); // "", "img", token, kind, id
+        if parts.len() == 5 && parts[1] == "img" && parts[2] == sh.token && (parts[3] == "badge" || parts[3] == "preview") {
+            let id = percent_encoding::percent_decode_str(parts[4]).decode_utf8_lossy().to_string();
+            let p = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).image(&id, parts[3]);
+            if let Some(p) = p {
+                if let Ok(b) = std::fs::read(&p) {
+                    let ct = if p.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false) { "image/png" } else { "image/jpeg" };
+                    return respond(req, 200, b, ct, &[("Cache-Control", "max-age=300")]);
+                }
+            }
+        }
+        return respond(req, 404, b"not found".to_vec(), "text/plain", &[]);
+    }
+    if *req.method() != tiny_http::Method::Post {
+        return respond(req, 405, b"".to_vec(), "text/plain", &[]);
+    }
+    if header(&req, "X-Token") != sh.token {
+        return json_resp(req, 403, &json!({"error": "Accès refusé."}));
+    }
+    let name = url.strip_prefix("/api/").unwrap_or("").to_string();
+    let n: usize = header(&req, "Content-Length").parse().unwrap_or(0);
+    if n > 20_000_000 {
+        return json_resp(req, 400, &json!({"error": "Requête trop grande."}));
+    }
+    let mut body = Vec::with_capacity(n);
+    let _ = req.as_reader().take(20_000_001).read_to_end(&mut body);
+    let b: Value = if body.is_empty() {
+        json!({})
+    } else {
+        match serde_json::from_slice(&body) {
+            Ok(v @ Value::Object(_)) => v,
+            _ => return json_resp(req, 400, &json!({"error": "Requête invalide."})),
+        }
+    };
+    let sh2 = sh.clone();
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| route(&sh2, &name, &b)));
+    match res {
+        Ok(Ok(v)) => json_resp(req, 200, &v),
+        Ok(Err(api::ApiError(m))) if m == "__404" => json_resp(req, 404, &json!({"error": "Route inconnue."})),
+        Ok(Err(api::ApiError(m))) => json_resp(req, 400, &json!({"error": m})),
+        Err(_) => json_resp(req, 500, &json!({"error": "Erreur interne (le détail est dans erreur.log)."})),
+    }
+}
+
+fn log_panics(root: PathBuf) {
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = format!("{} v{}\n{}\n", platform::APP_NAME, VERSION, info);
+        let _ = std::fs::write(root.join("erreur.log"), msg);
+    }));
+}
+
+/// Une seule instance : si l'app tourne deja, on la met au premier plan et on s'arrete.
+fn other_instance(store: &car::Store) -> bool {
+    let Ok(t) = std::fs::read_to_string(store.root.join("instance.port")) else { return false };
+    let Ok(port) = t.trim().parse::<u16>() else { return false };
+    use std::io::Write;
+    let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(400)) else { return false };
+    let _ = s.set_read_timeout(Some(Duration::from_millis(800)));
+    let _ = write!(s, "GET /alive HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    let mut r = String::new();
+    let _ = s.read_to_string(&mut r);
+    if !r.contains("ACCarTuner") {
+        return false;
+    }
+    if let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(400)) {
+        let _ = write!(s, "GET /focus HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+        let _ = s.read_to_string(&mut r);
+    }
+    true
+}
+
+fn main() {
+    let a = parse_args();
+    update::cleanup_old();
+    let store = car::Store::new(a.data_dir.clone());
+    log_panics(store.root.clone());
+    if a.reset_all {
+        let ac = api::resolve_ac_path(&store, a.ac_path.as_deref());
+        let mut cars = if car::is_ac(&ac) { car::scan_cars(&ac) } else { vec![] };
+        let (done, errors) = car::forget_all(&mut cars, &store);
+        println!("{} voiture(s) remise(s) d'origine, {} erreur(s)", done.len(), errors.len());
+        for e in errors {
+            println!(" - {e}");
+        }
+        return;
+    }
+    if matches!(platform::ensure_installed(a.portable || a.no_window || a.data_dir.is_some(), &store), platform::Boot::Exit) {
+        return;
+    }
+    if a.updated {
+        std::thread::sleep(Duration::from_millis(1500)); // l'ancienne version se ferme
+    } else if !a.no_window && other_instance(&store) {
+        return;
+    }
+    let ac = api::resolve_ac_path(&store, a.ac_path.as_deref());
+    let mut server = None;
+    for _ in 0..40 {
+        match tiny_http::Server::http(("127.0.0.1", a.port)) {
+            Ok(s) => {
+                server = Some(s);
+                break;
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(250)),
+        }
+    }
+    let server = server.expect("port local indisponible");
+    let port = server.server_addr().to_ip().map(|s| s.port()).unwrap_or(0);
+    let sh = Arc::new(Shared {
+        svc: Mutex::new(api::Service::new(car::Store::new(a.data_dir.clone()), ac)),
+        token: token(),
+        port: Mutex::new(port),
+        last_ping: Mutex::new(Instant::now()),
+        win: Mutex::new(None),
+    });
+    let _ = std::fs::write(store.root.join("instance.port"), port.to_string());
+    let server = Arc::new(server);
+    for _ in 0..4 {
+        let (srv, sh) = (server.clone(), sh.clone());
+        std::thread::spawn(move || {
+            for req in srv.incoming_requests() {
+                handle(&sh, req);
+            }
+        });
+    }
+    let url = format!("http://127.0.0.1:{port}/");
+    println!("{} v{} : {url}", platform::APP_NAME, VERSION);
+    if a.no_window {
+        loop {
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+    }
+    #[cfg(windows)]
+    {
+        let sh2 = sh.clone();
+        let r = platform::run_window(url.clone(), store.root.join("webview"), move |send| {
+            *sh2.win.lock().unwrap() = Some(send);
+        });
+        if r.is_ok() {
+            return;
+        }
+    }
+    // pas de WebView2 : fenetre Edge en mode application, et arret quand l'interface ne donne plus de nouvelles
+    if platform::open_app_window(&url) {
+        *sh.last_ping.lock().unwrap() = Instant::now() + Duration::from_secs(60);
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            if sh.last_ping.lock().unwrap().elapsed() > Duration::from_secs(90) {
+                std::process::exit(0);
+            }
+        }
+    }
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}

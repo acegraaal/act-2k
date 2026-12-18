@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      ACCT_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Le tag correspond à la version de Cargo.toml
+        shell: bash
+        run: |
+          v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Le tag $GITHUB_REF_NAME ne correspond pas à la version v$v de Cargo.toml"; exit 1
+          fi
+
+      - name: Tests
+        run: cargo test --release
+
+      - name: Compilation
+        run: cargo build --release
+
+      - name: Fichiers de la release
+        shell: pwsh
+        run: |
+          Copy-Item target/release/ac-car-tuner.exe AC-Car-Tuner.exe
+          $h = (Get-FileHash AC-Car-Tuner.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path AC-Car-Tuner.exe.sha256 -Value "$h  AC-Car-Tuner.exe" -NoNewline -Encoding ascii
+
+      - name: Patch note depuis CHANGELOG.md
+        shell: bash
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" '
+            $0 ~ "^## \\[" v "\\]" {on=1; next}
+            on && /^## \[/ {exit}
+            on {print}
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then echo "Version $v" > notes.md; fi
+          cat notes.md
+
+      - name: Publication
+        uses: softprops/action-gh-release@v2
+        with:
+          name: AC Car Tuner ${{ github.ref_name }}
+          body_path: notes.md
+          files: |
+            AC-Car-Tuner.exe
+            AC-Car-Tuner.exe.sha256

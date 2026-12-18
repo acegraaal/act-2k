@@ -1,0 +1,274 @@
+//! Tout ce qui depend de Windows : installation, raccourcis, fenetre, ouverture de dossiers.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+pub fn hide(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let _ = cmd;
+}
+
+pub fn detach(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0000_0008 | 0x0000_0200); // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    }
+    let _ = cmd;
+}
+
+pub fn open_folder(p: &Path) {
+    #[cfg(windows)]
+    {
+        let _ = Command::new("explorer").arg(p).spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new("xdg-open").arg(p).spawn();
+    }
+}
+
+pub fn open_url(url: &str) {
+    if !(url.starts_with("https://") || url.starts_with("http://127.0.0.1")) {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let mut c = Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", url]);
+        hide(&mut c);
+        let _ = c.spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new("xdg-open").arg(url).spawn();
+    }
+}
+
+pub const APP_NAME: &str = "AC Car Tuner";
+
+pub fn install_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(crate::car::home_dir).join("Programs").join(APP_NAME)
+}
+
+pub fn installed_exe() -> PathBuf {
+    install_dir().join(format!("{APP_NAME}.exe"))
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    let n = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf()).to_string_lossy().to_lowercase().replace("\\\\?\\", "");
+    n(a) == n(b)
+}
+
+pub fn start_menu_link() -> PathBuf {
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+        .join("Microsoft")
+        .join("Windows")
+        .join("Start Menu")
+        .join("Programs")
+        .join(format!("{APP_NAME}.lnk"))
+}
+
+fn desktop_dir() -> PathBuf {
+    let home = crate::car::home_dir();
+    let d = home.join("Desktop");
+    if d.is_dir() {
+        return d;
+    }
+    for env in ["OneDrive", "OneDriveConsumer"] {
+        if let Some(od) = std::env::var_os(env) {
+            let p = PathBuf::from(od).join("Desktop");
+            if p.is_dir() {
+                return p;
+            }
+        }
+    }
+    d
+}
+
+fn ps_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+/// Raccourcis menu Demarrer + Bureau vers l'exe installe.
+pub fn make_shortcuts(target: &Path) -> Vec<String> {
+    let links = [start_menu_link(), desktop_dir().join(format!("{APP_NAME}.lnk"))];
+    if !cfg!(windows) {
+        return vec![];
+    }
+    let mut script = String::from("$ErrorActionPreference='Stop'; $w = New-Object -ComObject WScript.Shell;\n");
+    for l in &links {
+        script.push_str(&format!(
+            "try {{ New-Item -ItemType Directory -Force -Path {} | Out-Null; $s = $w.CreateShortcut({}); $s.TargetPath = {}; $s.WorkingDirectory = {}; $s.IconLocation = {}; $s.Description = 'Réglages des voitures d''Assetto Corsa'; $s.Save() }} catch {{}}\n",
+            ps_quote(&l.parent().unwrap().to_string_lossy()),
+            ps_quote(&l.to_string_lossy()),
+            ps_quote(&target.to_string_lossy()),
+            ps_quote(&target.parent().unwrap().to_string_lossy()),
+            ps_quote(&format!("{},0", target.to_string_lossy())),
+        ));
+    }
+    let mut c = Command::new("powershell");
+    c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
+    hide(&mut c);
+    let _ = c.status();
+    links.iter().filter(|l| l.is_file()).map(|l| l.to_string_lossy().to_string()).collect()
+}
+
+pub enum Boot {
+    Continue,
+    Exit,
+}
+
+/// Premier lancement depuis le dossier Telechargements : s'installe dans %LOCALAPPDATA%\Programs,
+/// cree les raccourcis, puis se relance depuis la. Sinon, verifie que les raccourcis existent.
+pub fn ensure_installed(portable: bool, store: &crate::car::Store) -> Boot {
+    if !cfg!(windows) || portable {
+        return Boot::Continue;
+    }
+    let Ok(me) = std::env::current_exe() else { return Boot::Continue };
+    let target = installed_exe();
+    if !same_path(&me, &target) {
+        let _ = std::fs::create_dir_all(install_dir());
+        // fichiers de l'ancienne version (Python) installee au meme endroit
+        for f in ["ac_car_tuner.py", "ac_core.py", "ui.html", "creer_raccourci.ps1", "Arreter.bat", "Desinstaller.bat", "Installer et lancer.bat", "LISEZMOI.txt", "mise_a_jour.txt"] {
+            let _ = std::fs::remove_file(install_dir().join(f));
+        }
+        let _ = std::fs::remove_dir_all(install_dir().join("__pycache__"));
+        let copied = std::fs::copy(&me, &target).is_ok();
+        // version compilee hors MSVC : la DLL de WebView2 doit suivre l'exe
+        if let Some(dll) = me.parent().map(|d| d.join("WebView2Loader.dll")).filter(|d| d.is_file()) {
+            let _ = std::fs::copy(dll, install_dir().join("WebView2Loader.dll"));
+        }
+        if copied || target.is_file() {
+            make_shortcuts(&target);
+            let mut cfg = store.load_config();
+            cfg.insert("shortcuts_v".into(), crate::VERSION.into());
+            let _ = store.save_config(&cfg);
+            let mut c = Command::new(&target);
+            c.args(std::env::args().skip(1));
+            detach(&mut c);
+            if c.spawn().is_ok() {
+                return Boot::Exit;
+            }
+        }
+        return Boot::Continue;
+    }
+    let cfg = store.load_config();
+    if cfg.get("shortcuts_v").and_then(|v| v.as_str()) != Some(crate::VERSION) || !start_menu_link().is_file() {
+        let t = target.clone();
+        let root = store.root.clone();
+        std::thread::spawn(move || {
+            make_shortcuts(&t);
+            let st = crate::car::Store::new(Some(root));
+            let mut cfg = st.load_config();
+            cfg.insert("shortcuts_v".into(), crate::VERSION.into());
+            let _ = st.save_config(&cfg);
+        });
+    }
+    Boot::Continue
+}
+
+/// Retire les raccourcis et le programme (les sauvegardes et presets restent dans %APPDATA%\ACCarTuner).
+pub fn uninstall() {
+    let _ = std::fs::remove_file(start_menu_link());
+    let _ = std::fs::remove_file(desktop_dir().join(format!("{APP_NAME}.lnk")));
+    if cfg!(windows) {
+        let dir = install_dir();
+        let mut c = Command::new("cmd");
+        c.args(["/C", &format!("ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"{}\"", dir.display())]);
+        hide(&mut c);
+        detach(&mut c);
+        let _ = c.spawn();
+    }
+}
+
+// --------------------------------------------------------------------------- //
+//  Fenetre
+// --------------------------------------------------------------------------- //
+pub enum WinMsg {
+    Focus,
+    Quit,
+}
+
+#[cfg(windows)]
+pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn Fn(WinMsg) + Send + Sync>)) -> Result<(), String> {
+    use tao::dpi::LogicalSize;
+    use tao::event::{Event, WindowEvent};
+    use tao::event_loop::{ControlFlow, EventLoopBuilder};
+    use tao::window::{Icon, WindowBuilder};
+    use wry::{WebContext, WebViewBuilder};
+
+    let el = EventLoopBuilder::<WinMsg>::with_user_event().build();
+    let proxy = el.create_proxy();
+    rx_setup(Box::new(move |m| {
+        let _ = proxy.send_event(m);
+    }));
+    let icon = Icon::from_rgba(include_bytes!("../assets/icon64.rgba").to_vec(), 64, 64).ok();
+    let window = WindowBuilder::new()
+        .with_title(APP_NAME)
+        .with_inner_size(LogicalSize::new(1380.0, 900.0))
+        .with_min_inner_size(LogicalSize::new(980.0, 640.0))
+        .with_window_icon(icon)
+        .with_visible(false)
+        .build(&el)
+        .map_err(|e| e.to_string())?;
+    let mut ctx = WebContext::new(Some(data_dir));
+    let webview = WebViewBuilder::new_with_web_context(&mut ctx)
+        .with_url(&url)
+        .with_background_color((17, 18, 22, 255))
+        .with_devtools(cfg!(debug_assertions))
+        .with_new_window_req_handler(|u, _| {
+            open_url(&u);
+            wry::NewWindowResponse::Deny
+        })
+        .with_navigation_handler(|u| u.starts_with("http://127.0.0.1:") || u.starts_with("data:") || u.starts_with("blob:") || u == "about:blank")
+        .build(&window)
+        .map_err(|e| e.to_string())?;
+    window.set_visible(true);
+    el.run(move |event, _, cf| {
+        *cf = ControlFlow::Wait;
+        let _ = &webview;
+        match event {
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *cf = ControlFlow::Exit,
+            Event::UserEvent(WinMsg::Quit) => *cf = ControlFlow::Exit,
+            Event::UserEvent(WinMsg::Focus) => {
+                window.set_minimized(false);
+                window.set_focus();
+            }
+            Event::LoopDestroyed => std::process::exit(0),
+            _ => {}
+        }
+    });
+}
+
+/// Repli si WebView2 est absent : Edge en mode application (present sur Windows 10/11).
+pub fn open_app_window(url: &str) -> bool {
+    #[cfg(windows)]
+    {
+        let mut cands = vec![];
+        for env in ["ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"] {
+            if let Some(b) = std::env::var_os(env) {
+                cands.push(PathBuf::from(b).join("Microsoft").join("Edge").join("Application").join("msedge.exe"));
+            }
+        }
+        if let Some(e) = cands.into_iter().find(|p| p.is_file()) {
+            return Command::new(e).arg(format!("--app={url}")).arg("--window-size=1380,900").spawn().is_ok();
+        }
+        open_url(url);
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        false
+    }
+}
