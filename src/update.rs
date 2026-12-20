@@ -180,7 +180,7 @@ pub fn check() -> Value {
 /// le systeme renverrait le nouveau nom (.old) de l'exe en cours.
 static EXE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
 
-fn exe_path() -> Result<PathBuf, String> {
+pub fn exe_path() -> Result<PathBuf, String> {
     EXE.get_or_init(|| std::env::current_exe().ok()).clone().ok_or_else(|| "chemin du programme introuvable".to_string())
 }
 

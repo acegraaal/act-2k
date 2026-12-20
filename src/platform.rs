@@ -123,6 +123,29 @@ pub fn make_shortcuts(target: &Path) -> Vec<String> {
     links.iter().filter(|l| l.is_file()).map(|l| l.to_string_lossy().to_string()).collect()
 }
 
+/// Apres une mise a jour : reecrit les raccourcis existants et demande a Windows
+/// de recharger ses icones (sinon l'ancienne icone reste affichee).
+pub fn refresh_icons(target: &Path) {
+    if !cfg!(windows) {
+        return;
+    }
+    let links: Vec<PathBuf> = [start_menu_link(), desktop_dir().join(format!("{APP_NAME}.lnk"))].into_iter().filter(|l| l.is_file()).collect();
+    let mut script = String::from("$w = New-Object -ComObject WScript.Shell;\n");
+    for l in &links {
+        script.push_str(&format!(
+            "try {{ $s = $w.CreateShortcut({}); $s.TargetPath = {}; $s.IconLocation = {}; $s.Save() }} catch {{}}\n",
+            ps_quote(&l.to_string_lossy()),
+            ps_quote(&target.to_string_lossy()),
+            ps_quote(&format!("{},0", target.to_string_lossy())),
+        ));
+    }
+    script.push_str("try { & \"$env:SystemRoot\\System32\\ie4uinit.exe\" -show } catch {}\n");
+    let mut c = Command::new("powershell");
+    c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
+    hide(&mut c);
+    let _ = c.spawn();
+}
+
 pub enum Boot {
     Continue,
     Exit,
@@ -201,7 +224,8 @@ pub enum WinMsg {
 
 #[cfg(windows)]
 pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn Fn(WinMsg) + Send + Sync>)) -> Result<(), String> {
-    use tao::dpi::LogicalSize;
+    use std::fs;
+    use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder};
     use tao::window::{Icon, WindowBuilder};
@@ -213,14 +237,49 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
         let _ = proxy.send_event(m);
     }));
     let icon = Icon::from_rgba(include_bytes!("../assets/icon64.rgba").to_vec(), 64, 64).ok();
+    // taille et position memorisees (sinon : adaptee a l'ecran)
+    let geo_file = data_dir.join("fenetre.txt");
+    let saved: Vec<f64> = fs::read_to_string(&geo_file).ok().map(|t| t.split_whitespace().filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
     let window = WindowBuilder::new()
         .with_title(APP_NAME)
         .with_inner_size(LogicalSize::new(1380.0, 900.0))
-        .with_min_inner_size(LogicalSize::new(980.0, 640.0))
+        .with_min_inner_size(LogicalSize::new(900.0, 600.0))
         .with_window_icon(icon)
         .with_visible(false)
         .build(&el)
         .map_err(|e| e.to_string())?;
+    if let Some(mon) = window.current_monitor() {
+        let sc = mon.scale_factor();
+        let (mx, my) = (mon.position().x as f64, mon.position().y as f64);
+        let (mw, mh) = (mon.size().width as f64, mon.size().height as f64);
+        // place laissee a la barre des taches
+        let (aw, ah) = (mw, mh - 48.0 * sc);
+        let fits = |w: f64, h: f64| w <= aw && h <= ah;
+        if saved.len() == 5 && saved[4] == 1.0 {
+            window.set_maximized(true);
+        } else if saved.len() == 5 && fits(saved[2], saved[3])
+            && saved[0] >= mx - 8.0 && saved[1] >= my - 8.0 && saved[0] + saved[2] <= mx + mw + 8.0 && saved[1] + saved[3] <= my + mh + 8.0 {
+            window.set_outer_position(PhysicalPosition::new(saved[0], saved[1]));
+            window.set_inner_size(PhysicalSize::new(saved[2], saved[3]));
+        } else {
+            let (w, h) = (1380.0 * sc, 900.0 * sc);
+            if w + 40.0 * sc > aw || h + 60.0 * sc > ah {
+                window.set_maximized(true);
+            } else {
+                window.set_outer_position(PhysicalPosition::new(mx + (aw - w) / 2.0, my + (ah - h) / 2.0));
+            }
+        }
+    }
+    let save_geo = {
+        let geo_file = geo_file.clone();
+        move |w: &tao::window::Window| {
+            let max = w.is_maximized();
+            let (p, z) = (w.outer_position().unwrap_or(PhysicalPosition::new(0, 0)), w.inner_size());
+            if !w.is_minimized() {
+                let _ = fs::write(&geo_file, format!("{} {} {} {} {}", p.x, p.y, z.width, z.height, if max { 1 } else { 0 }));
+            }
+        }
+    };
     let mut ctx = WebContext::new(Some(data_dir));
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_url(&url)
@@ -238,8 +297,14 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
         *cf = ControlFlow::Wait;
         let _ = &webview;
         match event {
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *cf = ControlFlow::Exit,
-            Event::UserEvent(WinMsg::Quit) => *cf = ControlFlow::Exit,
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                save_geo(&window);
+                *cf = ControlFlow::Exit
+            }
+            Event::UserEvent(WinMsg::Quit) => {
+                save_geo(&window);
+                *cf = ControlFlow::Exit
+            }
             Event::UserEvent(WinMsg::Focus) => {
                 window.set_minimized(false);
                 window.set_focus();

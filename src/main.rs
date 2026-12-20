@@ -321,6 +321,9 @@ fn main() {
     }
     if a.updated {
         std::thread::sleep(Duration::from_millis(1500)); // l'ancienne version se ferme
+        if let Ok(exe) = update::exe_path() {
+            platform::refresh_icons(&exe);
+        }
     } else if !a.no_window && other_instance(&store) {
         return;
     }

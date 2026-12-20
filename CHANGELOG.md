@@ -2,6 +2,10 @@
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 
+## [2.0.6]
+- La fenêtre s'adapte à l'écran au premier lancement (plein écran sur les petits écrans) et retient sa taille et sa position.
+- Après une mise à jour, les raccourcis et l'icône Windows se mettent à jour tout seuls.
+
 ## [2.0.5]
 - Nouveau logo.
 
