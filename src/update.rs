@@ -211,13 +211,15 @@ pub fn install(tag: &str) -> Result<String, String> {
     if blob.len() < 100_000 || !native {
         return Err("le fichier téléchargé n'est pas un programme Windows valide".into());
     }
+    // l'empreinte publiee avec la release est obligatoire : sans elle, rien n'est installe
     let sha_url = rel["sha_url"].as_str().unwrap_or("");
-    if !sha_url.is_empty() {
-        let want = String::from_utf8_lossy(&get(sha_url, 10_000)?).split_whitespace().next().unwrap_or("").to_lowercase();
-        let got = format!("{:x}", Sha256::digest(&blob));
-        if want != got {
-            return Err("le fichier téléchargé est abîmé (empreinte SHA-256 différente) : rien n'a été changé".into());
-        }
+    if !url_ok(sha_url) {
+        return Err("cette version n'a pas d'empreinte SHA-256 publiée : installation refusée".into());
+    }
+    let want = String::from_utf8_lossy(&get(sha_url, 10_000)?).split_whitespace().next().unwrap_or("").to_lowercase();
+    let got = format!("{:x}", Sha256::digest(&blob));
+    if want.len() != 64 || want != got {
+        return Err("le fichier téléchargé ne correspond pas à l'empreinte SHA-256 publiée : rien n'a été changé".into());
     }
     let exe = exe_path()?;
     let new = exe.with_file_name(format!("{}.new", exe.file_name().unwrap().to_string_lossy()));

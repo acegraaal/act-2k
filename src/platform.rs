@@ -3,18 +3,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-pub fn hide(cmd: &mut Command) {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let _ = cmd;
-}
-
 pub fn detach(cmd: &mut Command) {
     #[cfg(windows)]
     {
@@ -24,10 +12,22 @@ pub fn detach(cmd: &mut Command) {
     let _ = cmd;
 }
 
+#[cfg(windows)]
+fn shell_open(what: &std::ffi::OsStr) {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    unsafe {
+        let _ = ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL);
+    }
+}
+
 pub fn open_folder(p: &Path) {
     #[cfg(windows)]
     {
-        let _ = Command::new("explorer").arg(p).spawn();
+        if p.is_dir() {
+            shell_open(p.as_os_str());
+        }
     }
     #[cfg(not(windows))]
     {
@@ -41,10 +41,7 @@ pub fn open_url(url: &str) {
     }
     #[cfg(windows)]
     {
-        let mut c = Command::new("rundll32");
-        c.args(["url.dll,FileProtocolHandler", url]);
-        hide(&mut c);
-        let _ = c.spawn();
+        shell_open(std::ffi::OsStr::new(url));
     }
     #[cfg(not(windows))]
     {
@@ -95,55 +92,75 @@ fn desktop_dir() -> PathBuf {
     d
 }
 
-fn ps_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
+/// Ecrit un raccourci .lnk avec l'API Windows (IShellLink), sans passer par un script.
+#[cfg(windows)]
+fn write_lnk(link: &Path, target: &Path) -> bool {
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    if let Some(dir) = link.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let res = (|| -> windows::core::Result<()> {
+            let sl: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+            sl.SetPath(&HSTRING::from(target.as_os_str()))?;
+            if let Some(dir) = target.parent() {
+                sl.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
+            }
+            sl.SetIconLocation(&HSTRING::from(target.as_os_str()), 0)?;
+            sl.SetDescription(&HSTRING::from("Réglages des voitures d'Assetto Corsa"))?;
+            let pf: IPersistFile = sl.cast()?;
+            pf.Save(&HSTRING::from(link.as_os_str()), true)?;
+            Ok(())
+        })();
+        if init.is_ok() {
+            CoUninitialize();
+        }
+        res.is_ok()
+    }
+}
+
+/// Demande a l'explorateur de recharger les icones (apres changement de logo).
+#[cfg(windows)]
+fn notify_icons() {
+    use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+}
+
+fn links() -> [PathBuf; 2] {
+    [start_menu_link(), desktop_dir().join(format!("{APP_NAME}.lnk"))]
 }
 
 /// Raccourcis menu Demarrer + Bureau vers l'exe installe.
 pub fn make_shortcuts(target: &Path) -> Vec<String> {
-    let links = [start_menu_link(), desktop_dir().join(format!("{APP_NAME}.lnk"))];
-    if !cfg!(windows) {
-        return vec![];
+    #[cfg(windows)]
+    {
+        let ls = links();
+        for l in &ls {
+            write_lnk(l, target);
+        }
+        notify_icons();
+        return ls.iter().filter(|l| l.is_file()).map(|l| l.to_string_lossy().to_string()).collect();
     }
-    let mut script = String::from("$ErrorActionPreference='Stop'; $w = New-Object -ComObject WScript.Shell;\n");
-    for l in &links {
-        script.push_str(&format!(
-            "try {{ New-Item -ItemType Directory -Force -Path {} | Out-Null; $s = $w.CreateShortcut({}); $s.TargetPath = {}; $s.WorkingDirectory = {}; $s.IconLocation = {}; $s.Description = 'Réglages des voitures d''Assetto Corsa'; $s.Save() }} catch {{}}\n",
-            ps_quote(&l.parent().unwrap().to_string_lossy()),
-            ps_quote(&l.to_string_lossy()),
-            ps_quote(&target.to_string_lossy()),
-            ps_quote(&target.parent().unwrap().to_string_lossy()),
-            ps_quote(&format!("{},0", target.to_string_lossy())),
-        ));
+    #[cfg(not(windows))]
+    {
+        let _ = target;
+        vec![]
     }
-    let mut c = Command::new("powershell");
-    c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
-    hide(&mut c);
-    let _ = c.status();
-    links.iter().filter(|l| l.is_file()).map(|l| l.to_string_lossy().to_string()).collect()
 }
 
-/// Apres une mise a jour : reecrit les raccourcis existants et demande a Windows
-/// de recharger ses icones (sinon l'ancienne icone reste affichee).
+/// Apres une mise a jour : reecrit les raccourcis existants et fait recharger les icones.
 pub fn refresh_icons(target: &Path) {
-    if !cfg!(windows) {
-        return;
+    #[cfg(windows)]
+    {
+        for l in links().iter().filter(|l| l.is_file()) {
+            write_lnk(l, target);
+        }
+        notify_icons();
     }
-    let links: Vec<PathBuf> = [start_menu_link(), desktop_dir().join(format!("{APP_NAME}.lnk"))].into_iter().filter(|l| l.is_file()).collect();
-    let mut script = String::from("$w = New-Object -ComObject WScript.Shell;\n");
-    for l in &links {
-        script.push_str(&format!(
-            "try {{ $s = $w.CreateShortcut({}); $s.TargetPath = {}; $s.IconLocation = {}; $s.Save() }} catch {{}}\n",
-            ps_quote(&l.to_string_lossy()),
-            ps_quote(&target.to_string_lossy()),
-            ps_quote(&format!("{},0", target.to_string_lossy())),
-        ));
-    }
-    script.push_str("try { & \"$env:SystemRoot\\System32\\ie4uinit.exe\" -show } catch {}\n");
-    let mut c = Command::new("powershell");
-    c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
-    hide(&mut c);
-    let _ = c.spawn();
+    let _ = target;
 }
 
 pub enum Boot {
@@ -200,17 +217,23 @@ pub fn ensure_installed(portable: bool, store: &crate::car::Store) -> Boot {
     Boot::Continue
 }
 
-/// Retire les raccourcis et le programme (les sauvegardes et presets restent dans %APPDATA%\ACCarTuner).
+/// Retire les raccourcis et les fichiers annexes. L'exe en cours ne peut pas s'effacer lui-meme
+/// proprement : on ouvre son dossier pour que l'utilisateur le supprime apres fermeture.
 pub fn uninstall() {
-    let _ = std::fs::remove_file(start_menu_link());
-    let _ = std::fs::remove_file(desktop_dir().join(format!("{APP_NAME}.lnk")));
+    for l in links() {
+        let _ = std::fs::remove_file(l);
+    }
     if cfg!(windows) {
         let dir = install_dir();
-        let mut c = Command::new("cmd");
-        c.args(["/C", &format!("ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"{}\"", dir.display())]);
-        hide(&mut c);
-        detach(&mut c);
-        let _ = c.spawn();
+        let _ = std::fs::remove_file(dir.join("WebView2Loader.dll"));
+        if let Ok(me) = std::env::current_exe() {
+            let _ = std::fs::remove_file(crate::update::old_path(&me));
+        }
+        if let Some(parent) = dir.parent() {
+            open_folder(parent);
+        }
+        #[cfg(windows)]
+        notify_icons();
     }
 }
 

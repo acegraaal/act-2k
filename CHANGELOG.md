@@ -2,6 +2,13 @@
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 
+## [2.0.7]
+- Assistant et presets : après « Ajouter à mes réglages », on reste sur l'onglet en cours. Un point sur l'onglet Réglages signale ce qui n'est pas encore appliqué.
+- Plus aucun script PowerShell ni commande cachée : les raccourcis sont créés directement par Windows. Ces scripts faisaient passer l'app pour un virus auprès de certains antivirus.
+- Mises à jour : l'empreinte SHA-256 publiée est désormais obligatoire avant d'installer une version.
+- Désinstallation : supprime les raccourcis et ouvre le dossier du programme à effacer, au lieu de lancer une commande d'effacement en arrière-plan.
+- Le .exe indique son éditeur et l'adresse de son code source.
+
 ## [2.0.6]
 - La fenêtre s'adapte à l'écran au premier lancement (plein écran sur les petits écrans) et retient sa taille et sa position.
 - Après une mise à jour, les raccourcis et l'icône Windows se mettent à jour tout seuls.

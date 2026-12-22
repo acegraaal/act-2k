@@ -702,7 +702,7 @@ function renderMain0() {
   const mods = nEdits();
   const tabs = h("div", { class: "tabs" }, [["guided", "Assistant"], ["tune", "Réglages"], ["adv", "Avancé"], ["presets", "Presets"]].map(([k, l]) =>
     h("div", { class: "tab" + (S.tab === k ? " on" : ""), onclick: () => { S.tab = k; renderMain(); } }, l,
-      k === "adv" && S.cur.files.some(fileChanged) && h("span", { class: "dot" }))));
+      ((k === "adv" && S.cur.files.some(fileChanged)) || (k === "tune" && JSON.stringify(S.edits) !== S.saved)) && h("span", { class: "dot", title: "Réglages modifiés, pas encore appliqués" }))));
   const pane = h("div", { class: "pane" + (S.online ? " paused" : ""), id: "pane", style: S.tab === "adv" ? "display:flex;flex-direction:column;padding-bottom:18px" : "" });
   if (S.tab === "guided") buildGuided(pane); else if (S.tab === "tune") buildTune(pane); else if (S.tab === "adv") buildAdv(pane); else buildPresets(pane);
   const footer = h("div", { class: "footer" },
@@ -1070,7 +1070,7 @@ async function doGuided(g) {
         h("p", { class: "note", style: "margin-top:12px" }, "Rien n'est encore écrit dans le jeu. L'intensité part toujours de l'origine : tu peux revenir ajuster la jauge.")],
       actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Ajouter à mes réglages", kind: "primary", value: true }] });
     if (!ok) return;
-    S.edits = normEdits(r.edits); recomputeCurve(); S.tab = "tune"; renderMain(); toast("Ajouté. Les valeurs modifiées sont en couleur, il reste à appliquer.");
+    S.edits = normEdits(r.edits); recomputeCurve(); renderMain(); toast("Ajouté à tes réglages. Clique sur « Appliquer à la voiture » en bas pour l'écrire dans le jeu.");
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1118,7 +1118,7 @@ async function loadPreset(p, level = "normal") {
       if (!await modal({ title: `Preset « ${p.name} » · copie exacte`, wide: true, scroll: true,
         body: [h("div", { class: "okbox", style: "margin-top:0" }, h("b", null, "Copie exacte"), h("p", { style: "margin:4px 0 0" }, `Même voiture, même version : même fichier que l'auteur${r.code ? " (code " + r.code + ")" : ""}. Tes réglages actuels sur cette voiture sont remplacés.`)), stepTable(r.changes), warnBox(r.warnings)],
         actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Charger", kind: "primary", value: true }] })) return;
-      S.edits = normEdits(r.edits); recomputeCurve(); S.tab = "tune"; renderMain(); return toast(`Preset « ${p.name} » chargé : clique sur « Appliquer à la voiture »`);
+      S.edits = normEdits(r.edits); recomputeCurve(); renderMain(); return toast(`Preset « ${p.name} » chargé : clique sur « Appliquer à la voiture »`);
     }
     if (r.blocked) return void await modal({ title: "Preset incompatible", wide: true,
       body: [h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Impossible de le charger ici"), h("p", { style: "margin:6px 0 0" }, r.compat.msg))],
@@ -1131,7 +1131,7 @@ async function loadPreset(p, level = "normal") {
       body: [h("p", null, `${r.changes.length} réglage${r.changes.length > 1 ? "s" : ""} vont changer sur ${S.cur.name} :`), stepTable(r.changes), r.compat?.msg ? h("div", { class: "warnbox" }, h("b", null, "Info"), h("p", { style: "margin:4px 0 0" }, r.compat.msg)) : null, warnBox(r.warnings), skippedBox(r.skipped)], actions });
     if (!ok) return;
     if (ok === "replace") r = await api("preset_load", { name: p.name, id: S.cur.id, edits: S.edits, level, replace: true });
-    S.edits = normEdits(r.edits); recomputeCurve(); S.tab = "tune"; renderMain(); toast(`Preset « ${p.name} » chargé (pas encore appliqué)`);
+    S.edits = normEdits(r.edits); recomputeCurve(); renderMain(); toast(`Preset « ${p.name} » chargé : clique sur « Appliquer à la voiture »`);
   } catch (e) { toast(e.message, true); }
 }
 async function deleteAllPresets() {
@@ -1558,7 +1558,7 @@ async function showVersions() {
 async function uninstallBox() {
   const reset = h("input", { type: "checkbox", checked: true });
   const ok = await modal({ title: "Désinstaller AC Car Tuner", body: [
-    h("p", null, "Le programme et ses raccourcis sont supprimés. Tes presets et sauvegardes restent dans %APPDATA%\\ACCarTuner."),
+    h("p", null, "Les raccourcis sont supprimés et le dossier des programmes s'ouvre : supprime le dossier « AC Car Tuner » une fois l'app fermée. Tes presets et sauvegardes restent dans %APPDATA%\\ACCarTuner."),
     h("label", { class: "ck", style: "display:flex;gap:8px;align-items:center" }, reset, "Remettre d'abord toutes les voitures d'origine")],
     actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Désinstaller", kind: "danger", value: true }] });
   if (!ok) return;

@@ -1,6 +1,6 @@
 [package]
 name = "ac-car-tuner"
-version = "2.0.6"
+version = "2.0.7"
 edition = "2021"
 description = "Application companion d'Assetto Corsa : réglages des voitures, presets partageables, serveurs privés."
 license = "MIT"
@@ -29,6 +29,7 @@ percent-encoding = "2"
 wry = "0.53"
 tao = "0.34"
 winreg = "0.55"
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 [target.'cfg(windows)'.build-dependencies]
