@@ -3,6 +3,13 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.3.0]
++ Amis : nouvel onglet Messages avec toutes tes discussions (privées et groupes) triées par dernier message, avec aperçu et non-lus. L'onglet Amis regroupe l'ajout et les demandes.
++ Bouton « Envoyer à un ami » sur la page de chaque voiture.
++ Panel admin refait : vue d'ensemble, joueurs avec fiche détaillée, fonctions et limites, maintenance avec aperçu, envois.
+- Un message ou un preset ne peut plus apparaître en double.
+- Connexion et ouverture des Amis bien plus rapides : une seule requête, plus de liste qui bouge après quelques secondes.
+
 ## [2.2.0]
 + Envoi de voitures entre amis : propose des voitures et des presets, ton pote demande ce qu'il veut, tu acceptes et l'envoi part tout seul.
 + Réception : installer directement dans AC ou enregistrer le zip où tu veux. Le fichier est supprimé du serveur dès qu'il est reçu.

@@ -421,6 +421,13 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
                 let m = setting_str(&c, "maintenance_msg", "");
                 return Err((503, if m.is_empty() { "Le système d'amis est en maintenance. Réessaie un peu plus tard.".into() } else { m }));
             }
+            if path.ends_with("/send") {
+                if let Some(n) = b.get("nonce").and_then(|v| v.as_str()).filter(|n| n.len() <= 64) {
+                    if !app.lim.lock().unwrap().allow(&format!("nonce:{me}:{n}"), 1, Duration::from_secs(900)) {
+                        return Ok(json!({"ok": true, "duplicate": true}));
+                    }
+                }
+            }
             if *method == Method::Post && path.starts_with("/v1/groups") {
                 gate(&c, me, "groups")?;
                 return groups_route(&c, me, path, b);
@@ -569,38 +576,10 @@ fn authed(c: &Connection, me: i64, method: &Method, path: &str, b: &Value) -> R<
             .map_err(db_err)?;
             Ok(json!({"ok": true, "cars": out["cars"].as_array().map_or(0, |a| a.len()), "tracks": out["tracks"].as_array().map_or(0, |a| a.len())}))
         }
-        (Method::Get, "/v1/friends") => {
-            let mut st = c
-                .prepare(
-                    "SELECT u.name, f.status, f.by_user, u.last_seen, (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=?1 AND m.seen=0) + (SELECT COUNT(*) FROM transfers t WHERE t.sender=u.id AND t.recipient=?1 AND t.status='ready') + (SELECT COUNT(*) FROM proposals p WHERE p.sender=?1 AND p.recipient=u.id AND p.status='requested')
-                     FROM friends f JOIN users u ON u.id = CASE WHEN f.a=?1 THEN f.b ELSE f.a END
-                     WHERE (f.a=?1 OR f.b=?1) ORDER BY u.name COLLATE NOCASE",
-                )
-                .map_err(db_err)?;
-            let rows = st
-                .query_map([me], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?)))
-                .map_err(db_err)?;
-            let mut out = vec![];
-            for r in rows {
-                let (name, status, by, seen, unread) = r.map_err(db_err)?;
-                let state = match status.as_str() {
-                    "accepted" => "friend",
-                    "pending" if by == me => "sent",
-                    "pending" => "received",
-                    "blocked" if by == me => "blocked",
-                    _ => continue, // bloque par l'autre : invisible
-                };
-                let fid = user_id(c, &name)?;
-                let mut ov = json!({});
-                let mut q = c.prepare("SELECT cat, allow FROM overrides WHERE owner=?1 AND friend=?2").map_err(db_err)?;
-                for x in q.query_map(params![me, fid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(db_err)? {
-                    let (cat, a) = x.map_err(db_err)?;
-                    ov[cat] = json!(a == 1);
-                }
-                let online = state == "friend" && now() - seen < 120;
-                out.push(json!({"name": name, "state": state, "online": online, "last_seen": if state == "friend" { seen } else { 0 }, "unread": unread, "overrides": ov}));
-            }
-            Ok(json!({"friends": out}))
+        (Method::Get, "/v1/friends") => friends_json(c, me),
+        (Method::Post, "/v1/sync") => {
+            let groups = if gate(c, me, "groups").is_ok() { groups_list(c, me)? } else { json!([]) };
+            Ok(json!({"me": me_json(c, me)?, "friends": friends_json(c, me)?["friends"].clone(), "groups": groups, "time": now()}))
         }
         (Method::Post, "/v1/friends/request") => {
             gate(c, me, "friends")?;
@@ -985,6 +964,99 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
 // --------------------------------------------------------------------------- //
 //  Propositions (voitures et presets a demander) et groupes
 // --------------------------------------------------------------------------- //
+fn preview(kind: &str, body: &str) -> String {
+    if kind == "preset" {
+        let name = serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("name").and_then(|n| n.as_str()).map(|n| n.to_string())).unwrap_or_default();
+        return format!("Preset « {name} »");
+    }
+    let t: String = body.chars().take(80).collect();
+    t.replace('\n', " ")
+}
+fn friends_json(c: &Connection, me: i64) -> R<Value> {
+    let mut st = c
+        .prepare(
+            "SELECT u.id, u.name, f.status, f.by_user, u.last_seen, (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=?1 AND m.seen=0) + (SELECT COUNT(*) FROM transfers t WHERE t.sender=u.id AND t.recipient=?1 AND t.status='ready') + (SELECT COUNT(*) FROM proposals p WHERE p.sender=?1 AND p.recipient=u.id AND p.status='requested')
+             FROM friends f JOIN users u ON u.id = CASE WHEN f.a=?1 THEN f.b ELSE f.a END
+             WHERE (f.a=?1 OR f.b=?1) ORDER BY u.name COLLATE NOCASE",
+        )
+        .map_err(db_err)?;
+    let rows: Vec<(i64, String, String, i64, i64, i64)> = st
+        .query_map([me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+        .map_err(db_err)?
+        .filter_map(|x| x.ok())
+        .collect();
+    let mut out = vec![];
+    for (fid, name, status, by, seen, unread) in rows {
+        let state = match status.as_str() {
+            "accepted" => "friend",
+            "pending" if by == me => "sent",
+            "pending" => "received",
+            "blocked" if by == me => "blocked",
+            _ => continue, // bloque par l'autre : invisible
+        };
+        let mut ov = json!({});
+        let mut q = c.prepare_cached("SELECT cat, allow FROM overrides WHERE owner=?1 AND friend=?2").map_err(db_err)?;
+        for x in q.query_map(params![me, fid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(db_err)? {
+            let (cat, a) = x.map_err(db_err)?;
+            ov[cat] = json!(a == 1);
+        }
+        let last: Option<(String, String, i64, i64)> = if state == "friend" {
+            c.prepare_cached(
+                "SELECT kind, body, sender, created FROM messages WHERE (sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1) ORDER BY id DESC LIMIT 1",
+            )
+            .map_err(db_err)?
+            .query_row(params![me, fid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .optional()
+            .map_err(db_err)?
+        } else {
+            None
+        };
+        let online = state == "friend" && now() - seen < 120;
+        let mut f = json!({"name": name, "state": state, "online": online, "last_seen": if state == "friend" { seen } else { 0 }, "unread": unread, "overrides": ov});
+        if let Some((k, body, snd, t)) = last {
+            f["last"] = json!({"text": preview(&k, &body), "mine": snd == me, "time": t});
+        }
+        out.push(f);
+    }
+    Ok(json!({"friends": out}))
+}
+fn groups_list(c: &Connection, me: i64) -> R<Value> {
+    let t = now();
+    let mut st = c
+        .prepare(
+            "SELECT g.id, g.name, g.owner, m.status, m.invited_by,
+               (SELECT COUNT(*) FROM gmessages x WHERE x.grp=g.id AND x.id>m.last_read AND x.sender<>?1)
+             FROM gmembers m JOIN groups g ON g.id=m.grp WHERE m.user=?1 ORDER BY g.name COLLATE NOCASE",
+        )
+        .map_err(db_err)?;
+    let rows: Vec<(i64, String, i64, String, i64, i64)> =
+        st.query_map([me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(db_err)?.filter_map(|x| x.ok()).collect();
+    let mut out = vec![];
+    for (id, name, owner, status, inv, unread) in rows {
+        let mut q = c.prepare_cached("SELECT u.name, m.status, u.last_seen FROM gmembers m JOIN users u ON u.id=m.user WHERE m.grp=?1 ORDER BY m.joined").map_err(db_err)?;
+        let members: Vec<Value> = q
+            .query_map([id], |r| Ok(json!({"name": r.get::<_, String>(0)?, "status": r.get::<_, String>(1)?, "online": t - r.get::<_, i64>(2)? < 120})))
+            .map_err(db_err)?
+            .filter_map(|x| x.ok())
+            .collect();
+        let mut g = json!({"id": id, "name": name, "owner": user_name(c, owner)?, "mine": owner == me, "status": status,
+                           "invited_by": user_name(c, inv)?, "unread": if status == "member" { unread } else { 0 }, "members": members});
+        if status == "member" {
+            let last: Option<(String, String, String, i64, i64)> = c
+                .prepare_cached("SELECT x.kind, x.body, u.name, x.sender, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 ORDER BY x.id DESC LIMIT 1")
+                .map_err(db_err)?
+                .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+                .optional()
+                .map_err(db_err)?;
+            if let Some((k, body, from, snd, tm)) = last {
+                g["last"] = json!({"text": preview(&k, &body), "from": from, "mine": snd == me, "time": tm});
+            }
+        }
+        out.push(g);
+    }
+    Ok(Value::Array(out))
+}
+
 fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
     let t = now();
     let pid = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -1105,32 +1177,7 @@ fn groups_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
         if member_status(c, g, me)?.as_deref() == Some("member") { Ok(()) } else { bad(404, "groupe introuvable") }
     };
     match path {
-        "/v1/groups" => {
-            let mut st = c
-                .prepare(
-                    "SELECT g.id, g.name, g.owner, m.status, m.last_read, m.invited_by,
-                       (SELECT COUNT(*) FROM gmessages x WHERE x.grp=g.id AND x.id>m.last_read AND x.sender<>?1)
-                     FROM gmembers m JOIN groups g ON g.id=m.grp WHERE m.user=?1 ORDER BY g.name COLLATE NOCASE",
-                )
-                .map_err(db_err)?;
-            let rows: Vec<(i64, String, i64, String, i64, i64, i64)> = st
-                .query_map([me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))
-                .map_err(db_err)?
-                .filter_map(|x| x.ok())
-                .collect();
-            let mut out = vec![];
-            for (id, name, owner, status, _lr, inv, unread) in rows {
-                let mut q = c.prepare("SELECT u.name, m.status, u.last_seen FROM gmembers m JOIN users u ON u.id=m.user WHERE m.grp=?1 ORDER BY m.joined").map_err(db_err)?;
-                let members: Vec<Value> = q
-                    .query_map([id], |r| Ok(json!({"name": r.get::<_, String>(0)?, "status": r.get::<_, String>(1)?, "online": t - r.get::<_, i64>(2)? < 120})))
-                    .map_err(db_err)?
-                    .filter_map(|x| x.ok())
-                    .collect();
-                out.push(json!({"id": id, "name": name, "owner": user_name(c, owner)?, "mine": owner == me, "status": status,
-                                "invited_by": user_name(c, inv)?, "unread": if status == "member" { unread } else { 0 }, "members": members}));
-            }
-            Ok(json!({"groups": out}))
-        }
+        "/v1/groups" => Ok(json!({"groups": groups_list(c, me)?})),
         "/v1/groups/create" => {
             let Some(name) = valid_gname(s(b, "name")) else { return bad(400, "nom de groupe : 2 à 40 caractères") };
             let owned: i64 = c.query_row("SELECT COUNT(*) FROM groups WHERE owner=?1", [me], |r| r.get(0)).map_err(db_err)?;
@@ -1287,7 +1334,10 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
                 "online": c.query_row("SELECT COUNT(*) FROM users WHERE last_seen > ?1", [t - 120], |r| r.get::<_, i64>(0)).unwrap_or(0),
                 "active_7d": c.query_row("SELECT COUNT(*) FROM users WHERE last_seen > ?1", [t - 7 * 86400], |r| r.get::<_, i64>(0)).unwrap_or(0),
                 "friendships": q("SELECT COUNT(*) FROM friends WHERE status='accepted'"),
-                "messages": q("SELECT COUNT(*) FROM messages"),
+                "messages": q("SELECT COUNT(*) FROM messages") + q("SELECT COUNT(*) FROM gmessages"),
+                "messages_24h": c.query_row("SELECT (SELECT COUNT(*) FROM messages WHERE created>?1)+(SELECT COUNT(*) FROM gmessages WHERE created>?1)", [t - 86400], |r| r.get::<_, i64>(0)).unwrap_or(0),
+                "new_users_7d": c.query_row("SELECT COUNT(*) FROM users WHERE created>?1", [t - 7 * 86400], |r| r.get::<_, i64>(0)).unwrap_or(0),
+                "transfers_done_7d": c.query_row("SELECT COUNT(*) FROM transfers WHERE status='done' AND updated>?1", [t - 7 * 86400], |r| r.get::<_, i64>(0)).unwrap_or(0),
                 "banned": q("SELECT COUNT(*) FROM users WHERE banned=1"),
                 "transfers_waiting": q("SELECT COUNT(*) FROM transfers WHERE status IN ('uploading','ready','refused','accepted')"),
                 "storage": storage(app, c),

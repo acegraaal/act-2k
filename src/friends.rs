@@ -11,6 +11,7 @@ pub const DEFAULT_SERVER: &str = "https://ra.tail0456e1.ts.net";
 
 /// Routes autorisees vers le serveur (methode, chemin).
 const ROUTES: &[(&str, &str)] = &[
+    ("POST", "/v1/sync"),
     ("POST", "/v1/proposals"),
     ("POST", "/v1/proposals/add"),
     ("POST", "/v1/proposals/request"),
@@ -214,6 +215,7 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             let key = match path {
                 "/v1/friends" => Some("friends".to_string()),
+                "/v1/sync" => Some("sync".to_string()),
                 "/v1/me" => Some("me".to_string()),
                 "/v1/friends/collection" => body.get("name").and_then(|n| n.as_str()).map(|n| format!("col:{}", n.to_lowercase())),
                 _ => None,
