@@ -360,3 +360,36 @@ pub fn open_app_window(url: &str) -> bool {
         false
     }
 }
+
+/// Choix d'un dossier (fenetre Windows). None si annule.
+pub fn pick_folder(title: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        use windows::core::HSTRING;
+        use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+        use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+        unsafe {
+            let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let r = (|| -> windows::core::Result<PathBuf> {
+                let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+                d.SetOptions(d.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
+                d.SetTitle(&HSTRING::from(title))?;
+                d.Show(None)?;
+                let item = d.GetResult()?;
+                let p = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+                let s = p.to_string().unwrap_or_default();
+                windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+                Ok(PathBuf::from(s))
+            })();
+            if init.is_ok() {
+                CoUninitialize();
+            }
+            r.ok().filter(|p| p.is_dir())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = title;
+        Some(crate::car::home_dir().join("Downloads")).filter(|p| p.is_dir()).or_else(|| Some(std::env::temp_dir()))
+    }
+}

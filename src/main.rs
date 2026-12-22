@@ -154,6 +154,58 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         }
         "fr_logout" => return Ok(friends::logout(&data_root(sh))),
         "fr_stats" => return Ok(friends::ac_stats()),
+        "fr_jobs" => return Ok(json!({"jobs": friends::jobs_list()})),
+        "fr_cancel" => return Ok(json!({"ok": friends::cancel_job(b.get("key").and_then(|v| v.as_str()).unwrap_or(""))})),
+        "fr_history" => return Ok(json!({"history": friends::history(&data_root(sh))})),
+        "fr_history_clear" => {
+            friends::history_clear(&data_root(sh));
+            return Ok(json!({}));
+        }
+        "fr_open_place" => {
+            // seulement un emplacement present dans l'historique
+            let want = b.get("place").and_then(|v| v.as_str()).unwrap_or("");
+            let h = friends::history(&data_root(sh));
+            if !want.is_empty() && h.as_array().map_or(false, |a| a.iter().any(|x| x["place"].as_str() == Some(want))) {
+                let p = PathBuf::from(want);
+                let dir = if p.is_dir() { p } else { p.parent().map(|x| x.to_path_buf()).unwrap_or_default() };
+                if dir.is_dir() {
+                    platform::open_folder(&dir);
+                    return Ok(json!({}));
+                }
+            }
+            return Err(E("emplacement introuvable (déplacé ou supprimé ?)".into()));
+        }
+        "fr_send_car" => {
+            let g = |k: &str| b.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let (root, dir, name) = {
+                let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                let list = s.collection_list();
+                let id = g("car_id");
+                let Some((_, name, live)) = list.into_iter().find(|(cid, _, _)| *cid == id) else { return Err(E("voiture introuvable".into())) };
+                (s.store.root.clone(), live.parent().map(|p| p.to_path_buf()).unwrap_or_default(), name)
+            };
+            return Ok(friends::send_car(root, g("to"), g("car_id"), name, dir));
+        }
+        "fr_receive" => {
+            let t = b.get("transfer").cloned().unwrap_or(json!({}));
+            let (root, ac) = {
+                let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                (s.store.root.clone(), s.ac_path.clone())
+            };
+            let dest = if b.get("mode").and_then(|v| v.as_str()) == Some("save") {
+                match platform::pick_folder("Où enregistrer la voiture ?") {
+                    Some(d) => Some(d),
+                    None => return Ok(json!({"cancelled": true})),
+                }
+            } else {
+                None
+            };
+            let r = friends::receive_car(root, ac, t, dest);
+            if let Some(e) = r.get("error").and_then(|v| v.as_str()) {
+                return Err(E(e.to_string()));
+            }
+            return Ok(r);
+        }
         "fr" => {
             let g = |k: &str| b.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
             let body = b.get("body").cloned().filter(|v| v.is_object()).unwrap_or(json!({}));

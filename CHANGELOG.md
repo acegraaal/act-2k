@@ -3,6 +3,14 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.2.0]
++ Envoi de voitures entre amis : propose des voitures et des presets, ton pote demande ce qu'il veut, tu acceptes et l'envoi part tout seul.
++ Réception : installer directement dans AC ou enregistrer le zip où tu veux. Le fichier est supprimé du serveur dès qu'il est reçu.
++ Nouvel onglet Transferts : envois et réceptions en cours avec vitesse et temps restant, annulation, envois en attente et historique.
++ Groupes : crée un groupe, invite tes amis (ils doivent accepter), discute et partagez des presets.
++ Écran de maintenance quand le système d'amis est en pause.
+- Envoi et réception reprennent tout seuls après une coupure de connexion. Le zip est vérifié avant installation.
+
 ## [2.1.0]
 + Nouveau : les Amis (facultatif). Crée un compte avec un pseudo, ajoute tes potes par pseudo ou avec leur code ami.
 + Profil : voiture préférée, bio et stats Assetto Corsa (records perso, circuits roulés). Chaque bloc peut être masqué.
