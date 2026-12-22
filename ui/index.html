@@ -167,6 +167,18 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .orcode summary:hover{color:var(--text)}
 .orcode textarea{margin-top:8px;min-height:80px}
 /* accueil (premier lancement) */
+.whatsnew{width:520px;max-width:92vw;padding:28px 30px 20px;animation:wnpop .45s var(--ease)}
+.whatsnew .ico{width:58px;height:58px;margin:0 auto 14px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-t);animation:float 3s ease-in-out infinite}
+.whatsnew .ico img{width:40px;height:40px}
+.whatsnew h2{margin:0 0 4px;font-size:20px;font-weight:650;text-align:center}
+.whatsnew .sub{text-align:center;color:var(--text2);margin:0 0 16px}
+.whatsnew ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:46vh;overflow:auto}
+.whatsnew li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--panel2);line-height:1.5;opacity:0;animation:wnin .4s var(--ease) forwards}
+.whatsnew li .k{flex:none;font-size:11px;font-weight:650;padding:2px 7px;border-radius:6px;margin-top:2px;background:var(--accent-soft);color:var(--accent-t)}
+.whatsnew li.fix .k{background:var(--panel3);color:var(--text2)}
+.whatsnew .ma{margin-top:16px}
+@keyframes wnpop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes wnin{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
 .intro{width:560px;max-width:92vw;text-align:center;padding:30px 34px 22px}
 .intro .ico{width:64px;height:64px;margin:4px auto 16px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-t);animation:float 3s ease-in-out infinite}
 .intro .ico svg{width:32px;height:32px}
@@ -755,7 +767,7 @@ function renderStats() {
   }
   const lim = f("engine.ini", "ENGINE_DATA", "LIMITER");
   if (lim) { const o = b("engine.ini", "ENGINE_DATA", "LIMITER"); items.push(["Limiteur", fmt(parseFloat(lim)) + " tr/min", !sameVal(lim, o), o !== undefined ? fmt(parseFloat(o)) + " tr/min" : ""]); }
-  if (S.cur.traction) items.push(["Transmission", S.cur.traction, false, ""]);
+  if (S.cur.traction) { const o = S.cur.traction.trim().toUpperCase(), n = driveNow(); items.push(["Transmission", n, n !== o.replace(/^AWD.*/, "AWD"), o]); }
   el.replaceChildren(...items.map(([l, v, mod, was]) => h("div", { class: "stat" }, h("small", null, l), h("b", { class: mod ? "m" : "" }, v), mod && was ? h("span", { class: "was" }, "origine : " + was) : null)));
 }
 function renderFooter() {
@@ -1043,8 +1055,52 @@ function levelSeg() {
 const GL = { leger: 50, normal: 100, fort: 160 };
 const gPct = g => (S.gmult ||= {})[g.id] ?? GL[S.level] ?? 100;
 const gTxt = v => v === 0 ? "0 % (origine)" : (v < 0 ? "−" : "") + Math.abs(v) + " %";
+const DRIVES = [["RWD", "Propulsion", "Roues arrière"], ["FWD", "Traction", "Roues avant"], ["AWD", "4 roues motrices", "Intégrale"]];
+function driveNow() {
+  const f = Object.keys(S.edits.ini || {}).find(k => k.toLowerCase() === "drivetrain.ini");
+  const t = f && S.edits.ini[f].TRACTION?.TYPE;
+  return (t || S.cur.traction || "").trim().toUpperCase().replace(/^AWD.*/, "AWD");
+}
+function driveCard() {
+  const orig = (S.cur.traction || "").trim().toUpperCase().replace(/^AWD.*/, "AWD");
+  if (!orig) return null;
+  const now = driveNow();
+  S.driveFront ??= 40;
+  const pick = { v: now };
+  const val = h("span", { class: "gv" }, S.driveFront + " % avant");
+  const rng = h("input", { type: "range", min: 20, max: 60, step: 5, value: S.driveFront, "aria-label": "Part du couple à l'avant" });
+  rng.addEventListener("input", () => { S.driveFront = +rng.value; val.textContent = S.driveFront + " % avant"; });
+  const share = h("div", { class: "gauge", style: "margin-top:10px" }, h("div", { class: "gh" }, h("span", { class: "note" }, "Répartition du couple (4 roues motrices)"), val), rng,
+    h("div", { class: "note", style: "margin-top:4px" }, "30-40 % : sportive, l'arrière pousse. 50 % : neutre. 60 % : tendance traction, plus sûre."));
+  const btns = h("div", { class: "seg", style: "margin-top:10px" });
+  const draw = () => {
+    btns.replaceChildren(...DRIVES.map(([k, l, sub]) => h("button", { class: pick.v === k ? "on" : "", title: sub + (k === orig ? " · d'origine" : ""), onclick: () => { pick.v = k; draw(); } }, l + (k === orig ? " (origine)" : ""))));
+    share.style.display = pick.v === "AWD" ? "" : "none";
+  };
+  draw();
+  return h("div", { class: "card", style: "margin-bottom:16px" },
+    h("h3", null, "Transmission", helpIcon("Change les roues motrices. L'app adapte aussi le différentiel et les barres antiroulis pour que la voiture reste conduisible. Rien n'est écrit dans le jeu avant « Appliquer à la voiture ».\n\nEn ligne : les autres joueurs doivent avoir la même version de la voiture.")),
+    h("div", { class: "body", style: "padding:14px" },
+      h("div", { class: "note" }, "Actuellement : ", h("b", null, (DRIVES.find(d => d[0] === now) || [, now])[1]), now !== orig ? " (modifiée, origine : " + ((DRIVES.find(d => d[0] === orig) || [, orig])[1]) + ")" : ""),
+      btns, share,
+      h("div", { class: "a", style: "margin-top:12px" }, h("button", { class: "btn primary", onclick: () => doDrive(pick.v) }, "Voir les changements"))));
+}
+async function doDrive(target) {
+  try {
+    const r = await api("drive", { id: S.cur.id, edits: S.edits, target, front: S.driveFront / 100 });
+    if (!r.changes.length) return toast(target === driveNow() ? "C'est déjà cette transmission." : "Rien à changer.", true);
+    const name = (DRIVES.find(d => d[0] === target) || [, target])[1];
+    const ok = await modal({ title: "Transmission · " + name + (target === "AWD" ? ` (${S.driveFront} % avant)` : ""), wide: true, scroll: true,
+      body: [h("p", null, `${r.changes.length} réglage${r.changes.length > 1 ? "s" : ""} vont changer sur ${S.cur.name} :`), stepTable(r.changes), warnBox(r.warnings), skippedBox(r.skipped),
+        h("div", { class: "warnbox", style: "margin-top:12px" }, h("b", null, "À savoir"), h("p", { style: "margin:4px 0 0" },
+          ({ FWD: "La répartition des masses et les pneus restent ceux d'origine : une propulsion passée en traction aura tendance à sous-virer. ", RWD: "Une traction passée en propulsion garde son poids sur l'avant : l'arrière peut décrocher plus vite, vas-y doucement à l'accélération. ", AWD: "Le 4x4 donne plus de motricité mais pousse un peu plus en entrée de virage. " }[target] || "") + "Sur un serveur, tout le monde doit avoir la même version de la voiture."))],
+      actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Ajouter à mes réglages", kind: "primary", value: true }] });
+    if (!ok) return;
+    S.edits = normEdits(r.edits); recomputeCurve(); renderMain(); toast("Transmission changée dans tes réglages. Clique sur « Appliquer à la voiture » en bas pour l'écrire dans le jeu.");
+  } catch (e) { toast(e.message, true); }
+}
 function buildGuided(pane) {
-  pane.append(
+  pane.append(driveCard() || "",
     h("div", { class: "lvl" }, h("span", { class: "note" }, "100 % = l'effet décrit. Au-dessus c'est plus fort, en dessous plus doux, 0 % revient à l'origine. Tu vois la liste des changements avant de valider.")),
     h("div", { class: "gcards" }, S.guided.map(g => {
       const val = h("span", { class: "gv" }, gTxt(gPct(g)));
@@ -1603,6 +1659,7 @@ async function showSettings() {
     h("h5", null, "Mises à jour"),
     h("div", { class: "rw" }, h("span", null, "Version installée"), h("b", null, "v" + APPV)),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.autoUpdate !== false, onchange: e => { PREFS.autoUpdate = e.target.checked; savePrefs(); } }), "Vérifier à chaque démarrage"),
+    h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.news !== false, onchange: e => { PREFS.news = e.target.checked; savePrefs(); } }), "Montrer les nouveautés après une mise à jour"),
     h("div", { class: "rw" }, h("button", { class: "btn", onclick: closeThen(() => checkUpdate(true)) }, "Rechercher maintenant"), h("button", { class: "btn ghost", onclick: closeThen(showVersions) }, "Autres versions")),
     h("h5", null, "Serveur privé"),
     h("p", { class: "note", style: "margin:0 0 8px" }, "Si ton serveur est sur ce PC, indique son dossier : l'app y copie le data.acd à chaque « Appliquer »."),
@@ -1642,6 +1699,33 @@ async function showSettings() {
 /* ---------- demarrage ---------- */
 const ACCENTS = ["#2dd4bf", "#5b8cff", "#a78bfa", "#f05d6c", "#ff8a1f", "#facc15"];
 const APPV = "__VERSION__";
+/* ---------- nouveautes apres une mise a jour ---------- */
+function vcmp(a, b) { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }
+async function showNews(news, from, cur) {
+  const list = (news || []).filter(n => vcmp(n.version, cur) <= 0 && (from ? vcmp(n.version, from) > 0 : vcmp(n.version, cur) === 0));
+  const adds = list.flatMap(n => n.adds), fixes = list.reduce((a, n) => a + n.fixes, 0);
+  if (!adds.length && !fixes) return;
+  const items = adds.map(t => h("li", null, h("span", { class: "k" }, "Nouveau"), h("span", null, t)));
+  if (fixes) items.push(h("li", { class: "fix" }, h("span", { class: "k" }, "Correctif"), h("span", null, "Correctifs, sécurité et optimisation.")));
+  items.forEach((li, i) => li.style.animationDelay = (0.15 + i * 0.08) + "s");
+  await new Promise(res => {
+    const close = () => { ov.classList.add("out"); setTimeout(() => ov.remove(), 150); res(); };
+    const ov = h("div", { class: "ov", onmousedown: e => { if (e.target === ov) close(); } },
+      h("div", { class: "md whatsnew" },
+        h("div", { class: "ico" }, h("img", { src: "/icon.png", alt: "" })),
+        h("h2", null, adds.length ? "Quoi de neuf ?" : "Mise à jour installée"),
+        h("p", { class: "sub" }, "Version " + cur),
+        h("ul", null, items),
+        h("div", { class: "ma", style: "align-items:center" },
+          h("label", { class: "ck", style: "margin-right:auto;display:flex;gap:6px;align-items:center;font-size:13px;color:var(--text2);white-space:nowrap" },
+            h("input", { type: "checkbox", onchange: e => { PREFS.news = !e.target.checked; savePrefs(); } }), "Ne plus afficher"),
+          h("button", { class: "btn ghost", onclick: close }, "Passer"),
+          h("button", { class: "btn ghost", onclick: () => { close(); showVersions(); } }, "Tout le détail"),
+          h("button", { class: "btn primary", onclick: close }, "C'est parti"))));
+    ov.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    document.body.append(ov); ov.querySelector(".btn.primary").focus({ preventScroll: true });
+  });
+}
 async function init() {
   if (PREFS.v2 !== true) { if (!PREFS.accent || PREFS.accent === "#ff8a1f") PREFS.accent = ACCENTS[0]; PREFS.v2 = true; savePrefs(); }
   applyPrefs(); S.level = PREFS.level; S.tab = PREFS.tab;
@@ -1667,13 +1751,17 @@ async function init() {
   window.addEventListener("beforeunload", e => { if (dirty() && document.querySelector("#main")) { e.preventDefault(); e.returnValue = ""; } });
   try { applyInit(await api("init")); } catch (e) { toast(e.message, true); }
   renderMain();
-  if (!PREFS.intro) await showIntro();
+  const firstRun = !PREFS.intro;
+  if (firstRun) await showIntro();
+  else if (S.version && PREFS.seenVersion !== S.version && PREFS.news !== false) await showNews(S.news, PREFS.seenVersion, S.version);
+  if (S.version && PREFS.seenVersion !== S.version) { PREFS.seenVersion = S.version; savePrefs(); }
   if (PREFS.autoUpdate !== false) setTimeout(() => checkUpdate(false), 1200);
 }
 function applyInit(d) {
   S.cars = d.cars; S.presets = d.presets; S.ac_path = d.ac_path; S.guided = d.guided || S.guided; S.detected = d.detected || []; S.found = d.found;
   S.online = !!d.online; S.stash = d.stash || 0;
-  if (d.version) $("#ver").textContent = "v" + d.version;
+  if (d.version) { $("#ver").textContent = "v" + d.version; S.version = d.version; }
+  if (d.news) S.news = d.news;
   S.repo = d.update_repo || "";
   renderList();
   if (!d.found) $("#list").replaceChildren(h("div", { class: "empty" }, "Aucune voiture : indique d'abord où est installé le jeu."));

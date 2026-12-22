@@ -395,6 +395,101 @@ pub fn power_file(files: &Files) -> Option<String> {
     if files.contains_key("power.lut") { Some("power.lut".into()) } else { None }
 }
 
+/// Cles qu'on a le droit d'ajouter si elles n'existent pas (passage en transmission integrale).
+fn addable(fname: &str, sec: &str) -> bool {
+    fname.eq_ignore_ascii_case("drivetrain.ini") && sec.eq_ignore_ascii_case("AWD")
+}
+
+/// Ajoute une cle a la fin de sa section, ou cree la section en fin de fichier.
+pub fn add_ini_value(text: &mut String, section: &str, key: &str, value: &str) -> bool {
+    if value.contains(['\r', '\n', '\0']) || key.contains(['\r', '\n', '=', '[', ']', '\0']) || section.contains(['\r', '\n', '[', ']', '\0']) {
+        return false;
+    }
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines = splitlines_keep(text);
+    let s = section.to_uppercase();
+    let mut cur = String::new();
+    let mut last_in_sec: Option<usize> = None;
+    let mut found = false;
+    for (i, line) in lines.iter().enumerate() {
+        if let Some(m) = sec_re().captures(line) {
+            cur = py_strip(&m[1]).to_uppercase();
+            if cur == s {
+                found = true;
+                last_in_sec = Some(i);
+            }
+            continue;
+        }
+        if cur == s && key_re().is_match(line) {
+            last_in_sec = Some(i);
+        }
+    }
+    let new_line = format!("{key}={value}");
+    if let (true, Some(at)) = (found, last_in_sec) {
+        let mut out = String::with_capacity(text.len() + new_line.len() + 2);
+        for (j, l) in lines.iter().enumerate() {
+            out.push_str(l);
+            if j == at {
+                if !l.ends_with('\n') {
+                    out.push_str(nl);
+                }
+                out.push_str(&new_line);
+                out.push_str(nl);
+            }
+        }
+        *text = out;
+    } else {
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push_str(nl);
+        }
+        text.push_str(&format!("{nl}[{s}]{nl}{new_line}{nl}"));
+    }
+    true
+}
+
+/// Filet de securite : une voiture en AWD sans section [AWD] ne se charge pas dans le jeu.
+fn ensure_awd_section(files: &mut Files) -> R<()> {
+    let Some(real) = resolve(files, "drivetrain.ini") else { return Ok(()) };
+    let t = get_value(files, &real, "TRACTION", "TYPE").map(|v| py_strip(&v).to_uppercase()).unwrap_or_default();
+    if t != "AWD" || get_value(files, &real, "AWD", "FRONT_SHARE").is_some() {
+        return Ok(());
+    }
+    let mut text = latin1_decode(&files[&real]);
+    for (k, v) in awd_defaults(files, &real, 0.40) {
+        if get_value(&text_files(&real, &text), &real, "AWD", &k).is_none() {
+            add_ini_value(&mut text, "AWD", &k, &v);
+        }
+    }
+    files.insert(real, latin1_encode(&text)?);
+    Ok(())
+}
+
+fn text_files(name: &str, text: &str) -> Files {
+    let mut f = Files::new();
+    f.insert(name.to_string(), latin1_encode(text).unwrap_or_default());
+    f
+}
+
+/// Valeurs d'une section [AWD] raisonnable, en reprenant le differentiel d'origine pour l'arriere.
+fn awd_defaults(base: &Files, real: &str, front: f64) -> Vec<(String, String)> {
+    let g = |k: &str, d: f64| get_value(base, real, "DIFFERENTIAL", k).and_then(|v| num(&v)).unwrap_or(d);
+    let orig = get_value(base, real, "TRACTION", "TYPE").map(|v| py_strip(&v).to_uppercase()).unwrap_or_default();
+    let (rp, rc, rl) = if orig == "RWD" { (g("POWER", 0.35), g("COAST", 0.2), g("PRELOAD", 15.0)) } else { (0.35, 0.20, 15.0) };
+    let f2 = |x: f64| format!("{:.2}", x);
+    vec![
+        ("FRONT_SHARE".into(), format!("{}", (front * 100.0).round() as i64)),
+        ("FRONT_DIFF_POWER".into(), "0.15".into()),
+        ("FRONT_DIFF_COAST".into(), "0.05".into()),
+        ("FRONT_DIFF_PRELOAD".into(), "0".into()),
+        ("CENTRE_DIFF_POWER".into(), "0.30".into()),
+        ("CENTRE_DIFF_COAST".into(), "0.20".into()),
+        ("CENTRE_DIFF_PRELOAD".into(), "20".into()),
+        ("REAR_DIFF_POWER".into(), f2(rp.clamp(0.0, 1.0))),
+        ("REAR_DIFF_COAST".into(), f2(rc.clamp(0.0, 1.0))),
+        ("REAR_DIFF_PRELOAD".into(), format!("{}", rl.max(0.0).round() as i64)),
+    ]
+}
+
 /// Applique les modifications. Retourne (fichiers, elements ignores).
 pub fn build_files(base: &Files, edits: &Edits) -> R<(Files, Vec<String>)> {
     let mut files = base.clone();
@@ -415,6 +510,7 @@ pub fn build_files(base: &Files, edits: &Edits) -> R<(Files, Vec<String>)> {
                     }
                     Err(_) => false,
                 };
+                let st = st || (addable(&fname, sec) && add_ini_value(&mut text, sec, k, v));
                 if !st {
                     skipped.push(format!("{fname} [{sec}] {k}"));
                 }
@@ -422,6 +518,7 @@ pub fn build_files(base: &Files, edits: &Edits) -> R<(Files, Vec<String>)> {
         }
         files.insert(fname, latin1_encode(&text)?);
     }
+    ensure_awd_section(&mut files)?;
     for (fname, text) in &edits.lut {
         if safe_name(fname) {
             let real = resolve(&files, fname).unwrap_or_else(|| fname.clone());
@@ -608,6 +705,12 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     gears.push(q("Différentiel · accélération", "drivetrain.ini", "DIFFERENTIAL", "POWER", ""));
     gears.push(q("Différentiel · décélération", "drivetrain.ini", "DIFFERENTIAL", "COAST", ""));
     gears.push(q("Différentiel · précharge", "drivetrain.ini", "DIFFERENTIAL", "PRELOAD", "Nm"));
+    for k in ["FRONT_SHARE", "CENTRE_DIFF_POWER", "CENTRE_DIFF_COAST", "CENTRE_DIFF_PRELOAD", "FRONT_DIFF_POWER", "FRONT_DIFF_COAST", "REAR_DIFF_POWER", "REAR_DIFF_COAST", "REAR_DIFF_PRELOAD"] {
+        let l = drive_label("AWD", k).unwrap_or(k);
+        let mut f = q(l, "drivetrain.ini", "AWD", k, if k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "" });
+        f.help = if k == "FRONT_SHARE" { "Part du couple envoyée à l'avant. 30-40 : sportive, tendance propulsion. 50 : neutre. 60 et plus : tendance traction.".into() } else { "Blocage du différentiel (0 = ouvert, 1 = bloqué) ou précharge en Nm.".into() };
+        gears.push(f);
+    }
     groups.push(("Transmission", gears));
     let mut out = vec![];
     for (gname, fields) in groups {
@@ -643,6 +746,23 @@ pub struct Change {
     pub after: String,
 }
 
+fn drive_label(sec: &str, key: &str) -> Option<&'static str> {
+    Some(match (sec.to_uppercase().as_str(), key.to_uppercase().as_str()) {
+        ("TRACTION", "TYPE") => "roues motrices",
+        ("AWD", "FRONT_SHARE") => "4x4 · part du couple à l'avant (%)",
+        ("AWD", "FRONT_DIFF_POWER") => "4x4 · diff. avant, accélération",
+        ("AWD", "FRONT_DIFF_COAST") => "4x4 · diff. avant, décélération",
+        ("AWD", "FRONT_DIFF_PRELOAD") => "4x4 · diff. avant, précharge",
+        ("AWD", "CENTRE_DIFF_POWER") => "4x4 · diff. central, accélération",
+        ("AWD", "CENTRE_DIFF_COAST") => "4x4 · diff. central, décélération",
+        ("AWD", "CENTRE_DIFF_PRELOAD") => "4x4 · diff. central, précharge",
+        ("AWD", "REAR_DIFF_POWER") => "4x4 · diff. arrière, accélération",
+        ("AWD", "REAR_DIFF_COAST") => "4x4 · diff. arrière, décélération",
+        ("AWD", "REAR_DIFF_PRELOAD") => "4x4 · diff. arrière, précharge",
+        _ => return None,
+    })
+}
+
 pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
     let labels = friendly_labels(base);
     let mut out = vec![];
@@ -652,10 +772,12 @@ pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
         let real = resolve(base, fname).unwrap_or_else(|| fname.clone());
         for (sec, kv) in secs {
             for k in kv.keys() {
-                let (Some(before), Some(after)) = (get_value(base, &real, sec, k), get_value(&files, &real, sec, k)) else { continue };
+                let Some(after) = get_value(&files, &real, sec, k) else { continue };
+                let before = get_value(base, &real, sec, k).unwrap_or_else(|| "(absent)".into());
                 let label = labels
                     .get(&(real.clone(), sec.to_uppercase(), k.to_uppercase()))
                     .cloned()
+                    .or_else(|| drive_label(sec, k).map(|l| format!("Transmission · {l}")))
                     .unwrap_or_else(|| format!("{real} · [{sec}] {k}"));
                 out.push(Change { label, before, after });
             }
@@ -932,6 +1054,16 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
                 let v0 = fname.as_ref().and_then(|f| get_value(base, f, sec, key));
                 let v = if stack && v0.is_some() { get_value(&files_now, fname.as_ref().unwrap(), sec, key) } else { v0.clone() };
                 let Some(v) = v else {
+                    if kind == "set" && v0.is_none() && addable(file, sec) {
+                        if let (Some(f), Some(val)) = (resolve(base, file), value) {
+                            let txt = match val {
+                                SetVal::Num(n) => fmt_like("0.00", *n).trim_end_matches('0').trim_end_matches('.').to_string(),
+                                SetVal::Text(t) => t.clone(),
+                            };
+                            new.set(&f, &sec.to_uppercase(), &key.to_uppercase(), if txt.is_empty() { "0" } else { &txt });
+                            continue;
+                        }
+                    }
                     skipped.push(format!("{file} [{sec}] {key}"));
                     continue;
                 };
@@ -977,8 +1109,13 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
             }
         }
     }
-    let cur_l = describe_changes(base, &cur_edits)?;
-    let new_l = describe_changes(base, &new)?;
+    let changes = diff_changes(base, &cur_edits, &new)?;
+    Ok(OpsResult { edits: new, changes, skipped })
+}
+
+fn diff_changes(base: &Files, cur_edits: &Edits, new: &Edits) -> R<Vec<Value>> {
+    let cur_l = describe_changes(base, cur_edits)?;
+    let new_l = describe_changes(base, new)?;
     let cur_after: IndexMap<String, String> = cur_l.iter().map(|c| (c.label.clone(), c.after.clone())).collect();
     let cur_origin: IndexMap<String, String> = cur_l.iter().map(|c| (c.label.clone(), c.before.clone())).collect();
     let new_map: IndexMap<String, Change> = new_l.iter().map(|c| (c.label.clone(), c.clone())).collect();
@@ -995,6 +1132,115 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
             changes.push(json!({"label": label, "origin": origin, "before": prev, "after": after}));
         }
     }
+    Ok(changes)
+}
+
+// --------------------------------------------------------------------------- //
+//  Changement de transmission (RWD / FWD / AWD) avec reglages adaptes
+// --------------------------------------------------------------------------- //
+pub fn traction_of(files: &Files) -> String {
+    let t = get_value(files, "drivetrain.ini", "TRACTION", "TYPE").map(|v| py_strip(&v).to_uppercase()).unwrap_or_default();
+    if t.starts_with("AWD") { "AWD".into() } else { t }
+}
+
+/// Calcule toujours depuis l'origine : refaire la meme demande donne le meme resultat.
+pub fn drive_swap(base: &Files, cur: &Edits, target: &str, front: f64) -> R<OpsResult> {
+    let target = target.to_uppercase();
+    if !matches!(target.as_str(), "RWD" | "FWD" | "AWD") {
+        return Err("transmission inconnue".into());
+    }
+    let real = resolve(base, "drivetrain.ini").ok_or("cette voiture n'a pas de drivetrain.ini")?;
+    let orig = traction_of(base);
+    if orig.is_empty() {
+        return Err("type de transmission introuvable dans drivetrain.ini".into());
+    }
+    let front = front.clamp(0.10, 0.70);
+    let susp = resolve(base, "suspensions.ini");
+    let mut new = cur.clone();
+    // on repart de l'origine pour tout ce que gere ce reglage
+    let du = |s: &str| s.to_uppercase();
+    new.remove(&real, "TRACTION", "TYPE");
+    for k in ["POWER", "COAST", "PRELOAD"] {
+        new.remove(&real, "DIFFERENTIAL", k);
+    }
+    let awd_keys: Vec<String> = cur.ini.get(&real).and_then(|s| s.get("AWD")).map(|kv| kv.keys().cloned().collect()).unwrap_or_default();
+    for k in awd_keys {
+        new.remove(&real, "AWD", &k);
+    }
+    if let Some(sf) = &susp {
+        for k in ["FRONT", "REAR"] {
+            new.remove(sf, "ARB", k);
+        }
+    }
+    let gv = |sec: &str, k: &str| get_value(base, &real, sec, k).and_then(|v| num(&v));
+    let set_num = |e: &mut Edits, f: &str, sec: &str, k: &str, x: f64| {
+        if let Some(v0) = get_value(base, f, sec, k) {
+            if num(&v0).map_or(true, |a| (a - x).abs() > 1e-9) {
+                e.set(f, &du(sec), &du(k), &fmt_like(&v0, x));
+            }
+        }
+    };
+    let mut skipped = vec![];
+    if target != orig {
+        new.set(&real, "TRACTION", "TYPE", &target);
+    }
+    // differentiel (RWD/FWD) et barres antiroulis pour garder un equilibre correct
+    let (mut arb_f, mut arb_r): (f64, f64) = (1.0, 1.0);
+    match (orig.as_str(), target.as_str()) {
+        (o, t) if o == t => {
+            if t == "AWD" {
+                if gv("AWD", "FRONT_SHARE").is_some() {
+                    let x = (front * 100.0).round();
+                    set_num(&mut new, &real, "AWD", "FRONT_SHARE", x);
+                } else {
+                    skipped.push("section [AWD] introuvable".into());
+                }
+            }
+        }
+        (_, "FWD") => {
+            let (p, c, l) = if orig == "AWD" {
+                (gv("AWD", "FRONT_DIFF_POWER").unwrap_or(0.2).max(0.15), gv("AWD", "FRONT_DIFF_COAST").unwrap_or(0.1).max(0.05), gv("AWD", "FRONT_DIFF_PRELOAD").unwrap_or(0.0))
+            } else {
+                (0.25, 0.10, 0.0)
+            };
+            set_num(&mut new, &real, "DIFFERENTIAL", "POWER", p.min(1.0));
+            set_num(&mut new, &real, "DIFFERENTIAL", "COAST", c.min(1.0));
+            set_num(&mut new, &real, "DIFFERENTIAL", "PRELOAD", l.max(0.0));
+            if orig == "RWD" { (arb_f, arb_r) = (0.85, 1.35) } else { (arb_f, arb_r) = (0.90, 1.20) }
+        }
+        (_, "RWD") => {
+            let (p, c, l) = if orig == "AWD" {
+                (gv("AWD", "REAR_DIFF_POWER").unwrap_or(0.4), gv("AWD", "REAR_DIFF_COAST").unwrap_or(0.25), gv("AWD", "REAR_DIFF_PRELOAD").unwrap_or(20.0))
+            } else {
+                (0.45, 0.25, 30.0)
+            };
+            set_num(&mut new, &real, "DIFFERENTIAL", "POWER", p.clamp(0.0, 1.0));
+            set_num(&mut new, &real, "DIFFERENTIAL", "COAST", c.clamp(0.0, 1.0));
+            set_num(&mut new, &real, "DIFFERENTIAL", "PRELOAD", l.max(0.0));
+            if orig == "FWD" { (arb_f, arb_r) = (1.15, 0.75) }
+        }
+        (_, _) => {
+            // vers AWD : section [AWD] complete (ajoutee si absente)
+            for (k, v) in awd_defaults(base, &real, front) {
+                match get_value(base, &real, "AWD", &k) {
+                    Some(v0) if num(&v0).zip(num(&v)).map_or(false, |(a, b)| (a - b).abs() < 1e-9) => {}
+                    Some(v0) => new.set(&real, "AWD", &k, &fmt_like(&v0, num(&v).unwrap_or(0.0))),
+                    None => new.set(&real, "AWD", &k, &v),
+                }
+            }
+            if orig == "FWD" { (arb_f, arb_r) = (1.10, 0.85) } else { (arb_f, arb_r) = (1.0, 1.10) }
+        }
+    }
+    if let Some(sf) = &susp {
+        for (k, f) in [("FRONT", arb_f), ("REAR", arb_r)] {
+            if (f - 1.0).abs() > 1e-9 {
+                if let Some(x) = get_value(base, sf, "ARB", k).and_then(|v| num(&v)) {
+                    set_num(&mut new, sf, "ARB", k, (x * f).round());
+                }
+            }
+        }
+    }
+    let changes = diff_changes(base, cur, &new)?;
     Ok(OpsResult { edits: new, changes, skipped })
 }
 
@@ -1329,7 +1575,7 @@ pub fn warnings(base: &Files, edits: &Edits) -> R<Vec<String>> {
         }
         for (sec, kv) in secs {
             for k in kv.keys() {
-                if DELTA_KEYS.contains(&k.to_uppercase().as_str()) {
+                if DELTA_KEYS.contains(&k.to_uppercase().as_str()) || matches!(sec.to_uppercase().as_str(), "DIFFERENTIAL" | "AWD" | "TRACTION") {
                     continue;
                 }
                 if let Some(r) = ratio(&real, sec, k) {
@@ -1460,5 +1706,52 @@ mod tests {
         let t = "0|50\n1000|98.6.6\n2000|120 ; x\n.5|-.5\n";
         assert_eq!(parse_lut(t), vec![(0.0, 50.0), (2000.0, 120.0), (0.5, -0.5)]);
         assert_eq!(scale_lut(t, 1.1), "0|55\n1000|98.6.6\n2000|132 ; x\n.5|-0.55\n");
+    }
+}
+
+#[cfg(test)]
+mod drive_tests {
+    use super::*;
+    fn car(dt: &str) -> Files {
+        let mut f = Files::new();
+        f.insert("drivetrain.ini".into(), dt.as_bytes().to_vec());
+        f.insert("suspensions.ini".into(), b"[ARB]\r\nFRONT=20000\r\nREAR=10000\r\n".to_vec());
+        f
+    }
+    const RWD: &str = "[HEADER]\r\nVERSION=3\r\n\r\n[TRACTION]\r\nTYPE=RWD\t\t; comment\r\n\r\n[GEARS]\r\nCOUNT=5\r\n\r\n[DIFFERENTIAL]\r\nPOWER=0.25\r\nCOAST=0.25\r\nPRELOAD=5\r\n\r\n[GEARBOX]\r\nINERTIA=0.02\r\n";
+    #[test]
+    fn rwd_to_awd_and_back() {
+        let b = car(RWD);
+        let r = drive_swap(&b, &Edits::default(), "AWD", 0.35).unwrap();
+        let (f, sk) = build_files(&b, &r.edits).unwrap();
+        assert!(sk.is_empty(), "{sk:?}");
+        assert_eq!(traction_of(&f), "AWD");
+        assert_eq!(get_value(&f, "drivetrain.ini", "AWD", "FRONT_SHARE").as_deref(), Some("35"));
+        assert_eq!(get_value(&f, "drivetrain.ini", "AWD", "REAR_DIFF_POWER").as_deref(), Some("0.25"));
+        assert_eq!(get_value(&f, "drivetrain.ini", "GEARBOX", "INERTIA").as_deref(), Some("0.02"));
+        let t = latin1_decode(&f["drivetrain.ini"]);
+        assert!(t.contains("TYPE=AWD\t\t; comment"));
+        assert!(r.changes.iter().any(|c| c["label"].as_str().unwrap().contains("part du couple")));
+        // preset adaptable : la section [AWD] doit suivre
+        let (ops, _) = edits_to_ops(&b, &r.edits, "relative");
+        let r2 = apply_ops(&b, &Edits::default(), &ops, 1.0, false).unwrap();
+        let (f2, _) = build_files(&b, &r2.edits).unwrap();
+        assert_eq!(get_value(&f2, "drivetrain.ini", "AWD", "FRONT_SHARE").as_deref(), Some("35"));
+        // retour a l'origine
+        let back = drive_swap(&b, &r.edits, "RWD", 0.4).unwrap();
+        assert!(back.edits.is_empty(), "{:?}", back.edits);
+        // FWD : diff et barres adaptes
+        let fw = drive_swap(&b, &Edits::default(), "FWD", 0.4).unwrap();
+        let (f3, _) = build_files(&b, &fw.edits).unwrap();
+        assert_eq!(traction_of(&f3), "FWD");
+        assert_eq!(get_value(&f3, "suspensions.ini", "ARB", "REAR").as_deref(), Some("13500"));
+    }
+    #[test]
+    fn awd_safety_net() {
+        let b = car(RWD);
+        let mut e = Edits::default();
+        e.set("drivetrain.ini", "TRACTION", "TYPE", "AWD");
+        let (f, _) = build_files(&b, &e).unwrap();
+        assert!(get_value(&f, "drivetrain.ini", "AWD", "FRONT_SHARE").is_some());
     }
 }

@@ -193,6 +193,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "preset_export" => s.api_preset_export(b),
         "preset_import" => s.api_preset_import(b),
         "guided" => s.api_guided(b),
+        "drive" => s.api_drive(b),
         "diff" => s.api_diff(b),
         "prefs" => s.api_prefs(b),
         "tuned" => s.api_tuned(b),

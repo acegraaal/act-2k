@@ -136,7 +136,12 @@ impl Service {
                 }
             }
         }
-        for k in ["confirmApply", "autoUpdate", "v2", "intro"] {
+        if let Some(Value::String(v)) = raw.get("seenVersion") {
+            if !v.is_empty() && v.len() <= 20 && v.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                out.insert("seenVersion".into(), Value::String(v.clone()));
+            }
+        }
+        for k in ["confirmApply", "autoUpdate", "v2", "intro", "news"] {
             if let Some(Value::Bool(b)) = raw.get(k) {
                 out.insert(k.into(), Value::Bool(*b));
             }
@@ -165,7 +170,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }
@@ -197,7 +202,7 @@ impl Service {
             "guided": guided_list(),
             "levels": ["leger", "normal", "fort"],
             "online": is_online(&self.store), "stash": stash(&self.store).len(),
-            "prefs": self.prefs(), "version": crate::VERSION,
+            "prefs": self.prefs(), "version": crate::VERSION, "news": news(),
             "update_repo": crate::update::repo(),
         }))
     }
@@ -501,6 +506,20 @@ impl Service {
         Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "warnings": w}))
     }
 
+    pub fn api_drive(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        let base = self.base(i)?;
+        let cur = match b.get("edits") {
+            Some(v) if truthy_v(v) => sanitize_edits(v).map_err(ApiError)?,
+            _ => Edits::default(),
+        };
+        let front = b.get("front").map(|v| py_float(v).unwrap_or(0.4)).unwrap_or(0.4);
+        let r = drive_swap(&base, &cur, &s(b, "target"), front).map_err(ApiError)?;
+        let w = warnings(&base, &r.edits)?;
+        Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "warnings": w}))
+    }
+
     pub fn api_diff(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
         let e = Service::edits_arg(b, "edits")?;
@@ -701,4 +720,33 @@ pub fn resolve_ac_path(store: &Store, arg: Option<&Path>) -> PathBuf {
         }
     }
     ac
+}
+
+/// Nouveautes par version, lues dans CHANGELOG.md (compile dans l'exe).
+/// "+ " = ajout (affiche dans la fenetre de nouveautes), "- " = correctif, securite ou optimisation.
+pub fn news() -> Value {
+    const CL: &str = include_str!("../CHANGELOG.md");
+    let mut out: Vec<Value> = vec![];
+    let mut cur: Option<(String, Vec<String>, usize)> = None;
+    let flush = |c: Option<(String, Vec<String>, usize)>, out: &mut Vec<Value>| {
+        if let Some((v, adds, fixes)) = c {
+            out.push(json!({"version": v, "adds": adds, "fixes": fixes}));
+        }
+    };
+    for line in CL.lines() {
+        let l = line.trim();
+        if let Some(rest) = l.strip_prefix("## [") {
+            flush(cur.take(), &mut out);
+            let v: String = rest.chars().take_while(|c| *c != ']').collect();
+            cur = Some((v, vec![], 0));
+        } else if let Some((_, adds, fixes)) = cur.as_mut() {
+            if let Some(t) = l.strip_prefix("+ ") {
+                adds.push(t.trim().to_string());
+            } else if l.starts_with("- ") {
+                *fixes += 1;
+            }
+        }
+    }
+    flush(cur, &mut out);
+    Value::Array(out)
 }

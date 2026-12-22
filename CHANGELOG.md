@@ -1,6 +1,15 @@
 # Journal des versions
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
+Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
+
+## [2.0.8]
++ Nouvelle carte « Transmission » dans l'Assistant : passe une voiture en propulsion, traction ou 4 roues motrices. Le différentiel et les barres antiroulis sont adaptés tout seuls pour qu'elle reste conduisible.
++ 4 roues motrices : répartition du couple réglable de 20 à 60 % à l'avant. Sur une voiture déjà en 4x4, la carte change seulement la répartition.
++ Les réglages 4x4 (répartition, différentiels avant, central et arrière) apparaissent dans l'onglet Réglages des voitures concernées.
++ Le bandeau de la voiture affiche la transmission modifiée.
++ Après chaque mise à jour, une petite fenêtre montre les nouveautés. Le détail complet reste dans Paramètres › Autres versions. On peut la passer, ou la désactiver (« Ne plus afficher » ou dans Paramètres).
+- Plus de fausse alerte « faute de frappe » quand la précharge d'un différentiel passe à 0.
 
 ## [2.0.7]
 - Assistant et presets : après « Ajouter à mes réglages », on reste sur l'onglet en cours. Un point sur l'onglet Réglages signale ce qui n'est pas encore appliqué.
