@@ -11,6 +11,8 @@ pub const DEFAULT_SERVER: &str = "https://ra.tail0456e1.ts.net";
 
 /// Routes autorisees vers le serveur (methode, chemin).
 const ROUTES: &[(&str, &str)] = &[
+    ("POST", "/v1/rename"),
+    ("POST", "/v1/admin/rename"),
     ("POST", "/v1/sync"),
     ("POST", "/v1/proposals"),
     ("POST", "/v1/proposals/add"),
@@ -226,6 +228,12 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
                 }
                 st["cache"][k] = json!({"at": now, "data": v.clone()});
                 save(root, &st);
+            }
+            if path == "/v1/rename" {
+                if let Some(n) = v.get("name").and_then(|n| n.as_str()) {
+                    st["name"] = json!(n);
+                    save(root, &st);
+                }
             }
             if matches!(path, "/v1/password") {
                 if let Some(t) = v.get("token").and_then(|t| t.as_str()) {

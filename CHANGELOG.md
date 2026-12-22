@@ -3,6 +3,11 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.4.0]
++ Tu peux changer de pseudo dans « Mon compte » (une fois tous les 7 jours). Tes amis, messages et groupes suivent.
++ Sur le profil d'un ami : bouton pour voir sa liste de voitures et comparer avec la tienne.
++ Si un ami cache sa liste, tu peux lui demander à la voir : il accepte en un clic dans la discussion.
+
 ## [2.3.0]
 + Amis : nouvel onglet Messages avec toutes tes discussions (privées et groupes) triées par dernier message, avec aperçu et non-lus. L'onglet Amis regroupe l'ajout et les demandes.
 + Bouton « Envoyer à un ami » sur la page de chaque voiture.

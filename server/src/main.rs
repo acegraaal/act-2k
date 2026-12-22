@@ -479,6 +479,21 @@ fn authed(c: &Connection, me: i64, method: &Method, path: &str, b: &Value) -> R<
             c.execute("DELETE FROM users WHERE id=?1", [me]).map_err(db_err)?;
             Ok(json!({"ok": true}))
         }
+        (Method::Post, "/v1/rename") => {
+            let h: String = c.query_row("SELECT pass FROM users WHERE id=?1", [me], |r| r.get(0)).map_err(db_err)?;
+            if !argon_ok(&h, s(b, "password")) {
+                return bad(401, "mot de passe incorrect");
+            }
+            let admin = is_admin(c, me)?;
+            let last = setting(c, &format!("renamed:{me}"), 0);
+            let wait = last + 7 * 86400 - now();
+            if wait > 0 && !admin {
+                return Err((429, format!("tu pourras rechanger de pseudo dans {} jour(s)", (wait + 86399) / 86400)));
+            }
+            rename_user(c, me, s(b, "name").trim())?;
+            set_setting(c, &format!("renamed:{me}"), now())?;
+            me_json(c, me)
+        }
         (Method::Post, "/v1/recovery/new") => {
             let h: String = c.query_row("SELECT pass FROM users WHERE id=?1", [me], |r| r.get(0)).map_err(db_err)?;
             if !argon_ok(&h, s(b, "password")) {
@@ -685,6 +700,16 @@ fn authed(c: &Connection, me: i64, method: &Method, path: &str, b: &Value) -> R<
                         return bad(400, "preset invalide ou trop gros");
                     }
                     txt
+                }
+                // demande a voir la liste de voitures et de maps (une seule par heure)
+                "askcol" => {
+                    let recent: i64 = c
+                        .query_row("SELECT COUNT(*) FROM messages WHERE sender=?1 AND recipient=?2 AND kind='askcol' AND created>?3", params![me, other, now() - 3600], |r| r.get(0))
+                        .map_err(db_err)?;
+                    if recent > 0 {
+                        return bad(429, "demande déjà envoyée, attends sa réponse");
+                    }
+                    String::new()
                 }
                 _ => return bad(400, "type de message inconnu"),
             };
@@ -965,6 +990,9 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
 //  Propositions (voitures et presets a demander) et groupes
 // --------------------------------------------------------------------------- //
 fn preview(kind: &str, body: &str) -> String {
+    if kind == "askcol" {
+        return "Demande à voir la liste de voitures".into();
+    }
     if kind == "preset" {
         let name = serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("name").and_then(|n| n.as_str()).map(|n| n.to_string())).unwrap_or_default();
         return format!("Preset « {name} »");
@@ -1055,6 +1083,20 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
         out.push(g);
     }
     Ok(Value::Array(out))
+}
+
+/// Change le pseudo (meme regles qu'a l'inscription). Les amis, messages et groupes suivent : ils sont lies a l'id.
+fn rename_user(c: &Connection, id: i64, name: &str) -> R<()> {
+    if !valid_name(name) {
+        return bad(400, "pseudo : 3 à 20 caractères (lettres, chiffres, _ - .)");
+    }
+    if let Ok(other) = user_id(c, name) {
+        if other != id {
+            return bad(409, "ce pseudo est déjà pris");
+        }
+    }
+    c.execute("UPDATE users SET name=?2 WHERE id=?1", params![id, name]).map_err(db_err)?;
+    Ok(())
 }
 
 fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
@@ -1418,6 +1460,11 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
                 c.execute("INSERT INTO settings(key,value) VALUES('maintenance_msg',?1) ON CONFLICT(key) DO UPDATE SET value=?1", [clean_text(m, 300)]).map_err(db_err)?;
             }
             Ok(json!({"settings": admin_settings(c), "storage": storage(app, c)}))
+        }
+        "/v1/admin/rename" => {
+            let id = user_id(c, s(b, "name"))?;
+            rename_user(c, id, s(b, "new").trim())?;
+            Ok(json!({"ok": true}))
         }
         "/v1/admin/restrict" => {
             let id = user_id(c, s(b, "name"))?;

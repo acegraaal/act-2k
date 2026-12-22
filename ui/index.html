@@ -1976,7 +1976,7 @@ async function frLoadMsgs(full) {
     if (!full && !fresh.length) return;
     FR.msgs[n] = cur.concat(fresh); FR.last[n] = FR.msgs[n].length ? FR.msgs[n][FR.msgs[n].length - 1].id : 0;
     const f = FR.friends.find(x => x.name === n);
-    if (f) { if (fresh.length) { const lm = fresh[fresh.length - 1]; f.last = { text: lm.kind === "preset" ? "Preset « " + (lm.content?.name || "") + " »" : lm.content, mine: lm.mine, time: lm.time }; } f.unread = 0; frListRefresh(); }
+    if (f) { if (fresh.length) { const lm = fresh[fresh.length - 1]; f.last = { text: lm.kind === "preset" ? "Preset « " + (lm.content?.name || "") + " »" : lm.kind === "askcol" ? "Demande à voir la liste de voitures" : lm.content, mine: lm.mine, time: lm.time }; } f.unread = 0; frListRefresh(); }
     frBadge();
     if (S.page !== "friends" || FR.sel !== n || FR.view !== "chat") return;
     chatAppend(full, fresh);
@@ -2145,7 +2145,10 @@ function frRight() {
     h("div", { class: "tab" + (FR.view === k ? " on" : ""), onclick: () => frSelect(f.name, k) }, l)));
   const hd = h("div", { class: "hd" }, avatar(f.name, f.online), h("div", null, h("h2", null, f.name), h("div", { class: "note" }, f.online ? "En ligne" : f.last_seen ? "Vu " + ago(f.last_seen) : "")));
   let body, foot = null;
-  if (FR.view === "prof") body = FR.profiles[f.name] === undefined ? h("div", { class: "empty" }, "Chargement…") : profileView(FR.profiles[f.name], f.name, false);
+  if (FR.view === "prof") body = FR.profiles[f.name] === undefined ? h("div", { class: "empty" }, "Chargement…") : [
+    h("div", { class: "btnrow", style: "margin-bottom:14px" }, h("button", { class: "btn primary", onclick: () => frSelect(f.name, "col") }, "Voir sa liste de voitures et comparer"),
+      h("button", { class: "btn", onclick: () => frSelect(f.name, "chat") }, "Discussion")),
+    profileView(FR.profiles[f.name], f.name, false)];
   else if (FR.view === "chat") { body = [frDeals(f.name), frChat(f)]; foot = frCompose(f); }
   else if (FR.view === "col") body = frCompare(f);
   else body = frPrivacy(f);
@@ -2161,6 +2164,16 @@ function msgEl(x, fresh) {
   {
     const cl = (x.mine ? " mine" : "") + (fresh ? " new" : "");
     const who = x.from && !x.mine ? h("b", { class: "who" }, x.from) : null;
+    if (x.kind === "askcol") {
+      const peer = FR.sel;
+      return h("div", { class: "msg pr" + cl, "data-id": x.id }, h("div", { class: "pt" }, "Liste de voitures"),
+        h("div", { class: "note" }, x.mine ? `Tu as demandé à voir la liste de ${peer}.` : `${peer} veut voir ta liste de voitures et de maps pour comparer.`),
+        x.mine ? null : h("div", { class: "a" }, h("button", { class: "btn primary", onclick: async e => {
+          e.target.disabled = true;
+          try { for (const cat of ["cars", "tracks"]) await frCall("POST", "/v1/privacy", { friend: peer, cat, allow: true }); toast(peer + " peut maintenant voir ta liste"); await frRefresh(); } catch (er) { toast(er.message, true); e.target.disabled = false; }
+        } }, "Autoriser"), h("button", { class: "btn ghost", onclick: e => { e.target.closest(".a").replaceWith(h("small", null, "Refusé")); } }, "Refuser")),
+        h("small", null, hhmm(x.time)));
+    }
     if (x.kind !== "preset") return h("div", { class: "msg" + cl, "data-id": x.id }, who, x.content, h("small", null, hhmm(x.time)));
     const p = x.content || {}, items = p.presets || [p];
     const txt = JSON.stringify(p);
@@ -2208,7 +2221,10 @@ function frCompare(f) {
   const sec = (title, color, items, right) => h("details", null, h("summary", null, h("span", { class: "dotc", style: "background:" + color }), title, h("span", { class: "n" }, items.length)),
     h("div", { class: "rows" }, items.length ? items.map(x => h("div", null, x.name || x.id, right ? h("span", null, right(x)) : h("span", null, x.id))) : h("div", { class: "note" }, "Rien")));
   const part = (label, mine, theirs, versions) => {
-    if (theirs === null || theirs === undefined) return h("div", { class: "card", style: "padding:14px" }, h("b", null, label), h("p", { class: "note", style: "margin:4px 0 0" }, `${f.name} ne partage pas cette liste avec toi.`));
+    if (theirs === null || theirs === undefined) return h("div", { class: "card", style: "padding:14px" }, h("b", null, label), h("p", { class: "note", style: "margin:4px 0 10px" }, `${f.name} ne partage pas cette liste avec toi.`),
+      h("button", { class: "btn", disabled: FR.offline || !feat("chat"), onclick: async () => {
+        try { const r = await frCall("POST", "/v1/messages/send", { to: f.name, kind: "askcol", nonce: crypto.randomUUID() }); if (r) toast("Demande envoyée à " + f.name + " : il peut l'accepter dans la discussion"); } catch (e) { toast(e.message, true); }
+      } }, "Demander à voir sa liste"));
     const T = new Map(theirs.map(x => [x.id.toLowerCase(), x])), M = new Map(mine.map(x => [x.id.toLowerCase(), x]));
     const same = [], diff = [], onlyThem = [], onlyMe = [];
     for (const [k, x] of M) { const y = T.get(k); if (!y) onlyMe.push(x); else if (versions && x.fp && y.fp && x.fp !== y.fp) diff.push({ ...x, theirs: y.fp }); else same.push(x); }
@@ -2296,6 +2312,7 @@ function frAccount() {
         h("div", null, privRow("cars", "Ma liste de voitures"), privRow("tracks", "Ma liste de maps"))),
       fsec("Collection", "Envoyée toute seule quand elle change, pour que tes amis puissent comparer.",
         h("div", null, h("button", { class: "btn", disabled: FR.offline, onclick: async () => { try { const r = await api("fr_sync", { upload: true }); FR.local = r.local; toast(r.upload.sent ? "Collection envoyée" : r.upload.unchanged ? "Déjà à jour" : "Serveur injoignable", !r.upload.sent && !r.upload.unchanged); } catch (e) { toast(e.message, true); } } }, "Envoyer ma collection maintenant"))),
+      fsec("Pseudo", "Tes amis, messages et groupes suivent. Ton code ami ne change pas. Un changement tous les 7 jours.", frRenameBox()),
       fsec("Sécurité", null,
         frPwBox(),
         h("div", { class: "btnrow" },
@@ -2303,6 +2320,17 @@ function frAccount() {
           h("button", { class: "btn", onclick: async () => { FR.st = await api("fr_logout"); FR.friends = []; FR.me = null; FR.msgs = {}; FR.cols = {}; FR.profiles = {}; FR.synced = false; frBadge(); renderMain(); } }, "Se déconnecter"),
           h("button", { class: "btn", disabled: FR.offline, onclick: async () => { if (await confirmBox("Déconnecter partout", "Tous les PC connectés à ton compte seront déconnectés, celui-ci aussi.", "Déconnecter partout")) { await frCall("POST", "/v1/logout_all"); FR.st = await api("fr_status"); renderMain(); } } }, "Déconnecter partout"),
           h("button", { class: "btn danger", disabled: FR.offline, onclick: frDeleteAccount }, "Supprimer mon compte"))))));
+}
+function frRenameBox() {
+  const name = h("input", { type: "text", maxlength: 20, placeholder: "Nouveau pseudo", value: FR.st?.name || "" }), pw = h("input", { type: "password", placeholder: "Mot de passe" });
+  const go = async () => {
+    try {
+      const r = await frCall("POST", "/v1/rename", { name: name.value.trim(), password: pw.value });
+      if (!r) return toast(FR.maint || "Serveur injoignable.", true);
+      FR.me = r; FR.st = await api("fr_status"); pw.value = ""; toast("Pseudo changé : " + r.name); renderMain();
+    } catch (e) { toast(e.message, true); }
+  };
+  return h("div", { style: "display:grid;grid-template-columns:1fr 1fr auto;gap:8px" }, name, pw, h("button", { class: "btn", disabled: FR.offline, onclick: go }, "Changer"));
 }
 function frPwBox() {
   const old = h("input", { type: "password", placeholder: "Mot de passe actuel" }), nw = h("input", { type: "password", placeholder: "Nouveau (8 caractères min.)" });
@@ -2759,6 +2787,10 @@ function frAdminUserEl(u) {
     h("div", { class: "pstats" }, [["Amis", u.friends.filter(f => f.status === "accepted").length], ["Groupes", u.groups], ["Messages", u.messages], ["Voitures", (u.collection.cars || []).length]].map(([l, v]) => h("div", null, h("b", null, fmt(v)), h("small", null, l)))),
     profileView(Object.fromEntries(["bio", "fav", "stats"].filter(k => u.profile?.[k]).map(k => [k, u.profile[k]])), u.name, false),
     u.friends.length ? h("div", null, h("small", { class: "note" }, "Amis et demandes"), h("div", { class: "chips" }, u.friends.map(f => h("span", { class: "tag" + (f.status === "accepted" ? "" : " warn") }, f.name + (f.status !== "accepted" ? " · " + f.status : ""))))) : null,
+    (() => { const ni = h("input", { type: "text", maxlength: 20, value: u.name, style: "width:auto;min-width:200px" });
+      return fsec("Pseudo", null, h("div", { class: "btnrow" }, ni, h("button", { class: "btn", onclick: async () => {
+        try { await frCall("POST", "/v1/admin/rename", { name: u.name, new: ni.value.trim() }); toast("Pseudo changé"); FR.st = await api("fr_status"); await frAdminUser(ni.value.trim()); frAdminLoad("users"); frRefresh().then(() => frListRefresh(true)); } catch (e) { toast(e.message, true); }
+      } }, "Renommer"))); })(),
     u.admin ? null : fsec("Fonctions autorisées", "Coupe une fonction pour ce joueur seulement.", h("div", null, feats.map(([k, l]) => h("div", { class: "srow" }, h("div", { class: "l" }, l), swt(!u.restrict.includes(k), e => save(k, e.target.checked)))))),
     u.admin ? null : h("div", null, h("button", { class: "btn " + (u.banned ? "" : "danger"), onclick: async () => {
       if (!u.banned && !await confirmBox("Suspendre " + u.name, "Il est déconnecté partout et ne peut plus se connecter.", "Suspendre")) return;
