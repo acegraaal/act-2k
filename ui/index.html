@@ -50,7 +50,7 @@ input,select,textarea{transition:border-color .15s,background .15s,box-shadow .1
 input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px var(--accent-soft)}
 
 /* ---------- barre du haut ---------- */
-header{height:52px;display:flex;align-items:center;gap:10px;padding:0 14px 0 16px;background:var(--bar);border-bottom:1px solid var(--line);position:relative;z-index:5}
+header{height:52px;display:flex;align-items:center;gap:10px;padding:0 14px 0 8px;background:var(--bar);border-bottom:1px solid var(--line);position:relative;z-index:5}
 .brand{font-weight:650;letter-spacing:.02em;font-size:14px;display:flex;align-items:center;gap:10px}
 .brand img{width:24px;height:24px;display:block;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))}
 .brand small{color:var(--dim);font-weight:500;font-size:11px;letter-spacing:.04em}
@@ -86,7 +86,12 @@ header .spacer{flex:1}
 .tswitch .n{min-width:18px;padding:0 6px;border-radius:20px;background:var(--panel3);color:var(--text2);font-size:11px;font-weight:700;text-align:center;line-height:17px}
 
 /* ---------- mise en page ---------- */
-main{height:calc(100% - 52px);display:grid;grid-template-columns:366px 1fr}
+main{height:calc(100% - 52px);display:grid;grid-template-columns:366px 1fr;transition:grid-template-columns .28s var(--ease)}
+body.side-off main{grid-template-columns:0 1fr}
+aside{overflow:hidden;min-width:0;transition:opacity .2s}
+body.side-off aside{opacity:0;pointer-events:none;border-right:0}
+#sideBtn svg{transition:transform .28s var(--ease)}
+body.side-off #sideBtn svg{transform:scaleX(-1)}
 aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .search{display:flex;gap:6px;padding:12px 12px 8px}
 .search input{flex:1;min-width:0;background:var(--inset);border:1px solid var(--line);padding:8px 11px 8px 32px;outline:none;border-radius:var(--r-s);
@@ -167,6 +172,119 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .orcode summary:hover{color:var(--text)}
 .orcode textarea{margin-top:8px;min-height:80px}
 /* accueil (premier lancement) */
+.fx input[type=text],.fx input[type=password],.fx select,.fx textarea,.frauth input,.frl .add input,.compose textarea{width:100%;background:var(--inset);border:1px solid var(--line);padding:8px 11px;outline:none;border-radius:var(--r-s);color:var(--text)}
+.fx input:focus,.fx select:focus,.fx textarea:focus,.frauth input:focus,.frl .add input:focus{border-color:var(--accent)}
+.fx textarea{resize:none;line-height:1.5}
+.fsec{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.fsec>.fh{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line2)}
+.fsec>.fh h3{margin:0;font-size:14px;font-weight:650}
+.fsec>.fh p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.fsec>.fb{padding:16px 18px;display:grid;gap:14px}
+.fld{display:grid;gap:6px}
+.fld>.lb{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);font-weight:550}
+.fld>.lb .cnt{margin-left:auto;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.sw{position:relative;width:34px;height:20px;flex:none;cursor:pointer}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%!important;height:100%}
+.sw span{position:absolute;inset:0;border-radius:20px;background:var(--line3);transition:background .2s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .2s var(--ease)}
+.sw input:checked+span{background:var(--accent)}
+.sw input:checked+span::after{transform:translateX(14px)}
+.sw input:focus-visible+span{box-shadow:0 0 0 3px var(--accent-soft)}
+.lb .sw{margin-left:auto}
+.lb .shw{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:500}
+.pedit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:1100px){.pedit{grid-template-columns:1fr}}
+.pedit .prev{position:sticky;top:0}
+.pedit .prev>small{display:block;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:650;margin-bottom:8px}
+.favpick{display:flex;gap:10px;align-items:center}
+.favpick img{width:72px;height:40px;object-fit:cover;border-radius:6px;background:var(--inset);flex:none}
+.statmini{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.statmini div{background:var(--inset);border-radius:8px;padding:8px;text-align:center}
+.statmini b{display:block;font-size:15px}
+.statmini small{color:var(--muted);font-size:10.5px}
+.srow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line2)}
+.srow:last-child{border-bottom:0;padding-bottom:0}
+.srow:first-child{padding-top:0}
+.srow .l{flex:1;min-width:0}
+.srow .l small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.srch{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.fcode{font-family:ui-monospace,Consolas,monospace;font-size:17px;font-weight:700;letter-spacing:.08em;padding:6px 12px;border-radius:8px;background:var(--inset);border:1px solid var(--line)}
+.fcode.big{display:block;text-align:center;font-size:18px;margin:12px 0;user-select:all}
+.pgrid{display:grid;gap:12px;max-width:680px}
+.pfav{overflow:hidden;position:relative;min-height:120px;display:flex;align-items:flex-end}
+.pfav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.55}
+.pfav .in{position:relative;padding:14px 16px}
+.pfav .in small{color:var(--text2)}
+.pfav .in b{display:block;font-size:18px}
+.pstats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.pstats div{background:var(--inset);border-radius:8px;padding:10px;text-align:center}
+.pstats b{display:block;font-size:18px}
+.pstats small{color:var(--muted);font-size:11px}
+.laps{margin-top:12px;display:grid;gap:4px}
+.laps div{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--line2)}
+.fbtn{position:relative}
+.fbtn .nb{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--danger);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.frp{display:grid;grid-template-columns:290px 1fr;height:100%;min-height:0}
+.frl{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--panel)}
+.frl .me{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.frl .me:hover{background:var(--hover)}
+.av{width:34px;height:34px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--on-accent);background:var(--accent);position:relative;font-size:14px}
+.av.sm{width:30px;height:30px;font-size:12.5px}
+.av i{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;border:2px solid var(--panel);background:var(--dim)}
+.av i.on{background:var(--ok)}
+.frl .add{display:flex;gap:6px;padding:12px 14px}
+.frl .add input{flex:1;min-width:0}
+.frl .lst{overflow:auto;flex:1;padding:0 8px 12px}
+.frl h5{margin:12px 8px 6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:650}
+.fi{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;cursor:pointer}
+.fi:hover{background:var(--hover)}
+.fi.on{background:var(--accent-soft)}
+.fi .t{flex:1;min-width:0}
+.fi .t b{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.fi .t small{color:var(--muted);font-size:11.5px}
+.fi .u{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.fi .acts{display:flex;gap:4px}
+.fi .acts .btn{padding:3px 8px;font-size:11.5px}
+.frr{display:flex;flex-direction:column;min-height:0;min-width:0}
+.frr .hd{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.frr .hd h2{margin:0;font-size:17px;font-weight:650}
+.frr .bd{flex:1;overflow:auto;padding:18px 20px;min-height:0}
+.offb{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--warn-soft);color:var(--warn-t);border-bottom:1px solid var(--line);font-size:12.5px}
+.offb .btn{margin-left:auto;padding:4px 10px;font-size:12px}
+.chat{display:flex;flex-direction:column;gap:8px}
+.msg{max-width:72%;padding:9px 12px;border-radius:12px;background:var(--panel3);line-height:1.45;white-space:pre-wrap;word-break:break-word;align-self:flex-start}
+.msg.new{animation:msgin .28s var(--ease)}
+.msg.mine.new{animation:msginr .28s var(--ease)}
+@keyframes msgin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes msginr{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.frp.enter{animation:wnpop .3s var(--ease)}
+.frr .bd>*{animation:fadein .18s ease}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.msg.mine{align-self:flex-end;background:var(--accent-soft)}
+.msg small{display:block;margin-top:3px;color:var(--muted);font-size:10.5px}
+.msg.pr{background:var(--panel);border:1px solid var(--line);min-width:260px}
+.msg.pr .pt{display:flex;align-items:center;gap:8px;font-weight:650;margin-bottom:4px}
+.msg.pr .a{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.compose{display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:var(--panel)}
+.compose textarea{flex:1;resize:none;height:40px;min-height:40px;max-height:120px}
+.cmp{display:grid;gap:12px}
+.cmp details{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.cmp summary{padding:12px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;font-weight:600;list-style:none}
+.cmp summary::-webkit-details-marker{display:none}
+.cmp summary .n{margin-left:auto;font-size:12px;color:var(--muted);font-weight:600}
+.cmp .rows{border-top:1px solid var(--line);max-height:340px;overflow:auto}
+.cmp .rows div{display:flex;gap:10px;padding:7px 14px;font-size:12.5px;border-bottom:1px solid var(--line2)}
+.cmp .rows div span{color:var(--muted);margin-left:auto;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+.dotc{width:9px;height:9px;border-radius:50%;flex:none}
+.frauth{max-width:400px;margin:8vh auto;padding:26px 28px}
+.frauth h2{margin:0 0 6px;font-size:20px}
+.frauth label{display:block;margin:12px 0 4px;font-size:12px;color:var(--muted)}
+.frauth input{width:100%}
+.prow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line2)}
+.prow:last-child{border-bottom:0}
+.prow .l{flex:1}
+.prow .l small{display:block;color:var(--muted)}
 .whatsnew{width:520px;max-width:92vw;padding:28px 30px 20px;animation:wnpop .45s var(--ease)}
 .whatsnew .ico{width:58px;height:58px;margin:0 auto 14px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-t);animation:float 3s ease-in-out infinite}
 .whatsnew .ico img{width:40px;height:40px}
@@ -449,9 +567,11 @@ input[type=checkbox],input[type=radio]{width:auto!important;min-width:0!importan
 </head>
 <body>
 <header>
+  <button class="icobtn" id="sideBtn" title="Masquer / afficher la liste des voitures (Ctrl+B)" aria-label="Masquer ou afficher la liste des voitures"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg></button>
   <div class="brand" id="homeBtn" title="Accueil : toutes les voitures"><img src="/icon.png" alt="">AC Car Tuner</div>
   <button class="btn ghost" id="homeBtn2" title="Accueil : toutes les voitures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Accueil</button>
   <div class="spacer"></div>
+  <button class="btn fbtn" id="friendsBtn" title="Amis : comparer vos voitures, discuter, partager des presets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Amis<span class="nb" style="display:none"></span></button>
   <button class="btn" id="impBtn" title="Importer un preset (fichier ou code). Tu peux aussi glisser le fichier dans la fenêtre."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 12.5V14h10v-1.5"/></svg>Importer</button>
   <button class="tswitch" id="onlineBtn"></button>
   <button class="btn" id="setBtn" title="Paramètres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Paramètres</button>
@@ -654,7 +774,7 @@ async function openCar(id, force) {
     const d = await api("open", { id });
     clearTimeout(slow);
     S.enter = true;
-    S.cur = d; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
+    S.cur = d; S.page = null; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
     if (!["presets", "guided"].includes(S.tab)) S.tab = "tune";
     S.file = null; S.fileData = null; S.tq = "";
     baseOf.clear();
@@ -692,6 +812,7 @@ function renderMain() {
 }
 function renderMain0() {
   const m = $("#main"); const d = S.cur;
+  if (S.page === "friends" && !d) return renderFriends(m);
   if (!d) {
     if (!S.found) return m.replaceChildren(setupScreen());
     m.replaceChildren(h("div", { class: "home" }));
@@ -744,9 +865,9 @@ function renderHome() {
     cars.length ? grid : h("div", { class: "empty" }, "Aucune voiture ne correspond."));
 }
 async function goHome() {
-  if (!S.cur) return;
+  if (!S.cur) { if (S.page) { S.page = null; renderMain(); } return; }
   if (dirty() && !await confirmBox("Modifications non appliquées", "Revenir à l'accueil sans appliquer les changements de cette voiture ?", "Revenir à l'accueil")) return;
-  S.cur = null; S.edits = null; S.saved = "";
+  S.cur = null; S.edits = null; S.saved = ""; S.page = null;
   renderList(); renderMain();
 }
 function freezePane(pane) {
@@ -1699,6 +1820,401 @@ async function showSettings() {
 /* ---------- demarrage ---------- */
 const ACCENTS = ["#2dd4bf", "#5b8cff", "#a78bfa", "#f05d6c", "#ff8a1f", "#facc15"];
 const APPV = "__VERSION__";
+/* ---------- amis (serveur facultatif : hors ligne, tout le reste marche) ---------- */
+const FR = { st: null, friends: [], sel: null, view: "chat", msgs: {}, last: {}, offline: false, why: "", at: 0, me: null, local: null, cols: {}, profiles: {}, poll: 0, synced: false };
+const ago = t => { if (!t) return ""; const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? "à l'instant" : s < 3600 ? `il y a ${Math.round(s / 60)} min` : s < 86400 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} j`; };
+const hhmm = t => new Date(t * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const avatar = (n, online, sm) => h("div", { class: "av" + (sm ? " sm" : ""), style: `background:hsl(${[...n].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360} 55% 55%)` }, n[0].toUpperCase(), online !== undefined ? h("i", { class: online ? "on" : "" }) : null);
+async function frCall(method, path, body = {}) {
+  const r = await api("fr", { method, path, body });
+  if (r && r.offline) { FR.offline = true; FR.why = r.why; FR.cache = r.cache; return null; }
+  FR.offline = false; return r;
+}
+function frCache(key) { const c = FR.cache && FR.cache[key]; if (c) FR.at = c.at; return c ? c.data : null; }
+async function frRefresh() {
+  try {
+    FR.st = await api("fr_status");
+    if (!FR.st.logged) { FR.friends = []; frBadge(); return; }
+    const r = await frCall("GET", "/v1/friends");
+    FR.friends = (r || frCache("friends") || { friends: [] }).friends;
+    if (!FR.me) { const me = await frCall("GET", "/v1/me"); FR.me = me || frCache("me") || FR.me; }
+    if (!FR.synced && !FR.offline) { FR.synced = true; api("fr_sync", { upload: true }).then(x => { FR.local = x.local; if (S.page === "friends" && FR.view === "col") renderMain(); }).catch(() => { }); }
+  } catch (e) { if (/connecté|session/i.test(e.message)) { FR.st = await api("fr_status").catch(() => FR.st); } else toast(e.message, true); }
+  frBadge();
+}
+function frBadge() {
+  const n = FR.friends.reduce((a, f) => a + (f.unread || 0) + (f.state === "received" ? 1 : 0), 0);
+  const b = $("#friendsBtn .nb"); if (b) { b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "" : "none"; }
+}
+async function goFriends() {
+  if (S.page === "friends") return;
+  if (S.cur && dirty() && !await confirmBox("Modifications non appliquées", "Quitter cette voiture sans appliquer les changements ?", "Continuer")) return;
+  S.cur = null; S.edits = null; S.saved = ""; S.page = "friends"; FR.enter = true;
+  renderList(); renderMain();
+  await frRefresh(); if (S.page === "friends") renderMain();
+}
+function frSelect(name, view) {
+  const f = FR.friends.find(x => x.name === name);
+  FR.sel = name; FR.view = view || (f?.state !== "friend" ? "info" : f.unread ? "chat" : "prof"); renderMain();
+  if (FR.view === "chat") frLoadMsgs(true); if (FR.view === "col") frLoadCol(); if (FR.view === "prof") frLoadProfile(name);
+}
+async function frLoadMsgs(full) {
+  const n = FR.sel; if (!n) return;
+  try {
+    const r = await frCall("POST", "/v1/messages/list", { with: n, after: full ? 0 : (FR.last[n] || 0) });
+    if (!r) return renderMain();
+    const cur = full ? [] : (FR.msgs[n] || []);
+    const known = new Set(cur.map(x => x.id)), fresh = r.messages.filter(x => !known.has(x.id));
+    if (!full && !fresh.length) return;
+    FR.msgs[n] = cur.concat(fresh); FR.last[n] = FR.msgs[n].length ? FR.msgs[n][FR.msgs[n].length - 1].id : 0;
+    const f = FR.friends.find(x => x.name === n); if (f && f.unread) { f.unread = 0; frListRefresh(); } frBadge();
+    if (S.page !== "friends" || FR.sel !== n || FR.view !== "chat") return;
+    const chat = $(".frr .chat"), b = $(".frr .bd");
+    if (!full && chat) { const atEnd = b.scrollHeight - b.scrollTop - b.clientHeight < 80; chat.append(...fresh.map(x => msgEl(x, true))); if (atEnd || fresh.some(x => x.mine)) b.scrollTo({ top: b.scrollHeight, behavior: "smooth" }); }
+    else { renderMain(); const bb = $(".frr .bd"); if (bb) bb.scrollTop = bb.scrollHeight; }
+  } catch (e) { toast(e.message, true); }
+}
+async function frLoadCol() {
+  const n = FR.sel;
+  try {
+    if (!FR.local) FR.local = (await api("fr_sync", { upload: !FR.offline })).local;
+    const r = await frCall("POST", "/v1/friends/collection", { name: n });
+    FR.cols[n] = r || frCache("col:" + n.toLowerCase()) || FR.cols[n] || null;
+  } catch (e) { toast(e.message, true); }
+  if (S.page === "friends" && FR.sel === n) renderMain();
+}
+async function frAction(path, body, okMsg) {
+  try { const r = await frCall("POST", path, body); if (!r) return toast("Serveur d'amis injoignable : réessaie plus tard.", true); if (okMsg) toast(okMsg); await frRefresh(); if (FR.view === "account" && !/request|accept|remove|block/.test(path)) frListRefresh(); else renderMain(); return r; }
+  catch (e) { toast(e.message, true); }
+}
+function frAddBox() {
+  const inp = h("input", { type: "text", placeholder: "Pseudo ou code ami…", maxlength: 24, disabled: FR.offline, "aria-label": "Ajouter un ami" });
+  const res = h("div", { class: "srch" });
+  const isCode = v => /^[A-Za-z0-9]{4}[- ]?[A-Za-z0-9]{4}$/.test(v.trim());
+  const req = async body => { const r = await frAction("/v1/friends/request", body); if (r) { toast(r.state === "friend" ? `Vous êtes amis avec ${r.name} !` : `Demande envoyée à ${r.name}`); inp.value = ""; res.replaceChildren(); } };
+  let t = 0;
+  inp.addEventListener("input", () => {
+    clearTimeout(t); const q = inp.value.trim();
+    if (q.length < 2) return res.replaceChildren();
+    t = setTimeout(async () => {
+      let list = [];
+      try { const r = await frCall("POST", "/v1/search", { q }); list = r ? r.results : []; } catch (e) { }
+      if (inp.value.trim() !== q) return;
+      res.replaceChildren(...[...(isCode(q) ? [h("div", { class: "fi", onclick: () => req({ code: q }) }, h("div", { class: "av sm" }, "#"), h("div", { class: "t" }, h("b", null, "Code ami " + q.toUpperCase()), h("small", null, "Envoyer une demande")))] : []),
+        ...list.map(x => h("div", { class: "fi", onclick: () => x.state ? frSelect(x.name) : req({ name: x.name }) }, avatar(x.name, undefined, true),
+          h("div", { class: "t" }, h("b", null, x.name), h("small", null, { friend: "Déjà ami", sent: "Demande envoyée", received: "Veut t'ajouter", blocked: "Bloqué" }[x.state] || "Ajouter en ami")))),
+        !list.length && !isCode(q) ? h("div", { class: "note", style: "padding:6px 8px" }, "Aucun joueur trouvé") : null].filter(Boolean));
+    }, 250);
+  });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { const q = inp.value.trim(); if (isCode(q)) req({ code: q }); else if (q) req({ name: q }); } });
+  return h("div", { class: "add", style: "flex-direction:column" }, inp, res);
+}
+const fmtLap = ms => { const m = Math.floor(ms / 60000), s = ((ms % 60000) / 1000).toFixed(3).padStart(6, "0"); return `${m}:${s}`; };
+function carNameOf(id) { const c = S.cars.find(x => x.id.toLowerCase() === String(id).toLowerCase()); return c ? c.name : id; }
+function trackNameOf(id) { const t = (FR.local?.tracks || []).find(x => String(id).toLowerCase().startsWith(x.id.toLowerCase())); return t ? t.name + (String(id).length > t.id.length ? " · " + String(id).slice(t.id.length + 1) : "") : id; }
+function profileView(p, name, own) {
+  p = p || {};
+  const blocks = [];
+  if (p.fav && p.fav.id) {
+    const local = S.cars.find(c => c.id.toLowerCase() === p.fav.id.toLowerCase());
+    blocks.push(h("div", { class: "card pfav" }, local ? h("img", { src: `/img/${TOKEN}/preview/${encodeURIComponent(local.id)}`, alt: "", onerror: e => e.target.remove() }) : null,
+      h("div", { class: "in" }, h("small", null, "Voiture préférée"), h("b", null, p.fav.name || p.fav.id), !local ? h("div", { class: "note" }, own ? "" : "Tu ne l'as pas") : null)));
+  }
+  if (p.bio) blocks.push(h("div", { class: "card", style: "padding:14px 16px" }, h("small", { class: "note" }, "Bio"), h("p", { style: "margin:4px 0 0;white-space:pre-wrap" }, p.bio)));
+  if (p.stats) {
+    const st = p.stats;
+    blocks.push(h("div", { class: "card", style: "padding:14px 16px" }, h("small", { class: "note" }, "Stats Assetto Corsa"),
+      h("div", { class: "pstats" }, [["Voitures", st.cars], ["Maps", st.tracks], ["Records perso", st.records], ["Circuits roulés", st.driven_tracks]].map(([l, v]) => h("div", null, h("b", null, fmt(v || 0)), h("small", null, l)))),
+      st.recent?.length ? h("div", { class: "laps" }, h("small", { class: "note" }, "Derniers records"), st.recent.slice(0, 5).map(l => h("div", null, h("span", null, carNameOf(l.car)), h("span", { class: "note" }, trackNameOf(l.track)), h("b", null, fmtLap(l.ms))))) : null));
+  }
+  if (!blocks.length) blocks.push(h("div", { class: "empty" }, own ? "Ton profil est vide : ajoute ta voiture préférée, une bio ou tes stats." : `${name} n'affiche rien sur son profil.`));
+  return h("div", { class: "pgrid" }, blocks);
+}
+async function frLoadProfile(n) {
+  try { const r = await frCall("POST", "/v1/friends/profile", { name: n }); FR.profiles[n] = r ? r.profile : (FR.profiles[n] || null); } catch (e) { FR.profiles[n] = null; }
+  if (S.page === "friends" && FR.sel === n && FR.view === "prof") renderMain();
+}
+function frListEl() {
+  const grp = (title, list) => list.length ? [h("h5", null, title + " · " + list.length), list.map(fItem)] : null;
+  const fItem = f => h("div", { class: "fi" + (FR.sel === f.name ? " on" : ""), onclick: () => frSelect(f.name) },
+    avatar(f.name, f.state === "friend" ? f.online : undefined, true),
+    h("div", { class: "t" }, h("b", null, f.name), h("small", null,
+      f.state === "friend" ? (f.online ? "En ligne" : f.last_seen ? "Vu " + ago(f.last_seen) : "Hors ligne") : f.state === "received" ? "Veut t'ajouter" : f.state === "sent" ? "Demande envoyée" : "Bloqué")),
+    f.state === "received" ? h("div", { class: "acts" },
+      h("button", { class: "btn primary", onclick: e => { e.stopPropagation(); frAction("/v1/friends/accept", { name: f.name }, `Tu es ami avec ${f.name}`); } }, "Accepter"),
+      h("button", { class: "btn ghost", onclick: e => { e.stopPropagation(); frAction("/v1/friends/remove", { name: f.name }, "Demande refusée"); } }, "Refuser")) :
+      f.unread ? h("span", { class: "u" }, f.unread) : null);
+  const by = s => FR.friends.filter(f => f.state === s);
+  return h("div", { class: "lst" }, grp("Demandes reçues", by("received")), grp("Amis", by("friend")), grp("Demandes envoyées", by("sent")), grp("Bloqués", by("blocked")),
+    !FR.friends.length ? h("div", { class: "empty", style: "padding:24px 10px" }, "Ajoute un pote avec son pseudo ou son code ami. Il doit accepter ta demande.") : null);
+}
+function frListRefresh() { const l = $(".frl .lst"); if (l) { const top = l.scrollTop; const n = frListEl(); l.replaceWith(n); n.scrollTop = top; } }
+function renderFriends(m) {
+  if (!FR.st) { m.replaceChildren(h("div", { class: "empty" }, "Chargement…")); return; }
+  if (!FR.st.logged) return m.replaceChildren(frAuthBox());
+  const offb = FR.offline ? h("div", { class: "offb" }, h("b", null, "Serveur d'amis en maintenance."),
+    h("span", null, FR.at ? `Dernières infos connues ${ago(FR.at)}. ` : "", "Tout le reste de l'app marche, l'export et l'import de presets aussi."),
+    h("button", { class: "btn", onclick: async () => { await frRefresh(); renderMain(); } }, "Réessayer")) : null;
+  const add = frAddBox();
+
+  const left = h("div", { class: "frl" },
+    h("div", { class: "me", onclick: () => { FR.sel = null; FR.view = "account"; renderMain(); }, title: "Mon compte et confidentialité" },
+      avatar(FR.st.name || "?", !FR.offline), h("div", { class: "t", style: "flex:1;min-width:0" }, h("b", null, FR.st.name), h("div", { class: "note" }, FR.offline ? "Serveur injoignable" : "Connecté · mon compte"))),
+    add,
+    frListEl());
+  const enter = FR.enter; FR.enter = false;
+  m.replaceChildren(h("div", { style: "display:flex;flex-direction:column;height:100%;min-height:0" }, offb, h("div", { class: "frp" + (enter ? " enter" : ""), style: "flex:1" }, left, frRight())));
+}
+function frRight() {
+  if (FR.view === "account" || !FR.sel) return FR.view === "account" ? frAccount() : h("div", { class: "frr" }, h("div", { class: "bd" }, h("div", { class: "empty", style: "margin-top:10vh" },
+    h("h3", { style: "margin:0 0 8px;color:var(--text)" }, "Tes amis sur AC Car Tuner"),
+    h("p", null, "Compare vos voitures et vos maps, discute et envoie-toi des presets. Choisis un ami à gauche."))));
+  const f = FR.friends.find(x => x.name === FR.sel); if (!f) { FR.sel = null; return frRight(); }
+  if (f.state !== "friend") return h("div", { class: "frr" }, h("div", { class: "hd" }, avatar(f.name, undefined), h("h2", null, f.name)), h("div", { class: "bd" },
+    h("p", null, f.state === "received" ? `${f.name} veut t'ajouter en ami.` : f.state === "sent" ? `Demande envoyée. ${f.name} doit l'accepter.` : `Tu as bloqué ${f.name}. Il ne peut ni t'écrire ni voir ta collection.`),
+    h("div", { style: "display:flex;gap:8px;margin-top:12px" },
+      f.state === "received" && h("button", { class: "btn primary", onclick: () => frAction("/v1/friends/accept", { name: f.name }, `Tu es ami avec ${f.name}`) }, "Accepter"),
+      h("button", { class: "btn", onclick: () => frAction("/v1/friends/remove", { name: f.name }) }, f.state === "received" ? "Refuser" : f.state === "sent" ? "Annuler la demande" : "Débloquer"),
+      f.state !== "blocked" && h("button", { class: "btn ghost", onclick: () => frAction("/v1/friends/block", { name: f.name }, "Joueur bloqué") }, "Bloquer"))));
+  const tabs = h("div", { class: "tabs", style: "padding:0 12px" }, [["prof", "Profil"], ["chat", "Discussion"], ["col", "Collection"], ["priv", "Confidentialité"]].map(([k, l]) =>
+    h("div", { class: "tab" + (FR.view === k ? " on" : ""), onclick: () => frSelect(f.name, k) }, l)));
+  const hd = h("div", { class: "hd" }, avatar(f.name, f.online), h("div", null, h("h2", null, f.name), h("div", { class: "note" }, f.online ? "En ligne" : f.last_seen ? "Vu " + ago(f.last_seen) : "")));
+  let body, foot = null;
+  if (FR.view === "prof") body = FR.profiles[f.name] === undefined ? h("div", { class: "empty" }, "Chargement…") : profileView(FR.profiles[f.name], f.name, false);
+  else if (FR.view === "chat") { body = frChat(f); foot = frCompose(f); }
+  else if (FR.view === "col") body = frCompare(f);
+  else body = frPrivacy(f);
+  return h("div", { class: "frr" }, hd, tabs, h("div", { class: "bd" }, body), foot);
+}
+function frChat(f) {
+  const list = FR.msgs[f.name];
+  if (!list) return h("div", { class: "empty" }, "Chargement…");
+  if (!list.length) return h("div", { class: "empty" }, `Pas encore de message avec ${f.name}. Dis bonjour, ou partage-lui un preset.`);
+  return h("div", { class: "chat" }, list.map(x => msgEl(x)));
+}
+function msgEl(x, fresh) {
+  {
+    const cl = (x.mine ? " mine" : "") + (fresh ? " new" : "");
+    if (x.kind !== "preset") return h("div", { class: "msg" + cl, "data-id": x.id }, x.content, h("small", null, hhmm(x.time)));
+    const p = x.content || {}, items = p.presets || [p];
+    const txt = JSON.stringify(p);
+    return h("div", { class: "msg pr" + cl, "data-id": x.id },
+      h("div", { class: "pt" }, "Preset", items.length > 1 ? ` ×${items.length}` : "", " « " + (items.map(i => i.name).join(", ") || "sans nom") + " »"),
+      h("div", { class: "note" }, items.map(i => [i.source_name || i.source, i.acd ? "voiture complète incluse" : null].filter(Boolean).join(" · ")).join(" / ") || "Adaptable à toutes les voitures"),
+      x.mine ? h("small", null, "Partagé " + hhmm(x.time)) : [h("div", { class: "a" },
+        h("button", { class: "btn primary", onclick: () => importText(txt) }, "Installer"),
+        h("button", { class: "btn", onclick: async () => { try { const r = await api("preset_import", { text: txt }); S.presets = r.presets; toast("Ajouté à tes presets : " + r.imported.join(", ")); } catch (e) { toast(e.message, true); } } }, "Garder dans mes presets")),
+        h("small", null, hhmm(x.time))]);
+  }
+}
+function frCompose(f) {
+  const ta = h("textarea", { placeholder: FR.offline ? "Serveur injoignable…" : `Message à ${f.name}…`, maxlength: 2000, disabled: FR.offline });
+  const send = async () => {
+    const t = ta.value.trim(); if (!t) return;
+    ta.value = "";
+    try { const r = await frCall("POST", "/v1/messages/send", { to: f.name, kind: "text", text: t }); if (!r) { ta.value = t; return toast("Serveur injoignable : message non envoyé.", true); } frLoadMsgs(false); } catch (e) { ta.value = t; toast(e.message, true); }
+  };
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+  return h("div", { class: "compose" }, ta,
+    h("button", { class: "btn", disabled: FR.offline, title: "Envoyer un de tes presets", onclick: () => frSharePreset(f.name) }, "Partager un preset"),
+    h("button", { class: "btn primary", disabled: FR.offline, onclick: send }, "Envoyer"));
+}
+async function frSharePreset(to) {
+  if (!S.presets.length) return toast("Tu n'as pas encore de preset : crée-en un dans l'onglet Presets d'une voiture.", true);
+  const sel = h("select", { style: "width:100%" }, S.presets.map(p => h("option", { value: p.name }, p.name + (p.source_name || p.source ? " · " + (p.source_name || p.source) : ""))));
+  const ok = await modal({ title: "Partager un preset avec " + to, body: [h("p", null, "Ton pote pourra l'installer en un clic depuis la discussion."), sel],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Envoyer", kind: "primary", value: true }] });
+  if (!ok) return;
+  try {
+    const r = await api("preset_export", { names: [sel.value] });
+    const sent = await frCall("POST", "/v1/messages/send", { to, kind: "preset", preset: JSON.parse(r.text) });
+    if (!sent) return toast("Serveur injoignable : preset non envoyé. Tu peux toujours l'exporter en fichier.", true);
+    toast("Preset envoyé à " + to); frLoadMsgs(false);
+  } catch (e) { toast(/trop gros/.test(e.message) ? "Ce preset contient la voiture complète, trop lourde pour le chat : utilise « Exporter » et envoie le fichier." : e.message, true); }
+}
+function frCompare(f) {
+  const col = FR.cols[f.name];
+  if (col === undefined || !FR.local) { if (col === undefined) frLoadCol(); return h("div", { class: "empty" }, "Comparaison en cours…"); }
+  if (!col) return h("div", { class: "empty" }, "Collection indisponible pour l'instant.");
+  const sec = (title, color, items, right) => h("details", null, h("summary", null, h("span", { class: "dotc", style: "background:" + color }), title, h("span", { class: "n" }, items.length)),
+    h("div", { class: "rows" }, items.length ? items.map(x => h("div", null, x.name || x.id, right ? h("span", null, right(x)) : h("span", null, x.id))) : h("div", { class: "note" }, "Rien")));
+  const part = (label, mine, theirs, versions) => {
+    if (theirs === null || theirs === undefined) return h("div", { class: "card", style: "padding:14px" }, h("b", null, label), h("p", { class: "note", style: "margin:4px 0 0" }, `${f.name} ne partage pas cette liste avec toi.`));
+    const T = new Map(theirs.map(x => [x.id.toLowerCase(), x])), M = new Map(mine.map(x => [x.id.toLowerCase(), x]));
+    const same = [], diff = [], onlyThem = [], onlyMe = [];
+    for (const [k, x] of M) { const y = T.get(k); if (!y) onlyMe.push(x); else if (versions && x.fp && y.fp && x.fp !== y.fp) diff.push({ ...x, theirs: y.fp }); else same.push(x); }
+    for (const [k, y] of T) if (!M.has(k)) onlyThem.push(y);
+    return [h("h3", { style: "margin:6px 0 0;font-size:14px" }, label),
+      sec("En commun", "var(--ok)", same, versions ? x => x.fp : null),
+      versions ? sec("En commun, mais version différente (refusée sur un serveur)", "var(--warn)", diff, x => x.fp + " ≠ " + x.theirs) : null,
+      sec(`${f.name} l'a, toi non`, "var(--info)", onlyThem), sec(`Tu l'as, ${f.name} non`, "var(--dim)", onlyMe)];
+  };
+  return h("div", { class: "cmp" },
+    h("div", { class: "note" }, `Collection de ${f.name} mise à jour ${ago(col.updated) || "jamais"}. Les codes sont ceux affichés en bas de chaque voiture : même code = même fichier pour un serveur.`),
+    part("Voitures", FR.local.cars, col.cars, true), part("Maps", FR.local.tracks, col.tracks, false));
+}
+function frPrivacy(f) {
+  const row = (cat, label) => {
+    const v = f.overrides?.[cat]; const glob = FR.me?.privacy?.[cat] !== false;
+    const sel = h("select", { style: "width:auto;min-width:220px", onchange: e => frAction("/v1/privacy", { friend: f.name, cat, allow: e.target.value === "" ? null : e.target.value === "1" }, "Enregistré") },
+      h("option", { value: "", selected: v === undefined }, `Comme d'habitude (${glob ? "visible" : "caché"})`), h("option", { value: "1", selected: v === true }, "Visible pour " + f.name), h("option", { value: "0", selected: v === false }, "Caché pour " + f.name));
+    return h("div", { class: "srow" }, h("div", { class: "l" }, label), sel);
+  };
+  return h("div", { class: "fx", style: "max-width:680px;display:grid;gap:16px" },
+    fsec("Ce que " + f.name + " voit de toi", "Seuls les noms et les codes de version sont partagés. Le réglage habituel se change dans « Mon compte ».",
+      h("div", null, row("cars", "Ma liste de voitures"), row("tracks", "Ma liste de maps"))),
+    fsec("Amitié", null, h("div", { class: "btnrow" },
+      h("button", { class: "btn", onclick: async () => { if (await confirmBox("Retirer " + f.name, `Retirer ${f.name} de tes amis ?`, "Retirer")) { FR.sel = null; frAction("/v1/friends/remove", { name: f.name }, "Ami retiré"); } } }, "Retirer de mes amis"),
+      h("button", { class: "btn danger", onclick: async () => { if (await confirmBox("Bloquer " + f.name, `${f.name} ne pourra plus t'écrire ni voir ta collection.`, "Bloquer")) { FR.sel = null; frAction("/v1/friends/block", { name: f.name }, "Joueur bloqué"); } } }, "Bloquer"))));
+}
+function swt(checked, onchange, disabled) { return h("label", { class: "sw" }, h("input", { type: "checkbox", checked, disabled, onchange }), h("span")); }
+function fsec(title, sub, ...body) { return h("div", { class: "fsec" }, h("div", { class: "fh" }, h("div", null, h("h3", null, title), sub ? h("p", null, sub) : null)), h("div", { class: "fb" }, body)); }
+function frAccount() {
+  const me = FR.me || {}, p = me.profile || {};
+  const draft = { bio: p.bio || "", fav: p.fav || null, stats: p.stats || null, show: Object.assign({ bio: true, fav: true, stats: true }, p.show || {}) };
+  const cars = [...S.cars].filter(c => c.status !== "illisible").sort((a, b) => a.name.localeCompare(b.name));
+  const prev = h("div", { class: "prev" });
+  const drawPrev = () => prev.replaceChildren(h("small", null, "Aperçu : ce que tes amis voient"),
+    profileView(Object.fromEntries(Object.entries({ bio: draft.bio, fav: draft.fav, stats: draft.stats }).filter(([k, v]) => v && draft.show[k])), FR.st.name, true));
+  // voiture preferee
+  const thumb = h("img", { alt: "" });
+  const setThumb = () => { const c = draft.fav && cars.find(x => x.id === draft.fav.id); thumb.style.visibility = c ? "" : "hidden"; if (c) thumb.src = `/img/${TOKEN}/preview/${encodeURIComponent(c.id)}`; };
+  thumb.onerror = () => { thumb.style.visibility = "hidden"; };
+  const fav = h("select", { onchange: () => { const c = cars.find(x => x.id === fav.value); draft.fav = c ? { id: c.id, name: c.name } : null; setThumb(); drawPrev(); } },
+    h("option", { value: "" }, "Aucune"), cars.map(c => h("option", { value: c.id, selected: !!draft.fav && draft.fav.id.toLowerCase() === c.id.toLowerCase() }, c.name)));
+  setThumb();
+  // bio
+  const cnt = h("span", { class: "cnt" }, `${draft.bio.length}/160`);
+  const bio = h("textarea", { maxlength: 160, rows: 3, placeholder: "Ex : touge le dimanche, cherche des potes pour rouler" }); bio.value = draft.bio;
+  bio.addEventListener("input", () => { draft.bio = bio.value; cnt.textContent = `${bio.value.length}/160`; drawPrev(); });
+  // stats
+  const statsBox = h("div", { class: "note" }, "Lecture de tes fichiers AC…");
+  (async () => {
+    try {
+      const [r, loc] = await Promise.all([api("fr_stats"), FR.local ? Promise.resolve({ local: FR.local }) : api("fr_sync", { upload: false })]);
+      FR.local = loc.local;
+      draft.stats = { cars: FR.local.cars.length, tracks: FR.local.tracks.length, records: r.found ? r.records : 0, driven_tracks: r.found ? r.driven_tracks : 0,
+        recent: r.found ? r.laps.slice(0, 10) : [] };
+      statsBox.replaceChildren(h("div", { class: "statmini" }, [["Voitures", draft.stats.cars], ["Maps", draft.stats.tracks], ["Records", draft.stats.records], ["Circuits", draft.stats.driven_tracks]].map(([l, v]) => h("div", null, h("b", null, fmt(v)), h("small", null, l)))),
+        r.found ? null : h("div", { class: "note", style: "margin-top:6px" }, "Aucun record trouvé dans Documents › Assetto Corsa › personalbest.ini."));
+      drawPrev();
+    } catch (e) { statsBox.textContent = "Stats indisponibles pour l'instant."; }
+  })();
+  const shown = k => h("span", { class: "shw" }, "Afficher", swt(draft.show[k], e => { draft.show[k] = e.target.checked; drawPrev(); }));
+  const saveBtn = h("button", { class: "btn primary", disabled: FR.offline, onclick: async () => {
+    const profile = { bio: draft.bio.trim(), fav: draft.fav, show: draft.show }; if (draft.stats) profile.stats = draft.stats;
+    saveBtn.disabled = true; const r = await frAction("/v1/profile", { profile }, "Profil enregistré"); saveBtn.disabled = FR.offline; if (r) FR.me = r;
+  } }, "Enregistrer le profil");
+  drawPrev();
+  const privRow = (cat, label) => h("div", { class: "srow" }, h("div", { class: "l" }, label, h("small", null, "Tous tes amis, sauf réglage par ami")),
+    swt(me.privacy?.[cat] !== false, async e => { const r = await frAction("/v1/privacy", { [cat]: e.target.checked }, "Enregistré"); if (r) FR.me = r; }, FR.offline));
+  return h("div", { class: "frr" }, h("div", { class: "hd" }, avatar(FR.st.name, !FR.offline), h("div", null, h("h2", null, FR.st.name), h("div", { class: "note" }, "Mon compte"))),
+    h("div", { class: "bd fx" }, h("div", { style: "max-width:980px;display:grid;gap:16px" },
+      me.recovery === false ? h("div", { class: "warnbox", style: "margin:0" }, h("b", null, "Pas de code de récupération"), h("p", { style: "margin:4px 0 8px" }, "Sans lui, un mot de passe oublié = compte perdu."), h("button", { class: "btn", onclick: frNewRecovery }, "Créer mon code de récupération")) : null,
+      fsec("Mon code ami", "Donne-le à un pote : il le tape dans « Ajouter » et t'envoie une demande.",
+        h("div", { class: "btnrow", style: "align-items:center" }, h("code", { class: "fcode" }, me.code || "…"), h("button", { class: "btn", onclick: () => copyText(me.code) }, "Copier")),
+        h("div", { class: "srow" }, h("div", { class: "l" }, "Apparaître dans la recherche", h("small", null, "Sinon, on ne peut t'ajouter qu'avec ton code")),
+          swt(me.searchable !== false, async e => { const r = await frAction("/v1/profile", { searchable: e.target.checked }, "Enregistré"); if (r) FR.me = r; }, FR.offline))),
+      fsec("Mon profil", "Choisis ce que tes amis voient. L'aperçu se met à jour pendant que tu modifies.",
+        h("div", { class: "pedit" },
+          h("div", { style: "display:grid;gap:14px" },
+            h("div", { class: "fld" }, h("div", { class: "lb" }, "Voiture préférée", shown("fav")), h("div", { class: "favpick" }, thumb, fav)),
+            h("div", { class: "fld" }, h("div", { class: "lb" }, "Bio", cnt, shown("bio")), bio),
+            h("div", { class: "fld" }, h("div", { class: "lb" }, "Stats Assetto Corsa", shown("stats")), statsBox),
+            h("div", null, saveBtn)),
+          prev)),
+      fsec("Ce que mes amis voient", "Seuls les noms et les codes de version sont partagés, jamais tes fichiers.",
+        h("div", null, privRow("cars", "Ma liste de voitures"), privRow("tracks", "Ma liste de maps"))),
+      fsec("Collection", "Envoyée toute seule quand elle change, pour que tes amis puissent comparer.",
+        h("div", null, h("button", { class: "btn", disabled: FR.offline, onclick: async () => { try { const r = await api("fr_sync", { upload: true }); FR.local = r.local; toast(r.upload.sent ? "Collection envoyée" : r.upload.unchanged ? "Déjà à jour" : "Serveur injoignable", !r.upload.sent && !r.upload.unchanged); } catch (e) { toast(e.message, true); } } }, "Envoyer ma collection maintenant"))),
+      fsec("Sécurité", null,
+        frPwBox(),
+        h("div", { class: "btnrow" },
+          h("button", { class: "btn", disabled: FR.offline, onclick: frNewRecovery }, "Nouveau code de récupération"),
+          h("button", { class: "btn", onclick: async () => { FR.st = await api("fr_logout"); FR.friends = []; FR.me = null; FR.msgs = {}; FR.cols = {}; FR.profiles = {}; FR.synced = false; frBadge(); renderMain(); } }, "Se déconnecter"),
+          h("button", { class: "btn", disabled: FR.offline, onclick: async () => { if (await confirmBox("Déconnecter partout", "Tous les PC connectés à ton compte seront déconnectés, celui-ci aussi.", "Déconnecter partout")) { await frCall("POST", "/v1/logout_all"); FR.st = await api("fr_status"); renderMain(); } } }, "Déconnecter partout"),
+          h("button", { class: "btn danger", disabled: FR.offline, onclick: frDeleteAccount }, "Supprimer mon compte"))))));
+}
+function frPwBox() {
+  const old = h("input", { type: "password", placeholder: "Mot de passe actuel" }), nw = h("input", { type: "password", placeholder: "Nouveau (8 caractères min.)" });
+  return h("div", { class: "fld" }, h("div", { class: "lb" }, "Changer de mot de passe"), h("div", { style: "display:grid;grid-template-columns:1fr 1fr auto;gap:8px" }, old, nw, h("button", { class: "btn", disabled: FR.offline, onclick: async () => {
+    try { const r = await frCall("POST", "/v1/password", { old: old.value, new: nw.value }); if (r) { old.value = nw.value = ""; toast("Mot de passe changé. Tes autres PC sont déconnectés."); } } catch (e) { toast(e.message, true); } } }, "Changer")));
+}
+async function showRecoveryCode(code) {
+  const ck = h("input", { type: "checkbox" });
+  const btn = h("button", { class: "btn primary", disabled: true }, "Continuer");
+  ck.addEventListener("change", () => btn.disabled = !ck.checked);
+  await new Promise(res => {
+    const ov = h("div", { class: "ov" }, h("div", { class: "md" }, h("h4", null, "Ton code de récupération"), h("div", { class: "mb" },
+      h("p", null, "Note-le quelque part (papier, gestionnaire de mots de passe). Si tu oublies ton mot de passe, c'est le seul moyen de récupérer ton compte. Il ne sera plus jamais affiché."),
+      h("code", { class: "fcode big" }, code),
+      h("p", null, h("button", { class: "btn", onclick: () => copyText(code) }, "Copier"), " ", h("button", { class: "btn ghost", onclick: () => downloadText("AC Car Tuner - code de recuperation.txt", "Code de récupération AC Car Tuner (" + (FR.st?.name || "") + ") :\r\n" + code + "\r\n") }, "Enregistrer en fichier")),
+      h("label", { class: "ck", style: "display:flex;gap:8px;align-items:center" }, ck, "Je l'ai noté")),
+      h("div", { class: "ma" }, btn)));
+    btn.onclick = () => { ov.remove(); res(); };
+    document.body.append(ov);
+  });
+}
+async function frNewRecovery() {
+  const pw = h("input", { type: "password", placeholder: "Mot de passe", "data-auto": 1 });
+  const ok = await modal({ title: "Nouveau code de récupération", body: [h("p", null, "L'ancien code ne marchera plus. Confirme avec ton mot de passe."), pw],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Créer", kind: "primary", value: true }] });
+  if (!ok) return;
+  try { const r = await frCall("POST", "/v1/recovery/new", { password: pw.value }); if (r) { await showRecoveryCode(r.recovery_code); FR.me = await frCall("GET", "/v1/me") || FR.me; renderMain(); } } catch (e) { toast(e.message, true); }
+}
+async function frDeleteAccount() {
+  const pw = h("input", { type: "password", placeholder: "Mot de passe", "data-auto": 1 });
+  const ok = await modal({ title: "Supprimer mon compte", body: [h("p", null, "Ton compte, tes amis, tes messages et ta collection sont effacés du serveur. Tes voitures et tes presets restent sur ton PC."), pw],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Supprimer", kind: "danger", value: true }] });
+  if (!ok) return;
+  try { const r = await frCall("POST", "/v1/delete_account", { password: pw.value }); if (r) { FR.st = await api("fr_status"); FR.friends = []; FR.me = null; toast("Compte supprimé"); renderMain(); frBadge(); } } catch (e) { toast(e.message, true); }
+}
+function frAuthBox() {
+  let mode = "login";
+  const box = h("div", { class: "card frauth" });
+  const draw = () => {
+    const name = h("input", { type: "text", maxlength: 20, autocomplete: "username" }), pw = h("input", { type: "password", autocomplete: mode === "login" ? "current-password" : "new-password" }),
+      pw2 = h("input", { type: "password", autocomplete: "new-password" }), code = h("input", { type: "text", placeholder: "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", spellcheck: "false" });
+    const go = async () => {
+      if (mode !== "login" && pw.value !== pw2.value) return toast("Les deux mots de passe sont différents.", true);
+      try {
+        const r = await api("fr_auth", { mode, name: name.value, password: pw.value, code: code.value });
+        FR.st = await api("fr_status");
+        if (r.recovery_code) await showRecoveryCode(r.recovery_code);
+        FR.me = r; FR.authEl = null; FR.synced = false;
+        toast(mode === "register" ? "Compte créé. Bienvenue " + r.name + " !" : mode === "recover" ? "Nouveau mot de passe enregistré" : "Connecté");
+        await frRefresh(); renderMain();
+      } catch (e) { toast(e.message, true); }
+    };
+    [name, pw, pw2, code].forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
+    const sw = (m, label) => h("button", { class: "btn ghost", onclick: () => { mode = m; draw(); } }, label);
+    box.replaceChildren(h("div", null, h("h2", null, { login: "Amis", register: "Créer un compte", recover: "Mot de passe oublié" }[mode]),
+      h("p", { class: "note" }, mode === "recover" ? "Entre ton pseudo, le code de récupération reçu à la création du compte et un nouveau mot de passe."
+        : "Facultatif. Compare tes voitures avec tes potes, discute et partagez vos presets. Sans compte, l'app marche exactement pareil."),
+      h("label", null, "Pseudo"), name,
+      mode === "recover" ? [h("label", null, "Code de récupération"), code] : null,
+      h("label", null, mode === "login" ? "Mot de passe" : "Nouveau mot de passe (8 caractères min.)"), pw,
+      mode !== "login" ? [h("label", null, "Confirmer le mot de passe"), pw2] : null,
+      h("div", { style: "display:flex;gap:8px;margin-top:18px;align-items:center;flex-wrap:wrap" },
+        h("button", { class: "btn primary", onclick: go }, { login: "Se connecter", register: "Créer mon compte", recover: "Changer le mot de passe" }[mode]),
+        mode === "login" ? [sw("register", "Créer un compte"), sw("recover", "Mot de passe oublié ?")] : sw("login", "J'ai déjà un compte")),
+    ));
+    setTimeout(() => name.focus(), 50);
+  };
+  draw(); return box;
+}
+setInterval(() => {
+  if (!FR.st?.logged) return;
+  FR.poll++;
+  if (S.page === "friends" && FR.sel && FR.view === "chat" && !FR.offline) frLoadMsgs(false);
+  if (FR.poll % (S.page === "friends" ? 4 : 12) === 0) {
+    const wasOff = FR.offline;
+    frRefresh().then(() => {
+      if (S.page !== "friends") return;
+      if (wasOff !== FR.offline && !document.querySelector(".ov") && !document.activeElement?.matches?.("input,textarea,select")) renderMain(); else frListRefresh();
+    });
+  }
+}, 5000);
 /* ---------- nouveautes apres une mise a jour ---------- */
 function vcmp(a, b) { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }
 async function showNews(news, from, cur) {
@@ -1734,6 +2250,10 @@ async function init() {
   $("#helpBtn").addEventListener("click", showHelp);
   $("#homeBtn").addEventListener("click", goHome);
   $("#homeBtn2").addEventListener("click", goHome);
+  $("#friendsBtn").addEventListener("click", goFriends);
+  const side = off => { document.body.classList.toggle("side-off", off); setTimeout(() => { window.dispatchEvent(new Event("resize")); }, 300); };
+  side(!!PREFS.sideOff);
+  $("#sideBtn").addEventListener("click", () => { PREFS.sideOff = !PREFS.sideOff; side(PREFS.sideOff); savePrefs(); });
   $("#verBtn").addEventListener("click", e => { e.stopPropagation(); versionMenu(); });
   matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", () => { if (PREFS.theme === "auto") applyPrefs(); });
   const ping = () => api("ping").catch(() => { }); ping(); setInterval(ping, 15000);
@@ -1742,7 +2262,8 @@ async function init() {
   $("#impBtn").addEventListener("click", importBox);
   $("#rescanBtn").addEventListener("click", async e => { const b = e.currentTarget; b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); try { applyInit(await api("rescan")); toast("Liste à jour"); } catch (e) { toast(e.message, true); } });
   window.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !document.querySelector(".ov")) { e.preventDefault(); $("#q").focus(); $("#q").select(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b" && !document.querySelector(".ov")) { e.preventDefault(); $("#sideBtn").click(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !document.querySelector(".ov")) { if (PREFS.sideOff) $("#sideBtn").click(); e.preventDefault(); $("#q").focus(); $("#q").select(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !document.querySelector(".ov") && S.cur && dirty()) { e.preventDefault(); doApply(); }
   });
   setupDrop();
@@ -1756,6 +2277,7 @@ async function init() {
   else if (S.version && PREFS.seenVersion !== S.version && PREFS.news !== false) await showNews(S.news, PREFS.seenVersion, S.version);
   if (S.version && PREFS.seenVersion !== S.version) { PREFS.seenVersion = S.version; savePrefs(); }
   if (PREFS.autoUpdate !== false) setTimeout(() => checkUpdate(false), 1200);
+  setTimeout(() => frRefresh(), 1500);
 }
 function applyInit(d) {
   S.cars = d.cars; S.presets = d.presets; S.ac_path = d.ac_path; S.guided = d.guided || S.guided; S.detected = d.detected || []; S.found = d.found;

@@ -141,7 +141,7 @@ impl Service {
                 out.insert("seenVersion".into(), Value::String(v.clone()));
             }
         }
-        for k in ["confirmApply", "autoUpdate", "v2", "intro", "news"] {
+        for k in ["confirmApply", "autoUpdate", "v2", "intro", "news", "sideOff"] {
             if let Some(Value::Bool(b)) = raw.get(k) {
                 out.insert(k.into(), Value::Bool(*b));
             }
@@ -170,7 +170,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news", "sideOff"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }
@@ -189,6 +189,19 @@ impl Service {
     }
     fn rows(&mut self) -> Value {
         Value::Array((0..self.cars.len()).map(|i| self.car_row(i)).collect())
+    }
+
+    /// (dossier, nom affiche, data.acd) de chaque voiture lisible, pour la collection des amis.
+    pub fn collection_list(&mut self) -> Vec<(String, String, PathBuf)> {
+        let mut out = vec![];
+        for i in 0..self.cars.len() {
+            if self.cars[i].unreadable {
+                continue;
+            }
+            let n = self.info(i).name;
+            out.push((self.cars[i].id.clone(), n, self.cars[i].live()));
+        }
+        out
     }
 
     pub fn api_init(&mut self, _b: &Value) -> AR {

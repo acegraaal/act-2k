@@ -6,6 +6,7 @@
 mod api;
 mod car;
 mod core;
+mod friends;
 mod platform;
 mod update;
 mod util;
@@ -100,6 +101,10 @@ fn json_resp(req: tiny_http::Request, code: u16, v: &Value) {
     respond(req, code, serde_json::to_vec(v).unwrap_or_default(), "application/json; charset=utf-8", &[]);
 }
 
+fn data_root(sh: &Arc<Shared>) -> PathBuf {
+    sh.svc.lock().unwrap_or_else(|p| p.into_inner()).store.root.clone()
+}
+
 fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError> {
     use api::ApiError as E;
     match name {
@@ -139,6 +144,35 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 std::process::exit(0);
             });
             return Ok(json!({"version": v}));
+        }
+        "fr_status" => return Ok(friends::status(&data_root(sh))),
+        "fr_health" => return Ok(friends::health(&data_root(sh))),
+        "fr_server" => return friends::set_server(&data_root(sh), b.get("url").and_then(|v| v.as_str()).unwrap_or("")).map_err(E),
+        "fr_auth" => {
+            let g = |k: &str| b.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            return friends::auth(&data_root(sh), &g("mode"), g("name").trim(), &g("password"), &g("code")).map_err(E);
+        }
+        "fr_logout" => return Ok(friends::logout(&data_root(sh))),
+        "fr_stats" => return Ok(friends::ac_stats()),
+        "fr" => {
+            let g = |k: &str| b.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let body = b.get("body").cloned().filter(|v| v.is_object()).unwrap_or(json!({}));
+            return friends::call(&data_root(sh), &g("method"), &g("path"), &body).map_err(E);
+        }
+        "fr_sync" => {
+            // liste locale (sous verrou), codes de version calcules ensuite sans bloquer l'app
+            let (root, ac, list) = {
+                let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                let list = s.collection_list();
+                (s.store.root.clone(), s.ac_path.clone(), list)
+            };
+            let cars: Vec<Value> = list
+                .into_iter()
+                .map(|(id, name, live)| json!({"id": id, "name": name, "fp": if live.is_file() { util::code_of_md5(&util::file_md5(&live)) } else { String::new() }}))
+                .collect();
+            let coll = json!({"cars": cars, "tracks": friends::tracks(&ac)});
+            let up = if b.get("upload").and_then(|v| v.as_bool()).unwrap_or(true) { friends::sync_collection(&root, &coll) } else { json!({}) };
+            return Ok(json!({"local": coll, "upload": up}));
         }
         "open_url" => {
             platform::open_url(b.get("url").and_then(|v| v.as_str()).unwrap_or(""));

@@ -3,6 +3,16 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.1.0]
++ Nouveau : les Amis (facultatif). Crée un compte avec un pseudo, ajoute tes potes par pseudo ou avec leur code ami.
++ Profil : voiture préférée, bio et stats Assetto Corsa (records perso, circuits roulés). Chaque bloc peut être masqué.
++ Compare ta collection avec celle d'un ami : voitures et maps en commun, versions différentes (refusées sur un serveur), ce qu'il a et pas toi.
++ Discussion privée avec partage de presets : ton pote les installe en un clic.
++ Confidentialité réglable en général et ami par ami. Possibilité de ne pas apparaître dans la recherche.
++ Code de récupération donné à la création du compte, en cas de mot de passe oublié.
++ Bouton tout à gauche (ou Ctrl+B) pour masquer la liste des voitures : la page prend toute la largeur.
+- Si le serveur d'amis est éteint, l'app marche normalement et affiche les dernières infos connues.
+
 ## [2.0.8]
 + Nouvelle carte « Transmission » dans l'Assistant : passe une voiture en propulsion, traction ou 4 roues motrices. Le différentiel et les barres antiroulis sont adaptés tout seuls pour qu'elle reste conduisible.
 + 4 roues motrices : répartition du couple réglable de 20 à 60 % à l'avant. Sur une voiture déjà en 4x4, la carte change seulement la répartition.
