@@ -11,12 +11,14 @@ pub const DEFAULT_SERVER: &str = "https://ra.tail0456e1.ts.net";
 
 /// Routes autorisees vers le serveur (methode, chemin).
 const ROUTES: &[(&str, &str)] = &[
+    ("POST", "/v1/wait"),
     ("POST", "/v1/rename"),
     ("POST", "/v1/admin/rename"),
     ("POST", "/v1/sync"),
     ("POST", "/v1/proposals"),
     ("POST", "/v1/proposals/add"),
     ("POST", "/v1/proposals/request"),
+    ("POST", "/v1/proposals/ask"),
     ("POST", "/v1/proposals/answer"),
     ("POST", "/v1/proposals/remove"),
     ("POST", "/v1/groups"),
@@ -92,7 +94,7 @@ pub enum Fail {
 fn http(st: &Value, method: &str, path: &str, body: &Value) -> Result<Value, Fail> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(4))
-        .timeout_read(Duration::from_secs(12))
+        .timeout_read(Duration::from_secs(if path == "/v1/wait" { 40 } else { 12 }))
         .timeout_write(Duration::from_secs(12))
         .user_agent(&format!("ACCarTuner/{}", crate::VERSION))
         .build();
@@ -247,8 +249,8 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
             }
             Ok(v)
         }
-        Err(Fail::Api(401, m)) if path != "/v1/password" && path != "/v1/delete_account" => {
-            // session expiree ou revoquee
+        Err(Fail::Api(401, m)) if m.contains("session") || m.contains("non connecté") || m.contains("suspendu") => {
+            // session expiree, revoquee ou compte suspendu (un mauvais mot de passe ne deconnecte pas)
             let o = st.as_object_mut().unwrap();
             o.remove("token");
             save(root, &st);
@@ -461,7 +463,7 @@ fn finish(root: &Path, key: &str, res: Result<Value, String>) {
     job_set(key, p);
     let j = jobs().lock().unwrap().get(key).cloned().unwrap_or(json!({}));
     let mut h = history(root).as_array().cloned().unwrap_or_default();
-    h.insert(0, json!({"kind": j["kind"], "car": j["car"], "peer": j.get("to").or(j.get("from")).cloned().unwrap_or(Value::Null),
+    h.insert(0, json!({"kind": j["kind"], "car": j["car"], "car_id": j["car_id"], "peer": j.get("to").or(j.get("from")).cloned().unwrap_or(Value::Null),
                        "size": j["total"], "status": phase, "msg": j.get("msg").cloned().unwrap_or(Value::Null), "place": j.get("place").cloned().unwrap_or(Value::Null),
                        "installed": j.get("installed").cloned().unwrap_or(Value::Null), "started": j["started"], "ended": now_s()}));
     h.truncate(200);
@@ -561,7 +563,7 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
         return json!({"key": key, "already": true});
     }
     jobs().lock().unwrap().remove(&key);
-    job_set(&key, json!({"key": key, "kind": "send", "to": to, "car": car_name, "phase": "zip", "done": 0, "total": 0, "at": now_s()}));
+    job_set(&key, json!({"key": key, "kind": "send", "to": to, "car": car_name, "car_id": car_id, "phase": "zip", "done": 0, "total": 0, "at": now_s()}));
     let k2 = key.clone();
     std::thread::spawn(move || {
         let st = load(&root);
@@ -623,7 +625,8 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
                 }
                 progress(&k2, off, size);
             }
-            agent(120)
+            job_set(&k2, json!({"phase": "verify"}));
+            agent(180)
                 .post(&format!("{base}/v1/transfer/finish"))
                 .set("Authorization", &format!("Bearer {tok}"))
                 .send_json(json!({"id": id}))
@@ -713,7 +716,7 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) 
         return json!({"key": key, "already": true});
     }
     jobs().lock().unwrap().remove(&key);
-    job_set(&key, json!({"key": key, "kind": "recv", "id": id, "from": from, "car": car_name, "phase": "download", "done": 0, "total": size, "at": now_s()}));
+    job_set(&key, json!({"key": key, "kind": "recv", "id": id, "from": from, "car": car_name, "car_id": car_id, "phase": "download", "done": 0, "total": size, "at": now_s()}));
     let k2 = key.clone();
     std::thread::spawn(move || {
         let st = load(&root);

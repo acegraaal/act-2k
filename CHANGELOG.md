@@ -3,6 +3,21 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.5.0]
++ Tout arrive en direct : messages, demandes d'ami, envois de voitures. Plus besoin d'attendre ou de recharger.
++ Envoyer une voiture se fait en un clic : choisis ton pote, il clique sur « Installer ». Plus de double validation.
++ Choix des voitures à envoyer avec leurs images, voitures et presets dans la même fenêtre.
++ Comparaison des collections avec les images des voitures, et bouton « Demander » sur celles que ton pote a et pas toi.
++ Profil public ou privé : un bouton dans « Mon compte ». Tes stats AC se mettent à jour toutes seules.
++ « Mon compte » refait : profil en haut, changement de pseudo et de mot de passe dans des fenêtres simples.
+- Ton message s'affiche tout de suite quand tu l'envoies.
+- Un envoi interrompu peut être repris au lieu de rester bloqué. L'étape de vérification après l'envoi est affichée.
+- Un mauvais mot de passe ne te déconnecte plus.
+
+## [2.4.1]
++ Cliquer sur un joueur trouvé par la recherche ouvre sa fiche avec un bouton « Ajouter en ami ». Même bouton dans la fiche joueur de l'admin.
+- On quitte bien l'admin, les transferts et « Mon compte » : bouton Fermer, onglets Messages/Amis, bouton Amis du haut, ou nouveau clic sur l'icône.
+
 ## [2.4.0]
 + Tu peux changer de pseudo dans « Mon compte » (une fois tous les 7 jours). Tes amis, messages et groupes suivent.
 + Sur le profil d'un ami : bouton pour voir sa liste de voitures et comparer avec la tienne.

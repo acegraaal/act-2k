@@ -60,6 +60,69 @@ struct App {
     db: Mutex<Connection>,
     lim: Mutex<Limiter>,
     dir: PathBuf,
+    /// numero d'evenement par joueur : l'app attend dessus (/v1/wait) au lieu d'interroger en boucle
+    ev: Mutex<HashMap<i64, u64>>,
+    cv: std::sync::Condvar,
+}
+fn bump(app: &App, users: &[i64]) {
+    if users.is_empty() {
+        return;
+    }
+    let mut ev = app.ev.lock().unwrap();
+    let n = now() as u64 * 1000 + (std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_millis()).unwrap_or(0) as u64);
+    for u in users {
+        let e = ev.entry(*u).or_insert(0);
+        *e = (*e + 1).max(n);
+    }
+    app.cv.notify_all();
+}
+/// Joueurs concernes par une action (calcule avant de l'executer, pour les groupes supprimes).
+fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
+    let uid = |n: &str| user_id(c, n).ok();
+    let gid = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+    let members = |g: i64| -> Vec<i64> {
+        c.prepare("SELECT user FROM gmembers WHERE grp=?1").and_then(|mut st| st.query_map([g], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default()
+    };
+    let friends = || -> Vec<i64> {
+        c.prepare("SELECT CASE WHEN a=?1 THEN b ELSE a END FROM friends WHERE (a=?1 OR b=?1) AND status='accepted'")
+            .and_then(|mut st| st.query_map([me], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect()))
+            .unwrap_or_default()
+    };
+    let mut out: Vec<i64> = match path {
+        "/v1/messages/send" | "/v1/proposals/add" => uid(s(b, "to")).into_iter().collect(),
+        "/v1/proposals/ask" => uid(s(b, "from")).into_iter().collect(),
+        "/v1/friends/request" => {
+            if !s(b, "code").trim().is_empty() {
+                let code = norm_code(s(b, "code"));
+                let fmt = if code.len() == 8 { format!("{}-{}", &code[..4], &code[4..]) } else { code };
+                c.query_row("SELECT id FROM users WHERE code=?1", [fmt], |r| r.get(0)).ok().into_iter().collect()
+            } else {
+                uid(s(b, "name").trim()).into_iter().collect()
+            }
+        }
+        "/v1/friends/accept" | "/v1/friends/remove" | "/v1/friends/block" => uid(s(b, "name")).into_iter().collect(),
+        "/v1/privacy" => b.get("friend").and_then(|v| v.as_str()).and_then(uid).into_iter().collect(),
+        "/v1/profile" | "/v1/rename" => friends(),
+        p if p.starts_with("/v1/groups/") && p != "/v1/groups/messages" && p != "/v1/groups/create" => {
+            let mut m = members(gid);
+            if p == "/v1/groups/invite" {
+                m.extend(uid(s(b, "name")));
+            }
+            m
+        }
+        p if p.starts_with("/v1/proposals/") => c
+            .query_row("SELECT sender, recipient FROM proposals WHERE id=?1", [gid], |r| Ok(vec![r.get::<_, i64>(0)?, r.get::<_, i64>(1)?]))
+            .unwrap_or_default(),
+        "/v1/transfer/start" => uid(s(b, "to")).into_iter().collect(),
+        p if p.starts_with("/v1/transfer/") => c
+            .query_row("SELECT sender, recipient FROM transfers WHERE id=?1", [gid], |r| Ok(vec![r.get::<_, i64>(0)?, r.get::<_, i64>(1)?]))
+            .unwrap_or_default(),
+        _ => vec![],
+    };
+    out.retain(|x| *x != me);
+    out.sort();
+    out.dedup();
+    out
 }
 
 // --------------------------------------------------------------------------- //
@@ -188,7 +251,7 @@ fn new_recovery(c: &Connection, id: i64) -> R<String> {
 /// Profil public : seuls les blocs que l'utilisateur affiche.
 fn clean_profile(v: &Value) -> Value {
     let show = |k: &str| v.get("show").and_then(|x| x.get(k)).and_then(|x| x.as_bool()).unwrap_or(true);
-    let mut out = json!({"show": {"bio": show("bio"), "fav": show("fav"), "stats": show("stats")}});
+    let mut out = json!({"show": {"bio": show("bio"), "fav": show("fav"), "stats": show("stats")}, "public": v.get("public").and_then(|x| x.as_bool()).unwrap_or(false)});
     out["bio"] = json!(clean_text(v.get("bio").and_then(|x| x.as_str()).unwrap_or(""), 160));
     if let Some(f) = v.get("fav").filter(|f| f.is_object()) {
         out["fav"] = json!({"id": clean_text(s(f, "id"), 120), "name": clean_text(s(f, "name"), 120)});
@@ -328,6 +391,62 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             return bad(429, "trop de requêtes, attends un peu");
         }
     }
+    if path == "/v1/transfer/finish" {
+        // verification du fichier sans bloquer la base (sinon tout le monde attend pendant le calcul)
+        let tid = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+        let (me, row) = {
+            let c = app.db.lock().unwrap();
+            let me = auth(&c, token)?.0;
+            if setting(&c, "maintenance", 0) == 1 && !is_admin(&c, me)? {
+                return Err((503, "Le système d'amis est en maintenance. Réessaie un peu plus tard.".into()));
+            }
+            (me, transfer_row(&c, tid)?)
+        };
+        if row.1 != me || row.7 != "uploading" {
+            return bad(404, "envoi introuvable");
+        }
+        let f = tfile(app, tid);
+        let have = std::fs::metadata(&f).map(|m| m.len() as i64).unwrap_or(0);
+        if have != row.5 {
+            return bad(409, "fichier incomplet");
+        }
+        let mut h = Sha256::new();
+        let mut fh = std::fs::File::open(&f).map_err(|_| (500, "erreur interne du serveur".to_string()))?;
+        std::io::copy(&mut fh, &mut h).map_err(|_| (500, "erreur interne du serveur".to_string()))?;
+        let good = hex::encode(h.finalize()) == row.6;
+        {
+            let c = app.db.lock().unwrap();
+            if !good {
+                delete_transfer(app, &c, tid, "failed");
+                return bad(422, "fichier abîmé pendant l'envoi : recommence");
+            }
+            let t = now();
+            c.execute("UPDATE transfers SET status='ready', expires=?2, updated=?3 WHERE id=?1 AND status='uploading'", params![tid, t + 86400, t]).map_err(db_err)?;
+        }
+        bump(app, &[row.2]);
+        return Ok(json!({"ok": true}));
+    }
+    if path == "/v1/wait" {
+        // attente longue (25 s max) : repond des qu'un evenement concerne ce joueur
+        let me = {
+            let c = app.db.lock().unwrap();
+            auth(&c, token)?.0
+        };
+        let since = b.get("since").and_then(|v| v.as_u64()).unwrap_or(0);
+        let deadline = Instant::now() + Duration::from_secs(25);
+        let mut ev = app.ev.lock().unwrap();
+        loop {
+            let cur = *ev.get(&me).unwrap_or(&0);
+            if since == 0 || cur > since {
+                return Ok(json!({"v": cur.max(1)}));
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(json!({"v": cur.max(since)}));
+            }
+            ev = app.cv.wait_timeout(ev, left).unwrap().0;
+        }
+    }
     let c = app.db.lock().unwrap();
     match (method, path) {
         (Method::Post, "/v1/register") => {
@@ -428,25 +547,33 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
                     }
                 }
             }
-            if *method == Method::Post && path.starts_with("/v1/groups") {
-                gate(&c, me, "groups")?;
-                return groups_route(&c, me, path, b);
+            let aff = if *method == Method::Post { affected(&c, me, path, b) } else { vec![] };
+            let res = (|| {
+                if *method == Method::Post && path.starts_with("/v1/groups") {
+                    gate(&c, me, "groups")?;
+                    return groups_route(&c, me, path, b);
+                }
+                if *method == Method::Post && path.starts_with("/v1/proposals") {
+                    return proposals_route(&c, me, path, b);
+                }
+                if *method == Method::Post && (path.starts_with("/v1/transfer")) {
+                    return transfers_route(app, &c, me, path, b);
+                }
+                if *method == Method::Post && path.starts_with("/v1/admin/") {
+                    return admin_route(app, &c, me, path, b);
+                }
+                authed(app, &c, me, method, path, b)
+            })();
+            if res.is_ok() && !aff.is_empty() && !matches!(path, "/v1/transfers" | "/v1/proposals" | "/v1/groups" | "/v1/sync" | "/v1/search" | "/v1/friends/collection" | "/v1/friends/profile") {
+                drop(c);
+                bump(app, &aff);
             }
-            if *method == Method::Post && path.starts_with("/v1/proposals") {
-                return proposals_route(&c, me, path, b);
-            }
-            if *method == Method::Post && (path.starts_with("/v1/transfer")) {
-                return transfers_route(app, &c, me, path, b);
-            }
-            if *method == Method::Post && path.starts_with("/v1/admin/") {
-                return admin_route(app, &c, me, path, b);
-            }
-            authed(&c, me, method, path, b)
+            res
         }
     }
 }
 
-fn authed(c: &Connection, me: i64, method: &Method, path: &str, b: &Value) -> R<Value> {
+fn authed(app: &App, c: &Connection, me: i64, method: &Method, path: &str, b: &Value) -> R<Value> {
     match (method, path) {
         (Method::Get, "/v1/me") => me_json(c, me),
         (Method::Post, "/v1/logout") => Ok(json!({"ok": true})), // gere par l'appelant (jeton courant)
@@ -517,11 +644,15 @@ fn authed(c: &Connection, me: i64, method: &Method, path: &str, b: &Value) -> R<
         }
         (Method::Post, "/v1/friends/profile") => {
             let other = user_id(c, s(b, "name"))?;
-            if other != me && !are_friends(c, me, other)? {
-                return bad(403, "ce joueur n'est pas dans tes amis");
-            }
             let prof: String = c.query_row("SELECT profile FROM users WHERE id=?1", [other], |r| r.get(0)).map_err(db_err)?;
-            Ok(json!({"name": user_name(c, other)?, "profile": public_profile(&serde_json::from_str::<Value>(&prof).unwrap_or(json!({})))}))
+            let pv = serde_json::from_str::<Value>(&prof).unwrap_or(json!({}));
+            let friend = other == me || are_friends(c, me, other)?;
+            // profil public : visible aussi hors amis (sauf si l'un a bloque l'autre)
+            let blocked = matches!(relation(c, me, other)?, Some((st, _)) if st == "blocked");
+            if !friend && (blocked || !pv["public"].as_bool().unwrap_or(false)) {
+                return Ok(json!({"name": user_name(c, other)?, "private": true}));
+            }
+            Ok(json!({"name": user_name(c, other)?, "profile": public_profile(&pv), "public": pv["public"].as_bool().unwrap_or(false)}))
         }
         (Method::Post, "/v1/search") => {
             let q = s(b, "q").trim();
@@ -594,7 +725,34 @@ fn authed(c: &Connection, me: i64, method: &Method, path: &str, b: &Value) -> R<
         (Method::Get, "/v1/friends") => friends_json(c, me),
         (Method::Post, "/v1/sync") => {
             let groups = if gate(c, me, "groups").is_ok() { groups_list(c, me)? } else { json!([]) };
-            Ok(json!({"me": me_json(c, me)?, "friends": friends_json(c, me)?["friends"].clone(), "groups": groups, "time": now()}))
+            // ce que l'app doit faire toute seule : envoyer ce que tes potes ont demande, recevoir ce que tu as demande
+            let auto_send: Vec<Value> = c
+                .prepare("SELECT p.id, u.name, p.kind, p.item, p.name FROM proposals p JOIN users u ON u.id=p.recipient WHERE p.sender=?1 AND p.status='requested'")
+                .map_err(db_err)?
+                .query_map([me], |r| Ok(json!({"id": r.get::<_, i64>(0)?, "to": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "item": r.get::<_, String>(3)?, "name": r.get::<_, String>(4)?})))
+                .map_err(db_err)?
+                .filter_map(|x| x.ok())
+                .collect();
+            let mut st = c
+                .prepare(
+                    "SELECT DISTINCT t.id,t.sender,t.recipient,t.car_id,t.car_name,t.size,t.sha,t.status,t.created,t.expires FROM transfers t JOIN proposals p
+                     ON p.sender=t.sender AND p.recipient=t.recipient AND p.kind='car' AND p.item=t.car_id AND p.status='accepted' AND p.updated > ?2
+                     WHERE t.recipient=?1 AND t.status='ready'",
+                )
+                .map_err(db_err)?;
+            let rows: Vec<TRow> = st
+                .query_map(params![me, now() - 86400], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)))
+                .map_err(db_err)?
+                .filter_map(|x| x.ok())
+                .collect();
+            drop(st);
+            let mut auto_recv = vec![];
+            for r in rows {
+                auto_recv.push(transfer_json(c, me, r, app)?);
+            }
+            let incoming: i64 = c.query_row("SELECT COUNT(*) FROM transfers WHERE recipient=?1 AND status='ready'", [me], |r| r.get(0)).map_err(db_err)?;
+            Ok(json!({"me": me_json(c, me)?, "friends": friends_json(c, me)?["friends"].clone(), "groups": groups, "time": now(),
+                      "auto_send": auto_send, "auto_recv": auto_recv, "incoming": incoming}))
         }
         (Method::Post, "/v1/friends/request") => {
             gate(c, me, "friends")?;
@@ -1155,7 +1313,7 @@ fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
             let mut st = c
                 .prepare(
                     "SELECT id,sender,kind,item,name,status,created,updated FROM proposals
-                     WHERE ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1)) AND (status IN ('proposed','requested') OR updated > ?3) ORDER BY id",
+                     WHERE ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1)) AND (status IN ('proposed','requested','asked') OR updated > ?3) ORDER BY id",
                 )
                 .map_err(db_err)?;
             let list: Vec<Value> = st
@@ -1167,6 +1325,40 @@ fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
                 .filter_map(|x| x.ok())
                 .collect();
             Ok(json!({"proposals": list}))
+        }
+        "/v1/proposals/ask" => {
+            // demander a un pote une voiture qu'il a (depuis la comparaison)
+            let owner = user_id(c, s(b, "from"))?;
+            if !are_friends(c, me, owner)? {
+                return bad(403, "ce joueur n'est pas dans tes amis");
+            }
+            gate(c, me, "transfers")?;
+            let (item, name) = (clean_text(s(b, "item"), 120), clean_text(s(b, "name"), 120));
+            if item.is_empty() {
+                return bad(400, "voiture invalide");
+            }
+            let open: i64 = c
+                .query_row("SELECT COUNT(*) FROM proposals WHERE sender=?1 AND recipient=?2 AND status IN ('proposed','requested','asked')", params![owner, me], |r| r.get(0))
+                .map_err(db_err)?;
+            if open >= 60 {
+                return bad(429, "trop de demandes en attente pour ce joueur");
+            }
+            let dup: Option<(i64, String)> = c
+                .query_row("SELECT id,status FROM proposals WHERE sender=?1 AND recipient=?2 AND kind='car' AND item=?3 AND status IN ('proposed','requested','asked')", params![owner, me, item], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+                .map_err(db_err)?;
+            if let Some((id, st)) = dup {
+                if st == "proposed" {
+                    c.execute("UPDATE proposals SET status='requested', updated=?2 WHERE id=?1", params![id, t]).map_err(db_err)?;
+                }
+                return Ok(json!({"ok": true, "id": id}));
+            }
+            c.execute(
+                "INSERT INTO proposals(sender,recipient,kind,item,name,status,created,updated) VALUES(?1,?2,'car',?3,?4,'asked',?5,?5)",
+                params![owner, me, item, if name.is_empty() { item.clone() } else { name }, t],
+            )
+            .map_err(db_err)?;
+            Ok(json!({"ok": true, "id": c.last_insert_rowid()}))
         }
         "/v1/proposals/request" => {
             let (snd, rcp, ..) = row(pid)?;
@@ -1186,8 +1378,10 @@ fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
             if accept {
                 gate(c, me, if kind == "car" { "transfers" } else { "chat" })?;
             }
-            c.execute("UPDATE proposals SET status=?2, updated=?3 WHERE id=?1 AND status='requested'", params![pid, if accept { "accepted" } else { "declined" }, t]).map_err(db_err)?;
-            Ok(json!({"ok": true}))
+            let n = c
+                .execute("UPDATE proposals SET status=?2, updated=?3 WHERE id=?1 AND status IN ('requested','asked')", params![pid, if accept { "accepted" } else { "declined" }, t])
+                .map_err(db_err)?;
+            Ok(json!({"ok": true, "changed": n > 0}))
         }
         "/v1/proposals/remove" => {
             let (snd, rcp, ..) = row(pid)?;
@@ -1748,7 +1942,7 @@ fn main() {
         println!("Note-les maintenant : ils ne seront plus affiches.");
         return;
     }
-    let app = Arc::new(App { db: Mutex::new(db), lim: Mutex::new(Limiter { hits: HashMap::new() }), dir });
+    let app = Arc::new(App { db: Mutex::new(db), lim: Mutex::new(Limiter { hits: HashMap::new() }), dir, ev: Mutex::new(HashMap::new()), cv: std::sync::Condvar::new() });
     let server = Arc::new(Server::http(("127.0.0.1", port)).expect("port deja utilise"));
     println!("act-server {VERSION} : http://127.0.0.1:{port}");
     {
@@ -1756,7 +1950,8 @@ fn main() {
         std::thread::spawn(move || maintenance(&a));
     }
     let mut workers = vec![];
-    for _ in 0..4 {
+    // assez de threads pour les attentes longues (/v1/wait) de tous les joueurs connectes
+    for _ in 0..64 {
         let (s, a) = (server.clone(), app.clone());
         workers.push(std::thread::spawn(move || loop {
             if let Ok(req) = s.recv() {

@@ -436,7 +436,7 @@ fn main() {
     });
     let _ = std::fs::write(store.root.join("instance.port"), port.to_string());
     let server = Arc::new(server);
-    for _ in 0..4 {
+    for _ in 0..16 {
         let (srv, sh) = (server.clone(), sh.clone());
         std::thread::spawn(move || {
             for req in srv.incoming_requests() {

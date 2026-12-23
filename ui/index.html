@@ -255,6 +255,55 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .mprev{background:var(--bg);border-radius:var(--r);padding:20px;display:flex;justify-content:center}
 .sendcar{font-size:12px;padding:5px 10px}
 @media (max-width:1200px){.usplit{grid-template-columns:1fr}.pstats.tiles{grid-template-columns:repeat(2,1fr)}}
+.phero{position:relative;border-radius:var(--r);overflow:hidden;background:linear-gradient(135deg,var(--panel2),var(--panel));border:1px solid var(--line);min-height:96px;display:flex;align-items:flex-end}
+.phero.has{min-height:170px}
+.phero .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5}
+.phero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--panel) 0%,transparent 70%);pointer-events:none}
+.phero .in{position:relative;z-index:1;display:flex;align-items:center;gap:14px;padding:16px 18px}
+.phero .av{width:52px;height:52px;font-size:20px;border:3px solid var(--panel)}
+.phero h2{margin:0;font-size:20px}
+.phero .fv{color:var(--text2);font-size:13px;margin-top:2px}
+.pbio{white-space:pre-wrap;line-height:1.6;padding:2px 4px;color:var(--text)}
+.laps.card{padding:12px 14px}
+.fcode.sm{font-size:13px;padding:3px 8px}
+.srow .l small code{font-size:12.5px}
+.cmp details[open]>.cgrid2{animation:fadein .15s ease}
+.cgrid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;padding:12px;border-top:1px solid var(--line);max-height:520px;overflow:auto}
+.ccard{background:var(--panel2);border:1px solid var(--line2);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.ccard .cimg{aspect-ratio:16/9;background:var(--inset);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ccard .cimg img{width:100%;height:100%;object-fit:cover}
+.ccard .cimg img.logo{width:44%;height:auto;object-fit:contain;opacity:.85}
+.ccard .cimg .ini{font-size:20px;font-weight:800;color:var(--muted);letter-spacing:.04em}
+.ccard .cn{padding:8px 10px;display:grid;gap:2px}
+.ccard .cn b{font-size:12.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ccard .cn small{color:var(--muted);font-size:11px;font-family:ui-monospace,Consolas,monospace}
+.msg.pending{opacity:.6}
+.cthumb{width:72px;aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:var(--inset);flex:none;display:flex;align-items:center;justify-content:center}
+.cthumb img{width:100%;height:100%;object-fit:cover}
+.cthumb img.logo{width:46%;height:auto;object-fit:contain;opacity:.85}
+.cthumb span{font-weight:800;color:var(--muted);font-size:13px;letter-spacing:.04em}
+.cthumb.sm{width:64px}
+.cthumb.wide{width:100%;border-radius:0}
+.cthumb.wide span{font-size:22px}
+.deals .dl{display:grid;gap:8px;background:none;border:0}
+.deals .deal{border:1px solid var(--line);border-radius:10px;align-items:center}
+.deals .deal .a{margin:0;flex:none}
+.sendhd{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.sendhd .cthumb{width:120px}
+.sendhd b{display:block}
+.flpick{display:flex;flex-wrap:wrap;gap:8px}
+.fpk{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer;transition:border-color .15s,background .15s}
+.fpk.on{border-color:var(--accent);background:var(--accent-soft)}
+.pkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:52vh;overflow:auto;padding:2px}
+.pcard{position:relative;display:grid;gap:6px;padding:6px;border-radius:10px;border:1px solid var(--line2);background:var(--panel2);color:var(--text);cursor:pointer;text-align:left;transition:border-color .15s,transform .15s}
+.pcard:hover{transform:translateY(-1px)}
+.pcard .cthumb{width:100%}
+.pcard .pn{font-size:12.5px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcard .tag{justify-self:start}
+.pcard .chk{position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;opacity:0;transform:scale(.6);transition:.15s}
+.pcard.on{border-color:var(--accent)}
+.pcard.on .chk{opacity:1;transform:none}
+.btn.sm{padding:3px 9px;font-size:11.5px;justify-self:start;margin-top:4px}
 .txpill{border-color:var(--accent);color:var(--accent-t)}
 .txpill span{font-variant-numeric:tabular-nums}
 .pb.zip i{background:repeating-linear-gradient(45deg,var(--accent),var(--accent) 8px,color-mix(in srgb,var(--accent) 60%,transparent) 8px,color-mix(in srgb,var(--accent) 60%,transparent) 16px);background-size:22px 22px;animation:stripes .8s linear infinite}
@@ -1918,8 +1967,43 @@ const FR = { busy: {}, again: {}, ltab: "msgs", counts: { msgs: 0, reqs: 0 }, lo
 const ago = t => { if (!t) return ""; const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? "à l'instant" : s < 3600 ? `il y a ${Math.round(s / 60)} min` : s < 86400 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} j`; };
 const hhmm = t => new Date(t * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const avatar = (n, online, sm) => h("div", { class: "av" + (sm ? " sm" : ""), style: `background:hsl(${[...n].reduce((a, c) => a + c.charCodeAt(0) * 7, 0) % 360} 55% 55%)` }, n[0].toUpperCase(), online !== undefined ? h("i", { class: online ? "on" : "" }) : null);
+function frLoggedOut(msg) {
+  if (!FR.st?.logged) return;
+  FR.st = { ...FR.st, logged: false }; FR.loaded = false; FR.friends = []; FR.groups = []; FR.me = null; FR.authEl = null;
+  frBadge(); toast(/suspendu/i.test(msg) ? "Ton compte est suspendu." : "Tu as été déconnecté : reconnecte-toi.", true);
+  if (S.page === "friends") renderMain();
+}
+async function frWaitLoop() {
+  if (FR.waiting || FR.waitLoop || FR.noWait) return; FR.waiting = FR.waitLoop = true;
+  let since = 0;
+  try {
+    while (FR.st?.logged && FR.loaded) {
+      let r = null;
+      try { r = await frCall("POST", "/v1/wait", { since }); } catch (e) { if (/inconnue/i.test(e.message)) { FR.noWait = true; break; } r = null; }
+      if (!FR.st?.logged) break;
+      if (!r) { FR.waiting = false; await new Promise(res => setTimeout(res, 5000)); FR.waiting = true; continue; }
+      const v = r.v || 0;
+      if (since && v > since) frOnEvent();
+      since = Math.max(since, v);
+    }
+  } finally { FR.waiting = FR.waitLoop = false; }
+}
+let evT = 0;
+function frOnEvent() {
+  clearTimeout(evT);
+  evT = setTimeout(async () => {
+    await frRefresh();
+    if (S.page !== "friends") return;
+    frListRefresh(); frMeRefresh();
+    if (FR.sel && FR.view === "chat") { frLoadMsgs(false); frLoadDeals(FR.sel); }
+    if (FR.gsel && FR.view === "gchat") frLoadGMsgs(false);
+    if (FR.view === "tx") frTxLoad();
+  }, 120);
+}
 async function frCall(method, path, body = {}) {
-  const r = await api("fr", { method, path, body });
+  let r;
+  try { r = await api("fr", { method, path, body }); }
+  catch (e) { if (/^(non connecté|session expirée|compte suspendu)/i.test(e.message)) frLoggedOut(e.message); throw e; }
   if (r && r.offline) { FR.offline = true; FR.why = r.why; FR.cache = r.cache; return null; }
   FR.offline = false;
   if (r && r.maintenance) { const was = FR.maint; FR.maint = r.message || ""; if (was === null && S.page === "friends") renderMain(); return null; }
@@ -1936,9 +2020,10 @@ async function frRefresh() {
       const r = await frCall("POST", "/v1/sync");
       const d = r || frCache("sync");
       if (d) { FR.me = d.me || FR.me; FR.friends = d.friends || []; FR.groups = d.groups || []; FR.loaded = true; }
+      if (r) { frWaitLoop(); frAuto(r); }
       else if (FR.offline) FR.loaded = true;
-      if (!FR.synced && !FR.offline && r) { FR.synced = true; api("fr_sync", { upload: true }).then(x => { FR.local = x.local; if (S.page === "friends" && FR.view === "col") renderMain(); }).catch(() => { }); }
-    } catch (e) { if (/connecté|session|suspendu/i.test(e.message)) { FR.st = await api("fr_status").catch(() => FR.st); toast(e.message, true); } else toast(e.message, true); }
+      if (!FR.synced && !FR.offline && r) { FR.synced = true; api("fr_sync", { upload: true }).then(x => { FR.local = x.local; frAutoStats(); if (S.page === "friends" && FR.view === "col") renderMain(); }).catch(() => { }); }
+    } catch (e) { if (!/connecté|session|suspendu/i.test(e.message) && e.message !== FR.lastErr) { FR.lastErr = e.message; toast(e.message, true); } }
     finally { frBadge(); }
   })();
   try { await FR.refreshing; } finally { FR.refreshing = null; }
@@ -1951,7 +2036,7 @@ function frBadge() {
   const b = $("#friendsBtn .nb"); if (b) { b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "" : "none"; }
 }
 async function goFriends() {
-  if (S.page === "friends") return;
+  if (S.page === "friends") { if (FR.view === "admin" || FR.view === "tx" || FR.view === "account" || FR.sel || FR.gsel) { FR.view = null; FR.sel = null; FR.gsel = null; renderMain(); } return; }
   if (S.cur && dirty() && !await confirmBox("Modifications non appliquées", "Quitter cette voiture sans appliquer les changements ?", "Continuer")) return;
   S.cur = null; S.edits = null; S.saved = ""; S.page = "friends"; FR.enter = true;
   renderList();
@@ -1961,7 +2046,7 @@ async function goFriends() {
 }
 function frSelect(name, view) {
   const f = FR.friends.find(x => x.name === name);
-  FR.gsel = null; FR.sel = name; FR.view = view || (f?.state !== "friend" ? "info" : f.unread ? "chat" : "prof"); renderMain();
+  FR.gsel = null; FR.sel = name; FR.view = view || (!f ? "stranger" : f.state !== "friend" ? "info" : f.unread ? "chat" : "prof"); renderMain();
   if (FR.view === "chat") { frLoadMsgs(true); frLoadDeals(name); } if (FR.view === "col") frLoadCol(); if (FR.view === "prof") frLoadProfile(name);
 }
 async function frLoadMsgs(full) {
@@ -1983,13 +2068,23 @@ async function frLoadMsgs(full) {
   } catch (e) { toast(e.message, true); }
   finally { FR.busy[k] = false; if (FR.again[k]) { FR.again[k] = false; frLoadMsgs(false); } }
 }
+function pendingMsg(text) {
+  let chat = $(".frr .chat");
+  if (!chat) { const bd = $(".frr .bd"); if (!bd) return null; bd.querySelector(".empty")?.remove(); chat = h("div", { class: "chat" }); bd.append(chat); }
+  const el = h("div", { class: "msg mine new pending", "data-pending": text }, text, h("small", null, "envoi…"));
+  chat.append(el); const b = $(".frr .bd"); if (b) b.scrollTo({ top: b.scrollHeight, behavior: "smooth" });
+  return el;
+}
 function chatAppend(full, fresh) {
   const chat = $(".frr .chat"), b = $(".frr .bd");
   if (!full && chat && b) {
     const atEnd = b.scrollHeight - b.scrollTop - b.clientHeight < 80;
     const have = new Set([...chat.querySelectorAll("[data-id]")].map(e => e.dataset.id));
     const add = fresh.filter(x => !have.has(String(x.id)));
-    chat.append(...add.map(x => msgEl(x, true)));
+    for (const x of add) {
+      const p = x.mine && x.kind === "text" ? [...chat.querySelectorAll(".pending")].find(e => e.dataset.pending === x.content) : null;
+      if (p) p.replaceWith(msgEl(x, false)); else chat.append(msgEl(x, true));
+    }
     if (atEnd || add.some(x => x.mine)) b.scrollTo({ top: b.scrollHeight, behavior: "smooth" });
   } else { const bd = $(".frr .bd"); renderMain(); const bb = $(".frr .bd"); if (bb) bb.scrollTop = bb.scrollHeight; }
 }
@@ -2020,7 +2115,7 @@ function frAddBox() {
       try { const r = await frCall("POST", "/v1/search", { q }); list = r ? r.results : []; } catch (e) { }
       if (inp.value.trim() !== q) return;
       res.replaceChildren(...[...(isCode(q) ? [h("div", { class: "fi", onclick: () => req({ code: q }) }, h("div", { class: "av sm" }, "#"), h("div", { class: "t" }, h("b", null, "Code ami " + q.toUpperCase()), h("small", null, "Envoyer une demande")))] : []),
-        ...list.map(x => h("div", { class: "fi", onclick: () => x.state ? frSelect(x.name) : req({ name: x.name }) }, avatar(x.name, undefined, true),
+        ...list.map(x => h("div", { class: "fi", onclick: () => frSelect(x.name) }, avatar(x.name, undefined, true),
           h("div", { class: "t" }, h("b", null, x.name), h("small", null, { friend: "Déjà ami", sent: "Demande envoyée", received: "Veut t'ajouter", blocked: "Bloqué" }[x.state] || "Ajouter en ami")))),
         !list.length && !isCode(q) ? h("div", { class: "note", style: "padding:6px 8px" }, "Aucun joueur trouvé") : null].filter(Boolean));
     }, 250);
@@ -2033,25 +2128,24 @@ function carNameOf(id) { const c = S.cars.find(x => x.id.toLowerCase() === Strin
 function trackNameOf(id) { const t = (FR.local?.tracks || []).find(x => String(id).toLowerCase().startsWith(x.id.toLowerCase())); return t ? t.name + (String(id).length > t.id.length ? " · " + String(id).slice(t.id.length + 1) : "") : id; }
 function profileView(p, name, own) {
   p = p || {};
-  const blocks = [];
-  if (p.fav && p.fav.id) {
-    const local = S.cars.find(c => c.id.toLowerCase() === p.fav.id.toLowerCase());
-    blocks.push(h("div", { class: "card pfav" }, local ? h("img", { src: `/img/${TOKEN}/preview/${encodeURIComponent(local.id)}`, alt: "", onerror: e => e.target.remove() }) : null,
-      h("div", { class: "in" }, h("small", null, "Voiture préférée"), h("b", null, p.fav.name || p.fav.id), !local ? h("div", { class: "note" }, own ? "" : "Tu ne l'as pas") : null)));
-  }
-  if (p.bio) blocks.push(h("div", { class: "card", style: "padding:14px 16px" }, h("small", { class: "note" }, "Bio"), h("p", { style: "margin:4px 0 0;white-space:pre-wrap" }, p.bio)));
+  const local = p.fav?.id ? S.cars.find(c => c.id.toLowerCase() === p.fav.id.toLowerCase()) : null;
+  const hero = h("div", { class: "phero" + (p.fav?.id ? " has" : "") },
+    local ? h("img", { class: "bg", src: `/img/${TOKEN}/preview/${encodeURIComponent(local.id)}`, alt: "", onerror: e => e.target.remove() }) : null,
+    h("div", { class: "in" }, avatar(name, undefined),
+      h("div", { style: "min-width:0" }, h("h2", null, name), p.fav?.id ? h("div", { class: "fv" }, "Voiture préférée : ", h("b", null, p.fav.name || p.fav.id), !local && !own ? h("span", { class: "note" }, " · tu ne l'as pas") : null) : null)));
+  const blocks = [hero];
+  if (p.bio) blocks.push(h("div", { class: "pbio" }, p.bio));
   if (p.stats) {
     const st = p.stats;
-    blocks.push(h("div", { class: "card", style: "padding:14px 16px" }, h("small", { class: "note" }, "Stats Assetto Corsa"),
-      h("div", { class: "pstats" }, [["Voitures", st.cars], ["Maps", st.tracks], ["Records perso", st.records], ["Circuits roulés", st.driven_tracks]].map(([l, v]) => h("div", null, h("b", null, fmt(v || 0)), h("small", null, l)))),
-      st.recent?.length ? h("div", { class: "laps" }, h("small", { class: "note" }, "Derniers records"), st.recent.slice(0, 5).map(l => h("div", null, h("span", null, carNameOf(l.car)), h("span", { class: "note" }, trackNameOf(l.track)), h("b", null, fmtLap(l.ms))))) : null));
+    blocks.push(h("div", { class: "pstats" }, [["Voitures", st.cars], ["Maps", st.tracks], ["Records perso", st.records], ["Circuits roulés", st.driven_tracks]].map(([l, v]) => h("div", null, h("b", null, fmt(v || 0)), h("small", null, l)))));
+    if (st.recent?.length) blocks.push(h("div", { class: "laps card" }, h("small", { class: "note" }, "Derniers records"), st.recent.slice(0, 5).map(l => h("div", null, h("span", null, carNameOf(l.car)), h("span", { class: "note" }, trackNameOf(l.track)), h("b", null, fmtLap(l.ms))))));
   }
-  if (!blocks.length) blocks.push(h("div", { class: "empty" }, own ? "Ton profil est vide : ajoute ta voiture préférée, une bio ou tes stats." : `${name} n'affiche rien sur son profil.`));
+  if (!p.bio && !p.stats && !p.fav?.id) blocks.push(h("div", { class: "note", style: "padding:4px 2px" }, own ? "Ton profil est vide : clique sur « Modifier mon profil »." : `${name} n'a encore rien mis sur son profil (ses stats apparaîtront dès qu'il ouvrira la nouvelle version).`));
   return h("div", { class: "pgrid" }, blocks);
 }
 async function frLoadProfile(n) {
-  try { const r = await frCall("POST", "/v1/friends/profile", { name: n }); FR.profiles[n] = r ? r.profile : (FR.profiles[n] || null); } catch (e) { FR.profiles[n] = null; }
-  if (S.page === "friends" && FR.sel === n && FR.view === "prof") renderMain();
+  try { const r = await frCall("POST", "/v1/friends/profile", { name: n }); FR.profiles[n] = r ? (r.private ? { __private: true } : r.profile) : (FR.profiles[n] || null); } catch (e) { FR.profiles[n] = null; }
+  if (S.page === "friends" && FR.sel === n && (FR.view === "prof" || FR.view === "stranger")) renderMain();
 }
 function frListEl() {
   const fItem = f => h("div", { class: "fi" + (FR.sel === f.name && !FR.gsel ? " on" : ""), onclick: () => frSelect(f.name) },
@@ -2064,7 +2158,7 @@ function frListEl() {
   const grp = (title, list, fn) => list.length ? [h("h5", null, title + " · " + list.length), list.map(fn)] : null;
   const by = st => FR.friends.filter(f => f.state === st);
   const tabs = h("div", { class: "ltabs" }, [["msgs", "Messages", FR.counts.msgs], ["friends", "Amis", FR.counts.reqs]].map(([k, l, n]) =>
-    h("button", { class: FR.ltab === k ? "on" : "", onclick: () => { FR.ltab = k; frListRefresh(true); } }, l, n ? h("span", { class: "u" }, n > 99 ? "99+" : n) : null)));
+    h("button", { class: FR.ltab === k ? "on" : "", onclick: () => { FR.ltab = k; if (["admin", "tx", "account"].includes(FR.view)) { FR.view = null; FR.sel = null; FR.gsel = null; renderMain(); } else frListRefresh(true); } }, l, n ? h("span", { class: "u" }, n > 99 ? "99+" : n) : null)));
   let body;
   if (FR.ltab === "msgs") {
     const conv = [
@@ -2106,9 +2200,9 @@ function frMeEl() {
     h("div", { class: "mel", onclick: () => { FR.sel = null; FR.gsel = null; FR.view = "account"; renderMain(); }, title: "Mon compte, profil et confidentialité" },
       avatar(FR.st.name || "?", !FR.offline), h("div", { class: "t", style: "flex:1;min-width:0" }, h("b", null, FR.st.name), h("div", { class: "note" }, FR.offline ? "Serveur injoignable" : "Mon compte"))),
     h("div", { class: "mtools" },
-      h("button", { class: "icobtn" + (FR.view === "tx" ? " on" : ""), title: "Transferts : envois, réceptions, historique", onclick: () => { FR.sel = null; FR.gsel = null; FR.view = "tx"; renderMain(); frTxLoad(); } },
+      h("button", { class: "icobtn" + (FR.view === "tx" ? " on" : ""), title: "Transferts : envois, réceptions, historique", onclick: () => { FR.sel = null; FR.gsel = null; if (FR.view === "tx") { FR.view = null; return renderMain(); } FR.view = "tx"; renderMain(); frTxLoad(); } },
         h("span", { class: "ic" }, "⇅"), nTx ? h("span", { class: "dotn" }, nTx) : null),
-      FR.me?.admin ? h("button", { class: "icobtn adm" + (FR.view === "admin" ? " on" : ""), title: "Administration", onclick: () => { FR.sel = null; FR.gsel = null; FR.view = "admin"; FR.admin.tab ||= "home"; renderMain(); frAdminLoad(); } }, h("span", { class: "ic" }, "A")) : null));
+      FR.me?.admin ? h("button", { class: "icobtn adm" + (FR.view === "admin" ? " on" : ""), title: "Administration", onclick: () => { FR.sel = null; FR.gsel = null; if (FR.view === "admin") { FR.view = null; return renderMain(); } FR.view = "admin"; FR.admin.tab ||= "home"; renderMain(); frAdminLoad(); } }, h("span", { class: "ic" }, "A")) : null));
 }
 function renderFriends(m) {
   if (!FR.st || (FR.st.logged && !FR.loaded)) { m.replaceChildren(frSkeleton()); return; }
@@ -2134,7 +2228,9 @@ function frRight() {
     h("h3", { style: "margin:0 0 8px;color:var(--text)" }, "Tes amis sur AC Car Tuner"),
     h("p", null, "Choisis une discussion à gauche, ou ajoute un ami dans l'onglet « Amis »."),
     h("p", { class: "note" }, "Pour envoyer une voiture : ouvre la discussion avec ton pote puis « Proposer… », ou utilise « Envoyer à un ami » sur la page de la voiture."))));
-  const f = FR.friends.find(x => x.name === FR.sel); if (!f) { FR.sel = null; return frRight(); }
+  const f = FR.friends.find(x => x.name === FR.sel);
+  if (!f && FR.view === "stranger") return frStranger(FR.sel);
+  if (!f) { FR.sel = null; return frRight(); }
   if (f.state !== "friend") return h("div", { class: "frr" }, h("div", { class: "hd" }, avatar(f.name, undefined), h("h2", null, f.name)), h("div", { class: "bd" },
     h("p", null, f.state === "received" ? `${f.name} veut t'ajouter en ami.` : f.state === "sent" ? `Demande envoyée. ${f.name} doit l'accepter.` : `Tu as bloqué ${f.name}. Il ne peut ni t'écrire ni voir ta collection.`),
     h("div", { style: "display:flex;gap:8px;margin-top:12px" },
@@ -2145,10 +2241,11 @@ function frRight() {
     h("div", { class: "tab" + (FR.view === k ? " on" : ""), onclick: () => frSelect(f.name, k) }, l)));
   const hd = h("div", { class: "hd" }, avatar(f.name, f.online), h("div", null, h("h2", null, f.name), h("div", { class: "note" }, f.online ? "En ligne" : f.last_seen ? "Vu " + ago(f.last_seen) : "")));
   let body, foot = null;
-  if (FR.view === "prof") body = FR.profiles[f.name] === undefined ? h("div", { class: "empty" }, "Chargement…") : [
-    h("div", { class: "btnrow", style: "margin-bottom:14px" }, h("button", { class: "btn primary", onclick: () => frSelect(f.name, "col") }, "Voir sa liste de voitures et comparer"),
-      h("button", { class: "btn", onclick: () => frSelect(f.name, "chat") }, "Discussion")),
-    profileView(FR.profiles[f.name], f.name, false)];
+  if (FR.view === "prof") body = FR.profiles[f.name] === undefined ? h("div", { class: "empty" }, "Chargement…") : h("div", { style: "max-width:760px;display:grid;gap:14px" },
+    FR.profiles[f.name]?.__private ? h("p", { class: "note" }, "Profil indisponible.") : profileView(FR.profiles[f.name], f.name, false),
+    h("div", { class: "btnrow" }, h("button", { class: "btn primary", onclick: () => frSelect(f.name, "chat") }, "Discussion"),
+      h("button", { class: "btn", onclick: () => frSelect(f.name, "col") }, "Comparer nos voitures"),
+      h("button", { class: "btn", onclick: () => sendCarPicker(f.name) }, "Envoyer une voiture")));
   else if (FR.view === "chat") { body = [frDeals(f.name), frChat(f)]; foot = frCompose(f); }
   else if (FR.view === "col") body = frCompare(f);
   else body = frPrivacy(f);
@@ -2190,15 +2287,19 @@ function frCompose(f) {
   const ta = h("textarea", { placeholder: FR.offline ? "Serveur injoignable…" : `Message à ${f.name}…`, maxlength: 2000, disabled: FR.offline });
   const send = async () => {
     const t = ta.value.trim(); if (!t || send.busy) return;
-    send.busy = true; setTimeout(() => send.busy = false, 400);
+    send.busy = true; setTimeout(() => send.busy = false, 300);
     ta.value = "";
-    try { const r = await frCall("POST", "/v1/messages/send", { to: f.name, kind: "text", text: t, nonce: crypto.randomUUID() }); if (!r) { ta.value = t; return toast("Serveur injoignable : message non envoyé.", true); } frLoadMsgs(false); } catch (e) { ta.value = t; toast(e.message, true); }
+    const pend = pendingMsg(t);
+    try {
+      const r = await frCall("POST", "/v1/messages/send", { to: f.name, kind: "text", text: t, nonce: crypto.randomUUID() });
+      if (!r) { pend?.remove(); ta.value = t; return toast("Serveur injoignable : message non envoyé.", true); }
+      frLoadMsgs(false);
+    } catch (e) { pend?.remove(); ta.value = t; toast(e.message, true); }
   };
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
   if (!feat("chat")) { ta.disabled = true; ta.placeholder = "Discussion désactivée pour le moment"; }
   return h("div", { class: "compose" }, ta,
-    h("button", { class: "btn", disabled: FR.offline || (!feat("transfers") && !feat("chat")), title: "Proposer des voitures ou des presets : ton pote choisit ce qu'il veut", onclick: () => frPropose(f.name) }, "Proposer…"),
-    h("button", { class: "btn", disabled: FR.offline || !feat("chat"), title: "Envoyer un de tes presets", onclick: () => frSharePreset(f.name) }, "Partager un preset"),
+    h("button", { class: "btn", disabled: FR.offline || (!feat("transfers") && !feat("chat")), title: "Envoyer des voitures ou des presets", onclick: () => frPropose(f.name) }, "Partager…"),
     h("button", { class: "btn primary", disabled: FR.offline || !feat("chat"), onclick: send }, "Envoyer"));
 }
 async function frSharePreset(to) {
@@ -2215,28 +2316,48 @@ async function frSharePreset(to) {
   } catch (e) { toast(/trop gros/.test(e.message) ? "Ce preset contient la voiture complète, trop lourde pour le chat : utilise « Exporter » et envoie le fichier." : e.message, true); }
 }
 function frCompare(f) {
+  FR.compareWith = f.name;
   const col = FR.cols[f.name];
   if (col === undefined || !FR.local) { if (col === undefined) frLoadCol(); return h("div", { class: "empty" }, "Comparaison en cours…"); }
   if (!col) return h("div", { class: "empty" }, "Collection indisponible pour l'instant.");
-  const sec = (title, color, items, right) => h("details", null, h("summary", null, h("span", { class: "dotc", style: "background:" + color }), title, h("span", { class: "n" }, items.length)),
-    h("div", { class: "rows" }, items.length ? items.map(x => h("div", null, x.name || x.id, right ? h("span", null, right(x)) : h("span", null, x.id))) : h("div", { class: "note" }, "Rien")));
-  const part = (label, mine, theirs, versions) => {
+  const localCar = id => S.cars.find(c => c.id.toLowerCase() === String(id).toLowerCase());
+  const card = (x, mine, note) => {
+    const lc = localCar(x.id);
+    const nm = (lc && lc.name) || x.name || x.id;
+    return h("div", { class: "ccard", title: nm + " · " + x.id },
+      carThumb(x.id, nm, "wide"),
+      h("div", { class: "cn" }, h("b", null, nm), note ? h("small", null, note) : null,
+        !mine && FR.compareWith ? h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: async e => { e.target.disabled = true;
+          try { const r = await frCall("POST", "/v1/proposals/ask", { from: FR.compareWith, item: x.id, name: x.name || x.id }); if (r) { e.target.textContent = "Demandée"; toast("Demande envoyée à " + FR.compareWith); } else e.target.disabled = false; } catch (err) { toast(err.message, true); e.target.disabled = false; } } }, "Demander") : null));
+  };
+  const sec = (title, color, items, mine, note, open) => h("details", open ? { open: true } : null, h("summary", null, h("span", { class: "dotc", style: "background:" + color }), title, h("span", { class: "n" }, items.length)),
+    items.length ? h("div", { class: "cgrid2" }, items.slice(0, 600).map(x => card(x, mine, note ? note(x) : ""))) : h("div", { class: "note", style: "padding:12px 14px" }, "Rien"));
+  const part = (label, mine, theirs, isCars) => {
     if (theirs === null || theirs === undefined) return h("div", { class: "card", style: "padding:14px" }, h("b", null, label), h("p", { class: "note", style: "margin:4px 0 10px" }, `${f.name} ne partage pas cette liste avec toi.`),
       h("button", { class: "btn", disabled: FR.offline || !feat("chat"), onclick: async () => {
         try { const r = await frCall("POST", "/v1/messages/send", { to: f.name, kind: "askcol", nonce: crypto.randomUUID() }); if (r) toast("Demande envoyée à " + f.name + " : il peut l'accepter dans la discussion"); } catch (e) { toast(e.message, true); }
       } }, "Demander à voir sa liste"));
     const T = new Map(theirs.map(x => [x.id.toLowerCase(), x])), M = new Map(mine.map(x => [x.id.toLowerCase(), x]));
     const same = [], diff = [], onlyThem = [], onlyMe = [];
-    for (const [k, x] of M) { const y = T.get(k); if (!y) onlyMe.push(x); else if (versions && x.fp && y.fp && x.fp !== y.fp) diff.push({ ...x, theirs: y.fp }); else same.push(x); }
+    for (const [k, x] of M) { const y = T.get(k); if (!y) onlyMe.push(x); else if (isCars && x.fp && y.fp && x.fp !== y.fp) diff.push({ ...x, theirs: y.fp }); else same.push(x); }
     for (const [k, y] of T) if (!M.has(k)) onlyThem.push(y);
+    const by = a => a.sort((p, q) => (p.name || p.id).localeCompare(q.name || q.id));
+    [same, diff, onlyThem, onlyMe].forEach(by);
     return [h("h3", { style: "margin:6px 0 0;font-size:14px" }, label),
-      sec("En commun", "var(--ok)", same, versions ? x => x.fp : null),
-      versions ? sec("En commun, mais version différente (refusée sur un serveur)", "var(--warn)", diff, x => x.fp + " ≠ " + x.theirs) : null,
-      sec(`${f.name} l'a, toi non`, "var(--info)", onlyThem), sec(`Tu l'as, ${f.name} non`, "var(--dim)", onlyMe)];
+      sec("En commun", "var(--ok)", same, isCars, null, same.length > 0),
+      isCars ? sec("En commun, mais version différente (refusée sur un serveur)", "var(--warn)", diff, true, x => "toi " + x.fp + " · lui " + x.theirs, diff.length > 0) : null,
+      sec(`${f.name} l'a, toi non`, "var(--info)", onlyThem, false, null, onlyThem.length > 0), sec(`Tu l'as, ${f.name} non`, "var(--dim)", onlyMe, isCars, null, !same.length && !onlyThem.length)];
   };
   return h("div", { class: "cmp" },
-    h("div", { class: "note" }, `Collection de ${f.name} mise à jour ${ago(col.updated) || "jamais"}. Les codes sont ceux affichés en bas de chaque voiture : même code = même fichier pour un serveur.`),
+    h("div", { class: "note" }, `Collection de ${f.name} mise à jour ${ago(col.updated) || "jamais"}. « Version différente » = le fichier de la voiture n'est pas le même chez vous deux.`),
     part("Voitures", FR.local.cars, col.cars, true), part("Maps", FR.local.tracks, col.tracks, false));
+}
+function initials(n) { return String(n || "?").replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?"; }
+function brandLogoFor(name) {
+  // logo de marque si une de tes voitures a la meme marque
+  const n = String(name || "").toLowerCase();
+  const c = S.cars.find(c => c.brand && n.includes(String(c.brand).toLowerCase()) && c.badge);
+  return c ? `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}` : null;
 }
 function frPrivacy(f) {
   const row = (cat, label) => {
@@ -2256,70 +2377,101 @@ function swt(checked, onchange, disabled) { return h("label", { class: "sw" }, h
 function fsec(title, sub, ...body) { return h("div", { class: "fsec" }, h("div", { class: "fh" }, h("div", null, h("h3", null, title), sub ? h("p", null, sub) : null)), h("div", { class: "fb" }, body)); }
 function frAccount() {
   const me = FR.me || {}, p = me.profile || {};
+  const pub = Object.fromEntries(["bio", "fav", "stats"].filter(k => p[k] && (p.show?.[k] !== false)).map(k => [k, p[k]]));
+  const row = (label, value, btn) => h("div", { class: "srow" }, h("div", { class: "l" }, label, value ? h("small", null, value) : null), btn);
+  const privRow = (cat, label) => row(label, "Visible par tes amis, sauf réglage ami par ami",
+    swt(me.privacy?.[cat] !== false, async e => { const r = await frAction("/v1/privacy", { [cat]: e.target.checked }, "Enregistré"); if (r) FR.me = r; }, FR.offline));
+  return h("div", { class: "frr" }, h("div", { class: "hd" }, avatar(FR.st.name, !FR.offline), h("div", { style: "flex:1" }, h("h2", null, "Mon compte"), h("div", { class: "note" }, "Ton profil, ta confidentialité et ta sécurité")), frCloseBtn()),
+    h("div", { class: "bd fx" }, h("div", { style: "max-width:760px;display:grid;gap:16px" },
+      me.recovery === false ? h("div", { class: "warnbox", style: "margin:0" }, h("b", null, "Pas de code de récupération"), h("p", { style: "margin:4px 0 8px" }, "Sans lui, un mot de passe oublié = compte perdu."), h("button", { class: "btn", onclick: frNewRecovery }, "Créer mon code de récupération")) : null,
+      fsec("Mon profil", p.public ? "Profil public : tout le monde peut le voir, même ceux qui ne sont pas tes amis." : "Profil privé : seuls tes amis le voient.", profileView(pub, FR.st.name, true),
+        h("div", { class: "srow" }, h("div", { class: "l" }, "Profil public", h("small", null, "Activé : n'importe quel joueur peut voir ton profil. Désactivé : seulement tes amis.")),
+          swt(!!p.public, async e => { const r = await frSaveProfile({ public: e.target.checked }); if (r) renderMain(); }, FR.offline)),
+        h("div", { class: "btnrow" }, h("button", { class: "btn primary", disabled: FR.offline, onclick: frEditProfile }, "Modifier mon profil"))),
+      fsec("Compte", null, h("div", null,
+        row("Pseudo", FR.st.name, h("button", { class: "btn", disabled: FR.offline, onclick: frRenameModal }, "Changer")),
+        row("Code ami", h("code", { class: "fcode sm" }, me.code || "…"), h("button", { class: "btn", onclick: () => copyText(me.code) }, "Copier")),
+        row("Apparaître dans la recherche", "Sinon, on ne peut t'ajouter qu'avec ton code", swt(me.searchable !== false, async e => { const r = await frAction("/v1/profile", { searchable: e.target.checked }, "Enregistré"); if (r) FR.me = r; }, FR.offline)))),
+      fsec("Ce que tes amis voient", null, h("div", null, privRow("cars", "Ma liste de voitures"), privRow("tracks", "Ma liste de maps"),
+        row("Envoyer ma collection maintenant", "Elle part toute seule quand elle change", h("button", { class: "btn", disabled: FR.offline, onclick: async () => { try { const r = await api("fr_sync", { upload: true }); FR.local = r.local; toast(r.upload.sent ? "Collection envoyée" : r.upload.unchanged ? "Déjà à jour" : "Serveur injoignable", !r.upload.sent && !r.upload.unchanged); } catch (e) { toast(e.message, true); } } }, "Envoyer")))),
+      fsec("Sécurité", null, h("div", null,
+        row("Mot de passe", null, h("button", { class: "btn", disabled: FR.offline, onclick: frPasswordModal }, "Changer")),
+        row("Code de récupération", "Sert si tu oublies ton mot de passe", h("button", { class: "btn", disabled: FR.offline, onclick: frNewRecovery }, "Nouveau code")),
+        row("Se déconnecter", "De ce PC seulement", h("button", { class: "btn", onclick: async () => { FR.st = await api("fr_logout"); FR.friends = []; FR.groups = []; FR.me = null; FR.msgs = {}; FR.cols = {}; FR.profiles = {}; FR.synced = false; FR.loaded = false; FR.view = null; frBadge(); renderMain(); } }, "Déconnexion")),
+        row("Déconnecter partout", "Tous les PC connectés à ton compte", h("button", { class: "btn", disabled: FR.offline, onclick: async () => { if (await confirmBox("Déconnecter partout", "Tous les PC connectés à ton compte seront déconnectés, celui-ci aussi.", "Déconnecter partout")) { await frCall("POST", "/v1/logout_all"); FR.st = await api("fr_status"); FR.loaded = false; FR.view = null; renderMain(); } } }, "Déconnecter")),
+        row("Supprimer mon compte", "Efface ton compte, tes amis et tes messages du serveur", h("button", { class: "btn danger", disabled: FR.offline, onclick: frDeleteAccount }, "Supprimer")))))));
+}
+async function frRenameModal() {
+  const name = h("input", { type: "text", maxlength: 20, value: FR.st.name, "data-auto": 1 }), pw = h("input", { type: "password", placeholder: "Ton mot de passe" });
+  const ok = await modal({ title: "Changer de pseudo", body: [h("div", { class: "fx", style: "display:grid;gap:10px" },
+    h("div", { class: "fld" }, h("div", { class: "lb" }, "Nouveau pseudo"), name), h("div", { class: "fld" }, h("div", { class: "lb" }, "Mot de passe"), pw),
+    h("p", { class: "note", style: "margin:0" }, "3 à 20 caractères : lettres, chiffres, _ - . · Tes amis, messages et groupes suivent. Un changement tous les 7 jours."))],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Changer", kind: "primary", value: true }] });
+  if (!ok) return;
+  try {
+    const r = await frCall("POST", "/v1/rename", { name: name.value.trim(), password: pw.value });
+    if (!r) return toast(FR.maint || "Serveur injoignable.", true);
+    FR.me = r; FR.st = await api("fr_status"); toast("Pseudo changé : " + r.name); renderMain();
+  } catch (e) { toast(e.message, true); }
+}
+async function frPasswordModal() {
+  const old = h("input", { type: "password", "data-auto": 1 }), nw = h("input", { type: "password" }), nw2 = h("input", { type: "password" });
+  const ok = await modal({ title: "Changer de mot de passe", body: [h("div", { class: "fx", style: "display:grid;gap:10px" },
+    h("div", { class: "fld" }, h("div", { class: "lb" }, "Mot de passe actuel"), old), h("div", { class: "fld" }, h("div", { class: "lb" }, "Nouveau (8 caractères min.)"), nw), h("div", { class: "fld" }, h("div", { class: "lb" }, "Confirmer"), nw2))],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Changer", kind: "primary", value: true }] });
+  if (!ok) return;
+  if (nw.value !== nw2.value) return toast("Les deux nouveaux mots de passe sont différents.", true);
+  try { const r = await frCall("POST", "/v1/password", { old: old.value, new: nw.value }); if (r) toast("Mot de passe changé. Tes autres PC sont déconnectés."); } catch (e) { toast(e.message, true); }
+}
+/* enregistre le profil en gardant ce qui ne change pas */
+async function frSaveProfile(patch, quiet) {
+  const p = FR.me?.profile || {};
+  const profile = { bio: p.bio || "", fav: p.fav || null, show: Object.assign({ bio: true, fav: true, stats: true }, p.show || {}), public: !!p.public, ...(p.stats ? { stats: p.stats } : {}), ...patch };
+  try { const r = await frCall("POST", "/v1/profile", { profile }); if (r) { FR.me = r; if (!quiet) toast("Profil enregistré"); } return r; } catch (e) { if (!quiet) toast(e.message, true); return null; }
+}
+/* stats AC mises a jour toutes seules (une fois par lancement) */
+async function frAutoStats() {
+  if (FR.statsDone || !FR.me) return; FR.statsDone = true;
+  try {
+    const [r, loc] = await Promise.all([api("fr_stats"), FR.local ? Promise.resolve({ local: FR.local }) : api("fr_sync", { upload: false })]);
+    FR.local = loc.local;
+    const stats = { cars: FR.local.cars.length, tracks: FR.local.tracks.length, records: r.found ? r.records : 0, driven_tracks: r.found ? r.driven_tracks : 0, recent: r.found ? r.laps.slice(0, 10) : [] };
+    const old = FR.me.profile?.stats;
+    if (!old || old.cars !== stats.cars || old.tracks !== stats.tracks || old.records !== stats.records || (old.recent?.[0]?.date || 0) !== (stats.recent[0]?.date || 0)) await frSaveProfile({ stats }, true);
+  } catch (e) { }
+}
+async function frEditProfile() {
+  const me = FR.me || {}, p = me.profile || {};
   const draft = { bio: p.bio || "", fav: p.fav || null, stats: p.stats || null, show: Object.assign({ bio: true, fav: true, stats: true }, p.show || {}) };
   const cars = [...S.cars].filter(c => c.status !== "illisible").sort((a, b) => a.name.localeCompare(b.name));
-  const prev = h("div", { class: "prev" });
-  const drawPrev = () => prev.replaceChildren(h("small", null, "Aperçu : ce que tes amis voient"),
-    profileView(Object.fromEntries(Object.entries({ bio: draft.bio, fav: draft.fav, stats: draft.stats }).filter(([k, v]) => v && draft.show[k])), FR.st.name, true));
-  // voiture preferee
-  const thumb = h("img", { alt: "" });
-  const setThumb = () => { const c = draft.fav && cars.find(x => x.id === draft.fav.id); thumb.style.visibility = c ? "" : "hidden"; if (c) thumb.src = `/img/${TOKEN}/preview/${encodeURIComponent(c.id)}`; };
-  thumb.onerror = () => { thumb.style.visibility = "hidden"; };
-  const fav = h("select", { onchange: () => { const c = cars.find(x => x.id === fav.value); draft.fav = c ? { id: c.id, name: c.name } : null; setThumb(); drawPrev(); } },
+  const prev = h("div");
+  const drawPrev = () => prev.replaceChildren(profileView(Object.fromEntries(["bio", "fav", "stats"].filter(k => draft[k] && draft.show[k]).map(k => [k, draft[k]])), FR.st.name, true));
+  const fav = h("select", { onchange: () => { const c = cars.find(x => x.id === fav.value); draft.fav = c ? { id: c.id, name: c.name } : null; drawPrev(); } },
     h("option", { value: "" }, "Aucune"), cars.map(c => h("option", { value: c.id, selected: !!draft.fav && draft.fav.id.toLowerCase() === c.id.toLowerCase() }, c.name)));
-  setThumb();
-  // bio
   const cnt = h("span", { class: "cnt" }, `${draft.bio.length}/160`);
   const bio = h("textarea", { maxlength: 160, rows: 3, placeholder: "Ex : touge le dimanche, cherche des potes pour rouler" }); bio.value = draft.bio;
   bio.addEventListener("input", () => { draft.bio = bio.value; cnt.textContent = `${bio.value.length}/160`; drawPrev(); });
-  // stats
-  const statsBox = h("div", { class: "note" }, "Lecture de tes fichiers AC…");
+  const statsInfo = h("span", { class: "note" }, "lecture…");
   (async () => {
     try {
       const [r, loc] = await Promise.all([api("fr_stats"), FR.local ? Promise.resolve({ local: FR.local }) : api("fr_sync", { upload: false })]);
       FR.local = loc.local;
-      draft.stats = { cars: FR.local.cars.length, tracks: FR.local.tracks.length, records: r.found ? r.records : 0, driven_tracks: r.found ? r.driven_tracks : 0,
-        recent: r.found ? r.laps.slice(0, 10) : [] };
-      statsBox.replaceChildren(h("div", { class: "statmini" }, [["Voitures", draft.stats.cars], ["Maps", draft.stats.tracks], ["Records", draft.stats.records], ["Circuits", draft.stats.driven_tracks]].map(([l, v]) => h("div", null, h("b", null, fmt(v)), h("small", null, l)))),
-        r.found ? null : h("div", { class: "note", style: "margin-top:6px" }, "Aucun record trouvé dans Documents › Assetto Corsa › personalbest.ini."));
+      draft.stats = { cars: FR.local.cars.length, tracks: FR.local.tracks.length, records: r.found ? r.records : 0, driven_tracks: r.found ? r.driven_tracks : 0, recent: r.found ? r.laps.slice(0, 10) : [] };
+      statsInfo.textContent = r.found ? `${draft.stats.records} records, ${draft.stats.cars} voitures, ${draft.stats.tracks} maps` : `${draft.stats.cars} voitures, ${draft.stats.tracks} maps (aucun record trouvé)`;
       drawPrev();
-    } catch (e) { statsBox.textContent = "Stats indisponibles pour l'instant."; }
+    } catch (e) { statsInfo.textContent = "indisponibles"; }
   })();
   const shown = k => h("span", { class: "shw" }, "Afficher", swt(draft.show[k], e => { draft.show[k] = e.target.checked; drawPrev(); }));
-  const saveBtn = h("button", { class: "btn primary", disabled: FR.offline, onclick: async () => {
-    const profile = { bio: draft.bio.trim(), fav: draft.fav, show: draft.show }; if (draft.stats) profile.stats = draft.stats;
-    saveBtn.disabled = true; const r = await frAction("/v1/profile", { profile }, "Profil enregistré"); saveBtn.disabled = FR.offline; if (r) FR.me = r;
-  } }, "Enregistrer le profil");
   drawPrev();
-  const privRow = (cat, label) => h("div", { class: "srow" }, h("div", { class: "l" }, label, h("small", null, "Tous tes amis, sauf réglage par ami")),
-    swt(me.privacy?.[cat] !== false, async e => { const r = await frAction("/v1/privacy", { [cat]: e.target.checked }, "Enregistré"); if (r) FR.me = r; }, FR.offline));
-  return h("div", { class: "frr" }, h("div", { class: "hd" }, avatar(FR.st.name, !FR.offline), h("div", null, h("h2", null, FR.st.name), h("div", { class: "note" }, "Mon compte"))),
-    h("div", { class: "bd fx" }, h("div", { style: "max-width:980px;display:grid;gap:16px" },
-      me.recovery === false ? h("div", { class: "warnbox", style: "margin:0" }, h("b", null, "Pas de code de récupération"), h("p", { style: "margin:4px 0 8px" }, "Sans lui, un mot de passe oublié = compte perdu."), h("button", { class: "btn", onclick: frNewRecovery }, "Créer mon code de récupération")) : null,
-      fsec("Mon code ami", "Donne-le à un pote : il le tape dans « Ajouter » et t'envoie une demande.",
-        h("div", { class: "btnrow", style: "align-items:center" }, h("code", { class: "fcode" }, me.code || "…"), h("button", { class: "btn", onclick: () => copyText(me.code) }, "Copier")),
-        h("div", { class: "srow" }, h("div", { class: "l" }, "Apparaître dans la recherche", h("small", null, "Sinon, on ne peut t'ajouter qu'avec ton code")),
-          swt(me.searchable !== false, async e => { const r = await frAction("/v1/profile", { searchable: e.target.checked }, "Enregistré"); if (r) FR.me = r; }, FR.offline))),
-      fsec("Mon profil", "Choisis ce que tes amis voient. L'aperçu se met à jour pendant que tu modifies.",
-        h("div", { class: "pedit" },
-          h("div", { style: "display:grid;gap:14px" },
-            h("div", { class: "fld" }, h("div", { class: "lb" }, "Voiture préférée", shown("fav")), h("div", { class: "favpick" }, thumb, fav)),
-            h("div", { class: "fld" }, h("div", { class: "lb" }, "Bio", cnt, shown("bio")), bio),
-            h("div", { class: "fld" }, h("div", { class: "lb" }, "Stats Assetto Corsa", shown("stats")), statsBox),
-            h("div", null, saveBtn)),
-          prev)),
-      fsec("Ce que mes amis voient", "Seuls les noms et les codes de version sont partagés, jamais tes fichiers.",
-        h("div", null, privRow("cars", "Ma liste de voitures"), privRow("tracks", "Ma liste de maps"))),
-      fsec("Collection", "Envoyée toute seule quand elle change, pour que tes amis puissent comparer.",
-        h("div", null, h("button", { class: "btn", disabled: FR.offline, onclick: async () => { try { const r = await api("fr_sync", { upload: true }); FR.local = r.local; toast(r.upload.sent ? "Collection envoyée" : r.upload.unchanged ? "Déjà à jour" : "Serveur injoignable", !r.upload.sent && !r.upload.unchanged); } catch (e) { toast(e.message, true); } } }, "Envoyer ma collection maintenant"))),
-      fsec("Pseudo", "Tes amis, messages et groupes suivent. Ton code ami ne change pas. Un changement tous les 7 jours.", frRenameBox()),
-      fsec("Sécurité", null,
-        frPwBox(),
-        h("div", { class: "btnrow" },
-          h("button", { class: "btn", disabled: FR.offline, onclick: frNewRecovery }, "Nouveau code de récupération"),
-          h("button", { class: "btn", onclick: async () => { FR.st = await api("fr_logout"); FR.friends = []; FR.me = null; FR.msgs = {}; FR.cols = {}; FR.profiles = {}; FR.synced = false; frBadge(); renderMain(); } }, "Se déconnecter"),
-          h("button", { class: "btn", disabled: FR.offline, onclick: async () => { if (await confirmBox("Déconnecter partout", "Tous les PC connectés à ton compte seront déconnectés, celui-ci aussi.", "Déconnecter partout")) { await frCall("POST", "/v1/logout_all"); FR.st = await api("fr_status"); renderMain(); } } }, "Déconnecter partout"),
-          h("button", { class: "btn danger", disabled: FR.offline, onclick: frDeleteAccount }, "Supprimer mon compte"))))));
+  const ok = await modal({ title: "Modifier mon profil", wide: true, scroll: true, body: [h("div", { class: "fx pedit" },
+    h("div", { style: "display:grid;gap:14px;align-content:start" },
+      h("div", { class: "fld" }, h("div", { class: "lb" }, "Voiture préférée", shown("fav")), fav),
+      h("div", { class: "fld" }, h("div", { class: "lb" }, "Bio", cnt, shown("bio")), bio),
+      h("div", { class: "fld" }, h("div", { class: "lb" }, "Stats Assetto Corsa", shown("stats")), statsInfo)),
+    h("div", { class: "prev" }, h("small", null, "Aperçu"), prev))],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Enregistrer", kind: "primary", value: true }] });
+  if (!ok) return;
+  const r = await frSaveProfile({ bio: draft.bio.trim(), fav: draft.fav, show: draft.show, ...(draft.stats ? { stats: draft.stats } : {}) }); if (r) renderMain();
 }
 function frRenameBox() {
   const name = h("input", { type: "text", maxlength: 20, placeholder: "Nouveau pseudo", value: FR.st?.name || "" }), pw = h("input", { type: "password", placeholder: "Mot de passe" });
@@ -2401,12 +2553,12 @@ function frAuthBox() {
   draw(); return box;
 }
 setInterval(() => {
-  if (!FR.st?.logged) return;
+  if (!FR.st?.logged || !FR.loaded) return;
   FR.poll++;
-  if (S.page === "friends" && FR.sel && FR.view === "chat" && !FR.offline && FR.maint === null) { frLoadMsgs(false); if (FR.poll % 2 === 0) frLoadDeals(FR.sel); }
-  if (S.page === "friends" && FR.gsel && FR.view === "gchat" && !FR.offline && FR.maint === null) frLoadGMsgs(false);
+  if (!FR.waiting && S.page === "friends" && FR.sel && FR.view === "chat" && !FR.offline && FR.maint === null) { frLoadMsgs(false); if (FR.poll % 2 === 0) frLoadDeals(FR.sel); }
+  if (!FR.waiting && S.page === "friends" && FR.gsel && FR.view === "gchat" && !FR.offline && FR.maint === null) frLoadGMsgs(false);
   if (FR.maint !== null && FR.poll % 6 === 0) frRefresh();
-  if (FR.poll % (S.page === "friends" ? 3 : 12) === 0) {
+  if (FR.poll % (FR.waiting ? 12 : S.page === "friends" ? 3 : 12) === 0) {
     const wasOff = FR.offline;
     frRefresh().then(() => {
       if (S.page !== "friends") return;
@@ -2420,13 +2572,35 @@ async function sendCarToFriend(car) {
   const friends = FR.friends.filter(f => f.state === "friend");
   if (!friends.length) return toast("Ajoute d'abord un ami dans « Amis ».", true);
   if (!feat("transfers")) return toast("L'envoi de voitures est désactivé pour le moment.", true);
-  const sel = h("select", { style: "width:100%" }, friends.map(f => h("option", { value: f.name }, f.name + (f.online ? " · en ligne" : ""))));
-  const ok = await modal({ title: "Envoyer « " + car.name + " »", body: [h("p", null, "Ton pote reçoit la proposition. Rien n'est envoyé avant qu'il la demande et que tu acceptes."), h("div", { class: "fx" }, sel),
-    h("p", { class: "note", style: "margin-top:10px" }, "Les mods payants ou protégés ne doivent pas être repartagés : vérifie leur licence.")],
-    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Proposer", kind: "primary", value: true }] });
+  let pick = friends.find(f => f.online)?.name || friends[0].name;
+  const list = h("div", { class: "flpick" });
+  const draw = () => list.replaceChildren(...friends.map(f => h("button", { class: "fpk" + (pick === f.name ? " on" : ""), onclick: () => { pick = f.name; draw(); } }, avatar(f.name, f.online, true), h("span", null, f.name))));
+  draw();
+  const ok = await modal({ title: "Envoyer à un ami", body: [h("div", { class: "sendhd" }, carThumb(car.id, car.name), h("div", null, h("b", null, car.name), h("small", { class: "note" }, car.id))), list,
+    h("p", { class: "note", style: "margin-top:10px" }, "Ton pote n'a qu'à cliquer sur « Installer ». Mods payants ou protégés : vérifie la licence avant de partager.")],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Envoyer", kind: "primary", value: true }] });
   if (!ok) return;
-  try { const r = await frCall("POST", "/v1/proposals/add", { to: sel.value, items: [{ kind: "car", id: car.id, name: car.name }] }); if (!r) return toast(FR.maint || "Serveur d'amis injoignable.", true); toast(r.added ? `Proposée à ${sel.value} : il doit la demander` : "Déjà proposée à " + sel.value); }
-  catch (e) { toast(e.message, true); }
+  frSendCars(pick, [car.id]);
+}
+/* vignette de voiture : image si tu l'as, sinon initiales */
+function carThumb(id, name, cls) {
+  const lc = S.cars.find(c => c.id.toLowerCase() === String(id || "").toLowerCase());
+  const el = h("div", { class: "cthumb" + (cls ? " " + cls : "") + (lc ? "" : " none") });
+  if (lc) el.append(h("img", { loading: "lazy", alt: "", src: `/img/${TOKEN}/preview/${encodeURIComponent(lc.id)}`, onerror: e => { el.classList.add("none"); e.target.replaceWith(h("span", null, initials(name))); } }));
+  else {
+    const logo = brandLogoFor(name);
+    el.append(logo ? h("img", { class: "logo", alt: "", src: logo, onerror: e => e.target.replaceWith(h("span", null, initials(name || id))) }) : h("span", null, initials(name || id)));
+  }
+  return el;
+}
+/* lance les envois l'un apres l'autre (le serveur en garde 5 en attente max) */
+async function frSendCars(to, ids) {
+  let n = 0;
+  for (const id of ids) {
+    try { const r = await api("fr_send_car", { to, car_id: id }); if (!r.already) n++; } catch (e) { toast(e.message, true); }
+  }
+  if (n) toast(n > 1 ? `${n} voitures en route vers ${to}` : `Envoi vers ${to} lancé`);
+  frJobsTick();
 }
 /* ---------- maintenance, propositions, envois, groupes, admin ---------- */
 function frMaintEl() {
@@ -2451,12 +2625,12 @@ function jobOf(kind, key) { return FR.jobs.find(j => j.kind === kind && j.key ==
 function progressEl(j) {
   if (!j) return null;
   const pct = j.total ? Math.min(100, Math.round(100 * (j.done || 0) / j.total)) : 0;
-  const lbl = { zip: "Préparation du zip", upload: "Envoi", download: "Téléchargement", install: "Installation" }[j.phase] || "";
+  const lbl = { zip: "Préparation", upload: "Envoi", verify: "Vérification", download: "Téléchargement", install: "Installation" }[j.phase] || "";
   if (j.phase === "error") return h("div", { class: "note", style: "color:var(--danger)" }, "Échec : " + j.msg);
   if (j.phase === "done") return h("div", { class: "note", style: "color:var(--ok)" }, j.kind === "recv" ? (j.installed ? "Installée dans AC" : "Enregistrée : " + j.place) : "Envoyée");
   if (j.phase === "cancelled") return h("div", { class: "note" }, "Annulé");
-  const extra = j.total ? [fmtSize(j.done || 0) + " / " + fmtSize(j.total), j.speed ? fmtSize(j.speed) + "/s" : null, j.eta != null && j.phase !== "install" ? "reste " + fmtDur(j.eta) : null].filter(Boolean).join(" · ") : "";
-  return h("div", { class: "prog", "data-key": j.key }, h("div", { class: "pb" + (j.phase === "zip" || j.phase === "install" ? " zip" : "") }, h("i", { style: `width:${pct}%` })),
+  const extra = j.total && j.phase !== "verify" ? [fmtSize(j.done || 0) + " / " + fmtSize(j.total), j.speed ? fmtSize(j.speed) + "/s" : null, j.eta != null && j.phase !== "install" ? "reste " + fmtDur(j.eta) : null].filter(Boolean).join(" · ") : "";
+  return h("div", { class: "prog", "data-key": j.key }, h("div", { class: "pb" + (["zip", "install", "verify"].includes(j.phase) ? " zip" : "") }, h("i", { style: `width:${pct}%` })),
     h("small", null, `${lbl}${j.total ? " · " + pct + " %" : "…"}${extra ? " · " + extra : ""}`));
 }
 const fmtDur = s => { s = Math.max(0, Math.round(s)); return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s" : Math.floor(s / 3600) + " h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
@@ -2478,23 +2652,25 @@ async function frTxLoad() {
 }
 function txRunEl() {
   const act = FR.jobs.filter(j => !["done", "error", "cancelled"].includes(j.phase));
-  return h("div", { class: "txrun" }, act.length ? act.map(j => h("div", { class: "deal" }, h("div", { class: "di car" }), h("div", { class: "dt" },
+  return h("div", { class: "txrun" }, act.length ? act.map(j => h("div", { class: "deal" }, carThumb(j.car_id || "", j.car, "sm"), h("div", { class: "dt" },
     h("b", null, j.car), h("small", null, j.kind === "send" ? "Vers " + j.to : "De " + j.from), progressEl(j)),
     h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Annuler le transfert", `Annuler ${j.kind === "send" ? "l'envoi" : "le téléchargement"} de « ${j.car} » ?`, "Annuler le transfert")) { await api("fr_cancel", { key: j.key }); toast("Annulation…"); } } }, "Annuler")))
     : h("div", { class: "note" }, "Aucun transfert en cours."));
 }
 function frTransfers() {
-  const pend = (FR.pending || []).filter(t => ["uploading", "ready", "refused", "accepted"].includes(t.status) && !FR.jobs.some(j => j.key === "recv:" + t.id && !["done", "error", "cancelled"].includes(j.phase)));
+  const liveJ = j => !["done", "error", "cancelled"].includes(j.phase);
+  const pend = (FR.pending || []).filter(t => ["uploading", "ready", "refused", "accepted"].includes(t.status) && !FR.jobs.some(j => liveJ(j) && (j.key === "recv:" + t.id || (j.kind === "send" && j.to === t.to && j.car === t.car_name))));
   const hist = FR.hist || [];
   const stIcon = { done: ["var(--ok)", "Terminé"], error: ["var(--danger)", "Échec"], cancelled: ["var(--dim)", "Annulé"] };
-  return h("div", { class: "frr" }, h("div", { class: "hd" }, h("div", { class: "av grp" }, "⇅"), h("div", null, h("h2", null, "Transferts"), h("div", { class: "note" }, "Voitures envoyées et reçues"))),
+  return h("div", { class: "frr" }, h("div", { class: "hd" }, h("div", { class: "av grp" }, "⇅"), h("div", { style: "flex:1" }, h("h2", null, "Transferts"), h("div", { class: "note" }, "Voitures envoyées et reçues")), frCloseBtn()),
     h("div", { class: "bd fx" }, h("div", { style: "max-width:900px;display:grid;gap:16px" },
       fsec("En cours", "Vitesse et temps restant mis à jour en direct.", txRunEl()),
       fsec("En attente", "Envois qui attendent une réponse sur le serveur.", pend.length ? h("div", null, pend.map(t => {
         const have = S.cars.some(c => c.id.toLowerCase() === t.car_id.toLowerCase());
         return h("div", { class: "srow" }, h("div", { class: "l" }, t.car_name, h("small", null, (t.mine ? "Vers " + t.to : "De " + t.from) + " · " + fmtSize(t.size) + " · " +
           (t.mine ? { uploading: "envoi interrompu", ready: "pas encore de réponse", refused: "refusé (supprimé dans 1 h)", accepted: "accepté" }[t.status] : { ready: "en attente de ta réponse", refused: "tu as refusé (encore 1 h)", accepted: "accepté, pas encore téléchargé" }[t.status]))),
-          t.mine ? h("button", { class: "btn ghost", onclick: async () => { await frCall("POST", "/v1/transfer/cancel", { id: t.id }); frTxLoad(); } }, "Annuler l'envoi")
+          t.mine ? h("div", { class: "btnrow" }, t.status === "uploading" ? h("button", { class: "btn primary", onclick: () => frSendCars(t.to, [t.car_id]).then(frTxLoad) }, "Reprendre") : null,
+            h("button", { class: "btn ghost", onclick: async () => { await frCall("POST", "/v1/transfer/cancel", { id: t.id }); frTxLoad(); } }, "Annuler l'envoi"))
             : h("div", { class: "btnrow" }, h("button", { class: "btn primary", disabled: have, title: have ? "Tu as déjà cette voiture" : "", onclick: () => frReceive(t, "install").then(frTxLoad) }, "Installer"),
               h("button", { class: "btn", onclick: () => frReceive(t, "save").then(frTxLoad) }, "Enregistrer…"),
               t.status !== "refused" ? h("button", { class: "btn ghost", onclick: async () => { await frCall("POST", "/v1/transfer/refuse", { id: t.id }); frTxLoad(); } }, "Refuser") : null));
@@ -2510,46 +2686,47 @@ function frTransfers() {
 function frDeals(n) {
   const d = FR.deals[n]; const box = h("div", { class: "deals" });
   if (!d) return box;
-  const cards = [];
-  const sendJob = name => FR.jobs.find(j => j.kind === "send" && j.to === n && j.car === name && !["done", "error"].includes(j.phase));
-  // envois de voitures
+  const rows = [];
+  const live = j => j && !["done", "error", "cancelled"].includes(j.phase);
+  const row = (id, name, sub, extra, acts, hot) => rows.push(h("div", { class: "deal" + (hot ? " hot" : "") }, carThumb(id, name, "sm"),
+    h("div", { class: "dt" }, h("b", null, name), sub ? h("small", null, sub) : null, extra), acts && acts.length ? h("div", { class: "a" }, acts) : null));
+  const btn = (label, kind, fn, title) => h("button", { class: "btn " + (kind || ""), title: title || "", onclick: async e => { e.target.disabled = true; try { await fn(); } finally { e.target.disabled = false; } } }, label);
+  // voitures envoyees en cours (cote envoi)
+  const sending = FR.jobs.filter(j => j.kind === "send" && j.to === n && live(j));
+  for (const j of sending) row(j.car_id || "", j.car, "Envoi vers " + n, progressEl(j), [btn("Annuler", "ghost", () => api("fr_cancel", { key: j.key }))]);
   for (const t of d.transfers) {
-    if (t.status === "done" && !jobOf("recv", "recv:" + t.id)) continue;
-    const job = t.mine ? null : jobOf("recv", "recv:" + t.id);
-    const have = S.cars.some(c => c.id.toLowerCase() === t.car_id.toLowerCase());
-    const acts = [];
-    if (!t.mine && ["ready", "refused"].includes(t.status) && !job) {
-      acts.push(h("button", { class: "btn primary", disabled: have, title: have ? "Tu as déjà une voiture avec ce dossier" : "", onclick: () => frReceive(t, "install") }, "Installer dans AC"),
-        h("button", { class: "btn", onclick: () => frReceive(t, "save") }, "Enregistrer le zip…"),
-        t.status === "ready" ? h("button", { class: "btn ghost", onclick: () => frDeal("/v1/transfer/refuse", { id: t.id }, n, "Refusé : supprimé du serveur dans 1 h") }, "Refuser") : null);
+    const job = jobOf("recv", "recv:" + t.id);
+    if (t.mine) {
+      if (sending.some(j => j.car === t.car_name)) continue;
+      if (t.status === "uploading") row(t.car_id, t.car_name, "Envoi interrompu", null, [btn("Reprendre", "primary", () => frSendCars(n, [t.car_id])), btn("Annuler", "ghost", () => frDeal("/v1/transfer/cancel", { id: t.id }, n))]);
+      else if (t.status === "ready" || t.status === "accepted") row(t.car_id, t.car_name, t.status === "ready" ? "Envoyée · en attente de " + n : n + " la télécharge…", null, [btn("Annuler", "ghost", () => frDeal("/v1/transfer/cancel", { id: t.id }, n))]);
+      else if (t.status === "refused") row(t.car_id, t.car_name, n + " a refusé", null, [btn("Retirer", "ghost", () => frDeal("/v1/transfer/cancel", { id: t.id }, n))]);
+      continue;
     }
-    if (t.mine && ["uploading", "ready", "refused", "accepted"].includes(t.status) && !sendJob(t.car_name))
-      acts.push(h("button", { class: "btn ghost", onclick: () => frDeal("/v1/transfer/cancel", { id: t.id }, n, "Envoi annulé") }, "Annuler l'envoi"));
-    const st = t.mine ? { uploading: "envoi en cours…", ready: "en attente de " + n, refused: n + " a refusé (supprimé dans 1 h)", accepted: n + " télécharge…", done: "reçue par " + n }[t.status]
-      : { ready: "te l'envoie", refused: "refusé (encore 1 h pour changer d'avis)", accepted: "téléchargement…", done: "reçue" }[t.status];
-    cards.push(h("div", { class: "deal" }, h("div", { class: "di car" }), h("div", { class: "dt" },
-      h("b", null, t.car_name), h("small", null, (t.mine ? "Tu envoies · " : n + " · ") + (st || t.status) + " · " + fmtSize(t.size)),
-      have && !t.mine && t.status !== "done" ? h("small", null, "Tu l'as déjà : tu peux seulement enregistrer le zip.") : null,
-      progressEl(job), acts.length ? h("div", { class: "a" }, acts) : null)));
+    if (live(job)) { row(t.car_id, t.car_name, "De " + n, progressEl(job)); continue; }
+    if (t.status === "done") continue;
+    const have = S.cars.some(c => c.id.toLowerCase() === t.car_id.toLowerCase());
+    if (["ready", "refused", "accepted"].includes(t.status))
+      row(t.car_id, t.car_name, n + " t'envoie cette voiture · " + fmtSize(t.size) + (have ? " · tu l'as déjà" : ""), null,
+        [have ? btn("Enregistrer le zip…", "primary", () => frReceive(t, "save")) : btn("Installer", "primary", () => frReceive(t, "install")),
+          !have ? btn("…", "ghost", () => frReceive(t, "save"), "Enregistrer le zip ailleurs") : null,
+          t.status !== "refused" ? btn("Refuser", "ghost", () => frDeal("/v1/transfer/refuse", { id: t.id }, n)) : null].filter(Boolean), true);
   }
-  for (const j of FR.jobs.filter(j => j.kind === "send" && j.to === n))
-    cards.push(h("div", { class: "deal" }, h("div", { class: "di car" }), h("div", { class: "dt" }, h("b", null, j.car), h("small", null, "Tu envoies"), progressEl(j))));
-  // propositions
   for (const p of d.proposals) {
-    if (p.status === "withdrawn") continue;
-    const acts = [];
-    if (!p.mine && p.status === "proposed") acts.push(h("button", { class: "btn primary", onclick: () => frDeal("/v1/proposals/request", { id: p.id }, n, "Demande envoyée") }, "Demander"),
-      h("button", { class: "btn ghost", onclick: () => frDeal("/v1/proposals/remove", { id: p.id }, n) }, "Pas intéressé"));
-    if (p.mine && p.status === "requested") acts.push(h("button", { class: "btn primary", onclick: () => frAnswer(p, n, true) }, p.kind === "car" ? "Accepter et envoyer" : "Accepter et partager"),
-      h("button", { class: "btn ghost", onclick: () => frAnswer(p, n, false) }, "Refuser"));
-    if (p.mine && p.status === "proposed") acts.push(h("button", { class: "btn ghost", onclick: () => frDeal("/v1/proposals/remove", { id: p.id }, n) }, "Retirer"));
-    const st = p.mine ? { proposed: "proposé, " + n + " n'a pas encore choisi", requested: n + " le demande !", accepted: "accepté", declined: "refusé" }[p.status]
-      : { proposed: n + " te le propose", requested: "demandé, en attente de " + n, accepted: n + " a accepté : ça arrive", declined: n + " a refusé" }[p.status];
-    cards.push(h("div", { class: "deal" + (p.mine && p.status === "requested" ? " hot" : "") }, h("div", { class: "di " + p.kind }), h("div", { class: "dt" },
-      h("b", null, p.name), h("small", null, (p.kind === "car" ? "Voiture · " : "Preset · ") + st), acts.length ? h("div", { class: "a" }, acts) : null)));
+    if (!["proposed", "requested", "asked"].includes(p.status)) continue;
+    if (p.mine) {
+      if (p.status === "asked") row(p.item, p.name, n + " te demande cette " + (p.kind === "car" ? "voiture" : "config"), null,
+        [btn("Envoyer", "primary", () => frAnswer(p, n, true)), btn("Refuser", "ghost", () => frAnswer(p, n, false))], true);
+      else if (p.status === "requested") row(p.item, p.name, "Envoi automatique…");
+      else row(p.item, p.name, "Proposée · " + n + " n'a pas encore répondu", null, [btn("Retirer", "ghost", () => frDeal("/v1/proposals/remove", { id: p.id }, n))]);
+    } else {
+      if (p.status === "proposed") row(p.item, p.name, n + " te propose " + (p.kind === "car" ? "cette voiture" : "ce preset"), null,
+        [btn("Recevoir", "primary", () => frDeal("/v1/proposals/request", { id: p.id }, n, "Ça arrive dès que " + n + " est en ligne")), btn("Non merci", "ghost", () => frDeal("/v1/proposals/remove", { id: p.id }, n))], true);
+      else row(p.item, p.name, p.status === "asked" ? "Demandée à " + n : "Demandée · arrive dès que " + n + " est en ligne", null, [btn("Annuler", "ghost", () => frDeal("/v1/proposals/remove", { id: p.id }, n))]);
+    }
   }
-  if (!cards.length) return box;
-  box.append(h("details", { open: true }, h("summary", null, "Voitures et presets", h("span", { class: "n" }, cards.length)), h("div", { class: "dl" }, cards)));
+  if (!rows.length) return box;
+  box.append(h("div", { class: "dl" }, rows));
   return box;
 }
 async function frDeal(path, body, n, msg) {
@@ -2558,15 +2735,35 @@ async function frDeal(path, body, n, msg) {
 async function frAnswer(p, n, accept) {
   try {
     const r = await frCall("POST", "/v1/proposals/answer", { id: p.id, accept }); if (!r) return;
-    if (accept && p.kind === "car") {
-      if (!S.cars.some(c => c.id === p.item)) toast("Tu n'as plus cette voiture.", true);
-      else { await api("fr_send_car", { to: n, car_id: p.item }); toast("Envoi de « " + p.name + " » lancé"); frJobsTick(); }
-    } else if (accept && p.kind === "preset") {
-      const ex = await api("preset_export", { names: [p.item] });
-      await frCall("POST", "/v1/messages/send", { to: n, kind: "preset", preset: JSON.parse(ex.text), nonce: crypto.randomUUID() }); frLoadMsgs(false); toast("Preset partagé");
-    }
-    frLoadDeals(n); frRefresh();
+    if (accept && r.changed !== false) await frDeliver(p, n);
+    if (n) frLoadDeals(n);
   } catch (e) { toast(e.message, true); }
+}
+async function frDeliver(p, n) {
+  if (p.kind === "car") {
+    if (!S.cars.some(c => c.id === p.item)) return toast("Tu n'as plus « " + p.name + " » : impossible de l'envoyer.", true);
+    await api("fr_send_car", { to: n, car_id: p.item }); frJobsTick();
+  } else if (p.kind === "preset") {
+    const ex = await api("preset_export", { names: [p.item] });
+    await frCall("POST", "/v1/messages/send", { to: n, kind: "preset", preset: JSON.parse(ex.text), nonce: crypto.randomUUID() });
+  }
+}
+/* ce que l'app fait toute seule apres une synchro : pas de double validation */
+async function frAuto(d) {
+  if (!d || FR.autoBusy) return; FR.autoBusy = true;
+  FR.autoDone = FR.autoDone || new Set();
+  try {
+    for (const p of d.auto_send || []) {
+      if (FR.autoDone.has("p" + p.id)) continue; FR.autoDone.add("p" + p.id);
+      const r = await frCall("POST", "/v1/proposals/answer", { id: p.id, accept: true }).catch(() => null);
+      if (r && r.changed !== false) await frDeliver(p, p.to).catch(e => toast(e.message, true));
+    }
+    for (const t of d.auto_recv || []) {
+      if (FR.autoDone.has("t" + t.id) || jobOf("recv", "recv:" + t.id)) continue; FR.autoDone.add("t" + t.id);
+      if (S.cars.some(c => c.id.toLowerCase() === t.car_id.toLowerCase())) continue;
+      await frReceive(t, "install");
+    }
+  } finally { FR.autoBusy = false; }
 }
 async function frReceive(t, mode) {
   try {
@@ -2577,30 +2774,37 @@ async function frReceive(t, mode) {
 }
 async function frPropose(to) {
   const sel = new Set(); let tab = "car", q = "";
-  const missing = FR.cols[to]?.cars ? new Set(FR.cols[to].cars.map(c => c.id.toLowerCase())) : null;
-  const list = h("div", { class: "plist" }), count = h("span", { class: "note" });
-  const search = h("input", { type: "text", placeholder: "Rechercher…", style: "width:100%" });
+  const theirs = FR.cols[to]?.cars ? new Set(FR.cols[to].cars.map(c => c.id.toLowerCase())) : null;
+  const grid = h("div", { class: "pkgrid" }), count = h("span", { class: "note" });
+  const search = h("input", { type: "text", placeholder: "Rechercher…", style: "flex:1" });
   const tabs = h("div", { class: "seg" });
   const draw = () => {
     tabs.replaceChildren(...[["car", "Voitures"], ["preset", "Presets"]].map(([k, l]) => h("button", { class: tab === k ? "on" : "", onclick: () => { tab = k; draw(); } }, l)));
-    const items = tab === "car" ? S.cars.filter(c => c.status !== "illisible").map(c => ({ kind: "car", id: c.id, name: c.name, miss: missing && !missing.has(c.id.toLowerCase()) }))
+    const items = tab === "car" ? S.cars.filter(c => c.status !== "illisible").map(c => ({ kind: "car", id: c.id, name: c.name, miss: theirs && !theirs.has(c.id.toLowerCase()) }))
       : S.presets.map(p => ({ kind: "preset", id: p.name, name: p.name, sub: p.source_name || p.source || "" }));
     const f = items.filter(x => !q || (x.name + " " + x.id).toLowerCase().includes(q)).sort((a, b) => (b.miss ? 1 : 0) - (a.miss ? 1 : 0) || a.name.localeCompare(b.name));
-    list.replaceChildren(...(f.length ? f.slice(0, 400).map(x => { const k = x.kind + ":" + x.id; return h("label", { class: "pi" + (sel.has(k) ? " on" : "") },
-      h("input", { type: "checkbox", checked: sel.has(k), onchange: e => { e.target.checked ? sel.add(k) : sel.delete(k); draw(); } }),
-      h("span", null, x.name), x.miss ? h("span", { class: "tag mod" }, to + " ne l'a pas") : x.sub ? h("span", { class: "note" }, x.sub) : null); })
-      : [h("div", { class: "note", style: "padding:10px" }, tab === "preset" ? "Aucun preset." : "Aucune voiture.")]));
+    grid.className = tab === "car" ? "pkgrid" : "plist";
+    grid.replaceChildren(...(f.length ? f.slice(0, 300).map(x => {
+      const k = x.kind + ":" + x.id, on = sel.has(k);
+      const toggle = () => { on ? sel.delete(k) : sel.add(k); draw(); };
+      return tab === "car" ? h("button", { class: "pcard" + (on ? " on" : ""), onclick: toggle }, carThumb(x.id, x.name), h("span", { class: "pn" }, x.name), x.miss ? h("span", { class: "tag mod" }, "il ne l'a pas") : null, h("span", { class: "chk" }, "✓"))
+        : h("label", { class: "pi" + (on ? " on" : "") }, h("input", { type: "checkbox", checked: on, onchange: toggle }), h("span", null, x.name), x.sub ? h("span", { class: "note" }, x.sub) : null);
+    }) : [h("div", { class: "note", style: "padding:10px" }, tab === "preset" ? "Aucun preset." : "Aucune voiture.")]));
     count.textContent = sel.size ? `${sel.size} sélectionné${sel.size > 1 ? "s" : ""}` : "";
   };
   search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
   draw();
-  const ok = await modal({ title: "Proposer à " + to, wide: true, body: [h("p", null, `${to} voit ta liste et demande ce qui l'intéresse. Rien n'est envoyé avant que tu acceptes sa demande.`),
-    h("div", { class: "fx", style: "display:flex;gap:10px;align-items:center;margin-bottom:8px" }, tabs, search), list, count,
-    h("p", { class: "note", style: "margin-top:8px" }, "Les mods payants ou protégés ne doivent pas être repartagés : vérifie leur licence.")],
-    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Proposer", kind: "primary", value: true }] });
+  const ok = await modal({ title: "Envoyer à " + to, wide: true, body: [h("div", { style: "display:flex;gap:10px;align-items:center;margin-bottom:10px" }, tabs, search), grid, count],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Envoyer", kind: "primary", value: true }] });
   if (!ok || !sel.size) return;
-  const items = [...sel].map(k => { const [kind, ...rest] = k.split(":"); const id = rest.join(":"); const c = kind === "car" ? S.cars.find(x => x.id === id) : null; return { kind, id, name: c ? c.name : id }; });
-  frDeal("/v1/proposals/add", { to, items }, to, `${items.length} proposition${items.length > 1 ? "s" : ""} envoyée${items.length > 1 ? "s" : ""} à ${to}`);
+  const cars = [], presets = [];
+  for (const k of sel) { const [kind, ...rest] = k.split(":"); (kind === "car" ? cars : presets).push(rest.join(":")); }
+  if (cars.length) { if (!feat("transfers")) toast("L'envoi de voitures est désactivé pour le moment.", true); else await frSendCars(to, cars); }
+  for (const name of presets) {
+    try { const ex = await api("preset_export", { names: [name] }); await frCall("POST", "/v1/messages/send", { to, kind: "preset", preset: JSON.parse(ex.text), nonce: crypto.randomUUID() }); } catch (e) { toast(e.message, true); }
+  }
+  if (presets.length) { toast(presets.length > 1 ? presets.length + " presets envoyés" : "Preset envoyé"); if (FR.sel === to) frLoadMsgs(false); }
+  frLoadDeals(to);
 }
 let jobsT = 0;
 async function frJobsTick() {
@@ -2621,6 +2825,7 @@ async function frJobsTick() {
   }
   if (fin.length && S.page === "friends" && FR.view === "tx") frTxLoad();
   if (fin.length && S.page === "friends" && FR.sel) frLoadDeals(FR.sel);
+  if (S.page === "friends" && FR.sel && FR.view === "chat" && FR.jobs.some(j => j.kind === "send" && j.to === FR.sel)) { const box = $(".deals"); if (box && (fin.length || !box.querySelector(".prog"))) box.replaceWith(frDeals(FR.sel)); }
   if (active) jobsT = setTimeout(frJobsTick, 800);
 }
 /* groupes */
@@ -2668,7 +2873,7 @@ function frGroupView() {
     body = !list ? h("div", { class: "empty" }, "Chargement…") : !list.length ? h("div", { class: "empty" }, "Pas encore de message dans ce groupe.") :
       h("div", { class: "chat" }, list.map(x => msgEl(x)));
     const ta = h("textarea", { placeholder: feat("chat") ? "Message au groupe…" : "Discussion désactivée", maxlength: 2000, disabled: FR.offline || !feat("chat") });
-    const send = async () => { const t = ta.value.trim(); if (!t) return; ta.value = ""; try { const r = await frCall("POST", "/v1/groups/send", { id: g.id, kind: "text", text: t, nonce: crypto.randomUUID() }); if (!r) { ta.value = t; return; } frLoadGMsgs(false); } catch (e) { ta.value = t; toast(e.message, true); } };
+    const send = async () => { const t = ta.value.trim(); if (!t) return; ta.value = ""; const pend = pendingMsg(t); try { const r = await frCall("POST", "/v1/groups/send", { id: g.id, kind: "text", text: t, nonce: crypto.randomUUID() }); if (!r) { pend?.remove(); ta.value = t; return; } frLoadGMsgs(false); } catch (e) { pend?.remove(); ta.value = t; toast(e.message, true); } };
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
     foot = h("div", { class: "compose" }, ta,
       h("button", { class: "btn", disabled: FR.offline || !feat("chat"), onclick: async () => {
@@ -2720,7 +2925,7 @@ function frAdmin() {
   return h("div", { class: "frr adm" },
     h("div", { class: "hd" }, h("div", { class: "av grp", style: "background:var(--danger)" }, "A"), h("div", { style: "flex:1" }, h("h2", null, "Administration"), h("div", { class: "note" }, "Visible seulement par les comptes admin")),
       A.stats?.settings?.maintenance ? h("span", { class: "tag", style: "background:var(--warn-soft);color:var(--warn-t)" }, "Maintenance active") : null,
-      h("button", { class: "btn ghost", onclick: () => frAdminLoad() }, IC_REFRESH(), "Actualiser")),
+      h("button", { class: "btn ghost", onclick: () => frAdminLoad() }, IC_REFRESH(), "Actualiser"), frCloseBtn()),
     h("div", { class: "tabs", style: "padding:0 12px" }, tabs.map(([k, l]) => h("div", { class: "tab" + (A.tab === k ? " on" : ""), onclick: () => { A.tab = k; A.user = null; renderMain(); } }, l))),
     frAdminBody());
 }
@@ -2775,6 +2980,22 @@ async function frAdminUser(name) {
   try { const u = await frCall("POST", "/v1/admin/user", { name }); if (!u) return; FR.admin.user = u; } catch (e) { return toast(e.message, true); }
   const b = $(".adm-body"); if (b) b.replaceWith(frAdminBody());
 }
+function sendCarPicker(to) { frPropose(to); }
+function frCloseBtn() { return h("button", { class: "icobtn", title: "Fermer", "aria-label": "Fermer", onclick: () => { FR.view = null; FR.sel = null; FR.gsel = null; renderMain(); } }, "✕"); }
+function frStranger(name) {
+  const add = h("button", { class: "btn primary", disabled: FR.offline || !feat("friends"), onclick: async () => {
+    add.disabled = true;
+    const r = await frAction("/v1/friends/request", { name });
+    if (r) { toast(r.state === "friend" ? `Vous êtes amis avec ${r.name} !` : `Demande envoyée à ${r.name}`); FR.sel = r.name; FR.view = r.state === "friend" ? "prof" : "info"; renderMain(); } else add.disabled = false;
+  } }, "Ajouter en ami");
+  if (FR.profiles[name] === undefined) frLoadProfile(name);
+  const pr = FR.profiles[name];
+  return h("div", { class: "frr" }, h("div", { class: "hd" }, avatar(name, undefined), h("div", { style: "flex:1" }, h("h2", null, name), h("div", { class: "note" }, "Pas encore dans tes amis")), frCloseBtn()),
+    h("div", { class: "bd" }, pr && !pr.__private ? h("div", { style: "max-width:760px;margin-bottom:14px" }, profileView(pr, name, false)) : pr?.__private ? h("p", { class: "note" }, "Profil privé : visible seulement par ses amis.") : null,
+      h("div", { class: "card", style: "max-width:520px;padding:22px;display:grid;gap:12px;justify-items:start" },
+      h("p", { style: "margin:0" }, `Ajoute ${name} en ami pour ${pr && !pr.__private ? "" : "voir son profil, "}comparer vos voitures, discuter et vous envoyer des voitures et des presets.`),
+      h("p", { class: "note", style: "margin:0" }, `${name} doit accepter ta demande.`), add)));
+}
 function frAdminUserEl(u) {
   const feats = [["chat", "Discussion"], ["transfers", "Envoi de voitures"], ["groups", "Groupes"], ["friends", "Demandes d'ami"]];
   const save = async (k, on) => {
@@ -2782,8 +3003,16 @@ function frAdminUserEl(u) {
     try { await frCall("POST", "/v1/admin/restrict", { name: u.name, features: [...set] }); u.restrict = [...set]; toast("Enregistré"); frAdminLoad("users"); } catch (e) { toast(e.message, true); }
   };
   return h("div", { class: "ucard" },
-    h("div", { class: "uhd" }, avatar(u.name, Date.now() / 1000 - u.last_seen < 120), h("div", null, h("h3", null, u.name, u.admin ? h("span", { class: "tag mod" }, "admin") : null, u.banned ? h("span", { class: "tag bad" }, "suspendu") : null),
-      h("small", { class: "note" }, `Inscrit le ${new Date(u.created * 1000).toLocaleDateString("fr-FR")} · vu ${ago(u.last_seen) || "jamais"} · code ${u.code || "—"}`))),
+    h("div", { class: "uhd" }, avatar(u.name, Date.now() / 1000 - u.last_seen < 120), h("div", { style: "flex:1" }, h("h3", null, u.name, u.admin ? h("span", { class: "tag mod" }, "admin") : null, u.banned ? h("span", { class: "tag bad" }, "suspendu") : null),
+      h("small", { class: "note" }, `Inscrit le ${new Date(u.created * 1000).toLocaleDateString("fr-FR")} · vu ${ago(u.last_seen) || "jamais"} · code ${u.code || "—"}`)),
+      (() => {
+        if (u.name === FR.st?.name) return h("span", { class: "tag mod" }, "toi");
+        const fr = FR.friends.find(x => x.name === u.name);
+        if (fr?.state === "friend") return h("button", { class: "btn", onclick: () => frSelect(u.name, "chat") }, "Discussion");
+        if (fr?.state === "sent") return h("span", { class: "tag" }, "Demande envoyée");
+        if (fr?.state === "received") return h("button", { class: "btn primary", onclick: () => frAction("/v1/friends/accept", { name: u.name }, "Tu es ami avec " + u.name) }, "Accepter sa demande");
+        return h("button", { class: "btn primary", onclick: async () => { const r = await frAction("/v1/friends/request", { name: u.name }); if (r) { toast(r.state === "friend" ? "Vous êtes amis !" : "Demande envoyée à " + u.name); FR.view = "admin"; renderMain(); } } }, "Ajouter en ami");
+      })()),
     h("div", { class: "pstats" }, [["Amis", u.friends.filter(f => f.status === "accepted").length], ["Groupes", u.groups], ["Messages", u.messages], ["Voitures", (u.collection.cars || []).length]].map(([l, v]) => h("div", null, h("b", null, fmt(v)), h("small", null, l)))),
     profileView(Object.fromEntries(["bio", "fav", "stats"].filter(k => u.profile?.[k]).map(k => [k, u.profile[k]])), u.name, false),
     u.friends.length ? h("div", null, h("small", { class: "note" }, "Amis et demandes"), h("div", { class: "chips" }, u.friends.map(f => h("span", { class: "tag" + (f.status === "accepted" ? "" : " warn") }, f.name + (f.status !== "accepted" ? " · " + f.status : ""))))) : null,
