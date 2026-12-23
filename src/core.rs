@@ -396,8 +396,100 @@ pub fn power_file(files: &Files) -> Option<String> {
 }
 
 /// Cles qu'on a le droit d'ajouter si elles n'existent pas (passage en transmission integrale).
-fn addable(fname: &str, sec: &str) -> bool {
-    fname.eq_ignore_ascii_case("drivetrain.ini") && sec.eq_ignore_ascii_case("AWD")
+fn addable(fname: &str, sec: &str, key: &str) -> bool {
+    (fname.eq_ignore_ascii_case("drivetrain.ini") && sec.eq_ignore_ascii_case("AWD"))
+        || (fname.eq_ignore_ascii_case("engine.ini") && sec.eq_ignore_ascii_case("TURBO_0"))
+        || (fname.eq_ignore_ascii_case("engine.ini") && sec.eq_ignore_ascii_case("ENGINE_DATA") && key.eq_ignore_ascii_case("LIMITER_HZ"))
+        || (fname.eq_ignore_ascii_case("engine.ini") && sec.eq_ignore_ascii_case(BOOST_SEC) && gear_of(key).is_some())
+}
+
+// --------------------------------------------------------------------------- //
+//  Boost par rapport : section a nous dans engine.ini (G1=60 ... en % de la pression max),
+//  traduite a la construction en ctrl_turboN.ini, le controleur prevu par le jeu.
+// --------------------------------------------------------------------------- //
+pub const BOOST_SEC: &str = "ACT_BOOST_GEAR";
+const CTRL_MARK: &str = "; --- AC Car Tuner ---";
+fn gear_of(key: &str) -> Option<usize> {
+    let n: usize = key.to_uppercase().strip_prefix('G')?.parse().ok()?;
+    (1..=10).contains(&n).then_some(n)
+}
+pub fn gear_count(files: &Files) -> usize {
+    get_value(files, "drivetrain.ini", "GEARS", "COUNT").and_then(|v| num(&v)).map(|x| x as usize).unwrap_or(6).clamp(1, 10)
+}
+/// Le jeu a deja un controleur de pression pour ce turbo (regime ou rapport) ?
+pub fn has_turbo_ctrl(files: &Files) -> bool {
+    (0..4).any(|i| resolve(files, &format!("ctrl_turbo{i}.ini")).is_some())
+}
+/// Ecriture unique d'un nombre ajoute par l'app (0.8, jamais 0.80) : meme reglage = meme fichier pour tous.
+fn short_num(x: f64) -> String {
+    format!("{}", (x * 1000.0).round() / 1000.0)
+}
+fn turbo_controllers(base: &Files, files: &mut Files) -> R<()> {
+    let nv = |f: &Files, sec: &str, k: &str| get_value(f, "engine.ini", sec, k).and_then(|v| num(&v));
+    let gears = gear_count(files);
+    let pct: Vec<f64> = (1..=gears).map(|g| nv(files, BOOST_SEC, &format!("G{g}")).unwrap_or(100.0).clamp(0.0, 100.0)).collect();
+    let by_gear = pct.iter().any(|p| (*p - 100.0).abs() > 1e-9);
+    let same_gears = (1..=gears).all(|g| nv(base, BOOST_SEC, &format!("G{g}")).unwrap_or(100.0) == nv(files, BOOST_SEC, &format!("G{g}")).unwrap_or(100.0));
+    let gear_lut = |f: &dyn Fn(f64) -> f64| {
+        let mut l = format!("(|0={}", short_num(f(pct[0])));
+        for (i, p) in pct.iter().enumerate() {
+            l += &format!("|{}={}", i + 1, short_num(f(*p)));
+        }
+        l + "|)"
+    };
+    for i in 0..4 {
+        let sec = format!("TURBO_{i}");
+        let (m0, m1) = (nv(base, &sec, "MAX_BOOST").unwrap_or(0.0), nv(files, &sec, "MAX_BOOST").unwrap_or(0.0));
+        let (w0, w1) = (nv(base, &sec, "WASTEGATE").unwrap_or(0.0), nv(files, &sec, "WASTEGATE").unwrap_or(0.0));
+        for (name, old, new, gear) in [(format!("ctrl_turbo{i}.ini"), m0, m1, true), (format!("ctrl_wastegate{i}.ini"), w0, w1, false)] {
+            let mut real = resolve(files, &name);
+            // voiture deja preparee avec l'app (nos controleurs sont dans son data.acd) : ne pas les empiler
+            if let Some(f) = real.clone() {
+                let t = latin1_decode(&files[&f]);
+                if let Some(at) = t.find(CTRL_MARK) {
+                    if same_gears && (new - old).abs() <= 1e-9 {
+                        continue;
+                    }
+                    if t[..at].trim().is_empty() {
+                        files.shift_remove(&f);
+                        real = None;
+                    } else {
+                        files.insert(f, latin1_encode(&t[..at])?);
+                    }
+                }
+            }
+            let mut extra: Vec<String> = vec![];
+            if real.is_some() && old > 0.0 && (new - old).abs() > 1e-9 {
+                // un controleur du mod remplace la pression d'engine.ini : sans ca, la changer n'avait aucun effet
+                let r = short_num(new / old);
+                extra.push(format!("INPUT=RPMS\nCOMBINATOR=MULT\nLUT=(|0={r}|20000={r}|)"));
+            }
+            if gear && by_gear && new > 0.0 {
+                if real.is_some() {
+                    extra.push(format!("INPUT=GEAR\nCOMBINATOR=MULT\nLUT={}", gear_lut(&|p| p / 100.0)));
+                } else {
+                    let cap = if w1 > 0.0 { new.min(w1) } else { new };
+                    extra.push(format!("INPUT=GEAR\nCOMBINATOR=ADD\nLUT={}", gear_lut(&|p| if p >= 100.0 { new } else { cap * p / 100.0 })));
+                }
+            }
+            if extra.is_empty() {
+                continue;
+            }
+            let fname = real.unwrap_or(name);
+            let mut text = files.get(&fname).map(|b| latin1_decode(b)).unwrap_or_default();
+            let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+            if !text.is_empty() && !text.ends_with('\n') {
+                text.push_str(nl);
+            }
+            let first = (0..32).find(|n| !text.to_uppercase().contains(&format!("[CONTROLLER_{n}]"))).unwrap_or(0);
+            text.push_str(&format!("{CTRL_MARK}{nl}"));
+            for (n, e) in extra.iter().enumerate() {
+                text.push_str(&format!("[CONTROLLER_{}]\n{e}\nFILTER=0.95\nUP_LIMIT=10000\nDOWN_LIMIT=0\n\n", first + n).replace('\n', nl));
+            }
+            files.insert(fname, latin1_encode(&text)?);
+        }
+    }
+    Ok(())
 }
 
 /// Ajoute une cle a la fin de sa section, ou cree la section en fin de fichier.
@@ -510,7 +602,7 @@ pub fn build_files(base: &Files, edits: &Edits) -> R<(Files, Vec<String>)> {
                     }
                     Err(_) => false,
                 };
-                let st = st || (addable(&fname, sec) && add_ini_value(&mut text, sec, k, v));
+                let st = st || (addable(&fname, sec, k) && add_ini_value(&mut text, sec, k, v));
                 if !st {
                     skipped.push(format!("{fname} [{sec}] {k}"));
                 }
@@ -534,6 +626,7 @@ pub fn build_files(base: &Files, edits: &Edits) -> R<(Files, Vec<String>)> {
             skipped.push(format!("{f} (fichier absent)"));
         }
     }
+    turbo_controllers(base, &mut files)?;
     Ok((files, skipped))
 }
 
@@ -746,6 +839,30 @@ pub struct Change {
     pub after: String,
 }
 
+/// Libelles des reglages ajoutes par l'app (turbo, rupteur, boost par rapport).
+fn engine_label(sec: &str, key: &str) -> Option<String> {
+    let (s, k) = (sec.to_uppercase(), key.to_uppercase());
+    if s == BOOST_SEC {
+        return gear_of(&k).map(|g| format!("Boost par rapport · {} (% de la pression)", if g == 1 { "1re".into() } else { format!("{g}e") }));
+    }
+    if s == "ENGINE_DATA" && k == "LIMITER_HZ" {
+        return Some("Moteur · Fréquence du rupteur (Hz)".into());
+    }
+    let i: usize = s.strip_prefix("TURBO_")?.parse().ok()?;
+    let l = match k.as_str() {
+        "LAG_DN" => "retombée de pression",
+        "LAG_UP" => "montée en pression",
+        "DISPLAY_MAX_BOOST" => "pression affichée",
+        "REFERENCE_RPM" => "régime de pleine pression",
+        "GAMMA" => "progressivité",
+        "COCKPIT_ADJUSTABLE" => "réglable en conduite",
+        "MAX_BOOST" => "pression max",
+        "WASTEGATE" => "wastegate",
+        _ => return None,
+    };
+    Some(format!("Turbo {} · {l}", i + 1))
+}
+
 fn drive_label(sec: &str, key: &str) -> Option<&'static str> {
     Some(match (sec.to_uppercase().as_str(), key.to_uppercase().as_str()) {
         ("TRACTION", "TYPE") => "roues motrices",
@@ -773,11 +890,12 @@ pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
         for (sec, kv) in secs {
             for k in kv.keys() {
                 let Some(after) = get_value(&files, &real, sec, k) else { continue };
-                let before = get_value(base, &real, sec, k).unwrap_or_else(|| "(absent)".into());
+                let before = get_value(base, &real, sec, k).unwrap_or_else(|| if sec.eq_ignore_ascii_case(BOOST_SEC) { "100".into() } else { "(absent)".into() });
                 let label = labels
                     .get(&(real.clone(), sec.to_uppercase(), k.to_uppercase()))
                     .cloned()
                     .or_else(|| drive_label(sec, k).map(|l| format!("Transmission · {l}")))
+                    .or_else(|| engine_label(sec, k))
                     .unwrap_or_else(|| format!("{real} · [{sec}] {k}"));
                 out.push(Change { label, before, after });
             }
@@ -968,7 +1086,7 @@ pub fn guided() -> &'static Vec<Guided> {
                 id: "power", name: "Plus de puissance", tag: "Moteur",
                 tagline: "Le moteur pousse plus fort sur toute la plage.",
                 effects: &["Environ 15 % de puissance en plus"],
-                note: "Sur une turbo, c'est la courbe hors turbo qui est multipliée.",
+                note: "Moteur atmo : comme une préparation (admission, échappement, arbre à cames), sans turbo. Sur une turbo, c'est la courbe hors turbo qui est multipliée. Pour poser un turbo : onglet Réglages, carte « Suralimentation ».",
                 ops: vec![Op::ScaleLut { file: None, factor: 1.15 }],
             },
             Guided {
@@ -1054,10 +1172,10 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
                 let v0 = fname.as_ref().and_then(|f| get_value(base, f, sec, key));
                 let v = if stack && v0.is_some() { get_value(&files_now, fname.as_ref().unwrap(), sec, key) } else { v0.clone() };
                 let Some(v) = v else {
-                    if kind == "set" && v0.is_none() && addable(file, sec) {
+                    if kind == "set" && v0.is_none() && addable(file, sec, key) {
                         if let (Some(f), Some(val)) = (resolve(base, file), value) {
                             let txt = match val {
-                                SetVal::Num(n) => fmt_like("0.00", *n).trim_end_matches('0').trim_end_matches('.').to_string(),
+                                SetVal::Num(n) => format!("{n}"),
                                 SetVal::Text(t) => t.clone(),
                             };
                             new.set(&f, &sec.to_uppercase(), &key.to_uppercase(), if txt.is_empty() { "0" } else { &txt });
@@ -1242,6 +1360,111 @@ pub fn drive_swap(base: &Files, cur: &Edits, target: &str, front: f64) -> R<OpsR
     }
     let changes = diff_changes(base, cur, &new)?;
     Ok(OpsResult { edits: new, changes, skipped })
+}
+
+/// Valeurs d'un turbo ajoute sur un moteur atmo (meme format que les voitures Kunos).
+const TURBO_KEYS: [&str; 8] = ["LAG_DN", "LAG_UP", "MAX_BOOST", "WASTEGATE", "DISPLAY_MAX_BOOST", "REFERENCE_RPM", "GAMMA", "COCKPIT_ADJUSTABLE"];
+
+/// Suralimentation : « add » pose un turbo sur un atmo, « boost » change la pression d'un turbo,
+/// « remove » retire le turbo ajoute (ou coupe celui d'origine). Repart toujours de l'origine pour ces cles.
+pub fn turbo_edit(base: &Files, cur: &Edits, mode: &str, boost: f64, ref_rpm: f64) -> R<OpsResult> {
+    let real = resolve(base, "engine.ini").ok_or("cette voiture n'a pas de engine.ini")?;
+    let orig = turbos(base);
+    let mut new = cur.clone();
+    // on repart de l'origine : toutes nos cles sur un turbo ajoute, seulement les pressions sur un turbo d'origine
+    let stock = orig.iter().any(|t| t.max > 0.0);
+    for i in 0..4 {
+        let sec = format!("TURBO_{i}");
+        let keys: Vec<String> = cur.ini.get(&real).and_then(|s| s.get(&sec)).map(|kv| kv.keys().cloned().collect()).unwrap_or_default();
+        for k in keys {
+            if !stock || ["MAX_BOOST", "WASTEGATE", "DISPLAY_MAX_BOOST"].contains(&k.to_uppercase().as_str()) {
+                new.remove(&real, &sec, &k);
+            }
+        }
+    }
+    if mode == "remove" {
+        for g in 1..=10 {
+            new.remove(&real, BOOST_SEC, &format!("G{g}"));
+        }
+    }
+    let boost = boost.clamp(0.0, 5.0);
+    let limiter = get_value(base, &real, "ENGINE_DATA", "LIMITER").and_then(|v| num(&v)).unwrap_or(7000.0);
+    let mut skipped = vec![];
+    match mode {
+        "add" => {
+            // certains mods atmo ont une section [TURBO_0] a 0 bar : on la reutilise
+            if orig.iter().any(|t| t.max > 0.0) {
+                return Err("cette voiture a déjà un turbo : règle plutôt sa pression".into());
+            }
+            // le turbo commence a souffler vers la moitie du regime (ou la valeur choisie)
+            let rr = if ref_rpm > 500.0 { ref_rpm } else { (limiter * 0.45 / 100.0).round() * 100.0 };
+            let vals = [("LAG_DN", "0.99".to_string()), ("LAG_UP", "0.965".to_string()), ("MAX_BOOST", short_num(boost)), ("WASTEGATE", short_num(boost)),
+                        ("DISPLAY_MAX_BOOST", short_num(boost)), ("REFERENCE_RPM", format!("{}", rr.clamp(1000.0, limiter.max(1500.0)) as i64)), ("GAMMA", "2.5".to_string()), ("COCKPIT_ADJUSTABLE", "0".to_string())];
+            for (k, v) in vals {
+                debug_assert!(TURBO_KEYS.contains(&k));
+                new.set(&real, "TURBO_0", k, &v);
+            }
+        }
+        "boost" => {
+            if !orig.iter().any(|t| t.max > 0.0) {
+                return Err("cette voiture n'a pas de turbo".into());
+            }
+            // pression totale reelle (wastegate comprise, tous les turbos) : chacun suit dans la meme proportion
+            let first = turbo_total(&orig).max(0.01);
+            for i in 0..4 {
+                let sec = format!("TURBO_{i}");
+                for k in ["MAX_BOOST", "WASTEGATE", "DISPLAY_MAX_BOOST"] {
+                    if let Some(v0) = get_value(base, &real, &sec, k) {
+                        if let Some(x) = num(&v0) {
+                            let nx = if k == "MAX_BOOST" || x > 0.0 { x * boost / first } else { x };
+                            if (nx - x).abs() > 1e-9 {
+                                new.set(&real, &sec, k, &fmt_scaled(&v0, nx));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        "remove" => {
+            if !orig.iter().any(|t| t.max > 0.0) {
+                // rien d'autre a faire : les cles ajoutees ont ete retirees au-dessus
+            } else {
+                for i in 0..4 {
+                    let sec = format!("TURBO_{i}");
+                    for k in ["MAX_BOOST", "WASTEGATE", "DISPLAY_MAX_BOOST"] {
+                        if let Some(v0) = get_value(base, &real, &sec, k) {
+                            if num(&v0).map_or(false, |x| x != 0.0) {
+                                new.set(&real, &sec, k, &fmt_like(&v0, 0.0));
+                            }
+                        }
+                    }
+                }
+                skipped.push("turbo d'origine coupé (pression à 0) : la voiture perd beaucoup de couple".into());
+            }
+        }
+        _ => return Err("action turbo inconnue".into()),
+    }
+    let changes = diff_changes(base, cur, &new)?;
+    Ok(OpsResult { edits: new, changes, skipped })
+}
+
+/// Sorties d'echappement lues dans flames.ini (position, direction) : sert a placer la fumee.
+pub fn exhausts(base: &Files) -> Vec<(String, String)> {
+    let Some(f) = resolve(base, "flames.ini") else { return vec![] };
+    let mut out = vec![];
+    for i in 0..8 {
+        let sec = format!("FLAME_{i}");
+        let Some(p) = get_value(base, &f, &sec, "POSITION") else { continue };
+        let d = get_value(base, &f, &sec, "DIRECTION").unwrap_or_else(|| "0,0,-1".into());
+        let clean = |s: &str| -> Option<String> {
+            let v: Vec<f64> = s.split(',').filter_map(|x| x.trim().split_whitespace().next().and_then(|n| n.parse().ok())).collect();
+            (v.len() == 3 && v.iter().all(|x| x.is_finite() && x.abs() < 20.0)).then(|| v.iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(", "))
+        };
+        if let (Some(p), Some(d)) = (clean(&p), clean(&d)) {
+            out.push((p, d));
+        }
+    }
+    out
 }
 
 pub fn apply_guided(base: &Files, edits: &Edits, id: &str, level: &Value) -> R<OpsResult> {
@@ -1675,6 +1898,11 @@ pub fn turbos(files: &Files) -> Vec<Turbo> {
     out
 }
 
+/// Pression maximale reelle : plafonnee par la wastegate, additionnee sur tous les turbos.
+pub fn turbo_total(t: &[Turbo]) -> f64 {
+    t.iter().map(|x| if x.wg > 0.0 { x.max.min(x.wg) } else { x.max }).sum()
+}
+
 pub fn turbos_json(t: &[Turbo]) -> Value {
     Value::Array(t.iter().map(|x| json!({"max": x.max, "wg": x.wg, "ref": x.refr, "gamma": x.gamma, "adj": x.adj})).collect())
 }
@@ -1753,5 +1981,102 @@ mod drive_tests {
         e.set("drivetrain.ini", "TRACTION", "TYPE", "AWD");
         let (f, _) = build_files(&b, &e).unwrap();
         assert!(get_value(&f, "drivetrain.ini", "AWD", "FRONT_SHARE").is_some());
+    }
+}
+
+#[cfg(test)]
+mod turbo_tests {
+    use super::*;
+    fn files(engine: &str) -> Files {
+        let mut f = Files::new();
+        f.insert("engine.ini".into(), engine.as_bytes().to_vec());
+        f.insert("power.lut".into(), b"1000|100\n4000|200\n7000|180\n".to_vec());
+        f
+    }
+    #[test]
+    fn add_turbo_to_na() {
+        let base = files("[ENGINE_DATA]\nLIMITER=7500\nMINIMUM=900\n");
+        assert!(turbos(&base).is_empty());
+        let r = turbo_edit(&base, &Edits::default(), "add", 0.8, 0.0).unwrap();
+        let (built, skipped) = build_files(&base, &r.edits).unwrap();
+        assert!(skipped.is_empty(), "{skipped:?}");
+        let t = turbos(&built);
+        assert_eq!(t.len(), 1);
+        assert!((t[0].max - 0.8).abs() < 1e-9);
+        assert!(turbo_factor(&t, 7000.0) > 1.7);
+        let txt = String::from_utf8(built["engine.ini"].clone()).unwrap();
+        assert!(txt.contains("[TURBO_0]") && txt.contains("REFERENCE_RPM=3400"), "{txt}");
+        // retirer = revenir a l'origine
+        let r2 = turbo_edit(&base, &r.edits, "remove", 0.0, 0.0).unwrap();
+        assert!(turbos(&build_files(&base, &r2.edits).unwrap().0).is_empty());
+    }
+    #[test]
+    fn boost_existing() {
+        let base = files("[ENGINE_DATA]\nLIMITER=7000\n[TURBO_0]\nMAX_BOOST=1.0\nWASTEGATE=1.0\nREFERENCE_RPM=4000\nGAMMA=2\n");
+        let r = turbo_edit(&base, &Edits::default(), "boost", 1.4, 0.0).unwrap();
+        let t = turbos(&build_files(&base, &r.edits).unwrap().0);
+        assert!((t[0].max - 1.4).abs() < 1e-9 && (t[0].wg - 1.4).abs() < 1e-9);
+        assert!(turbo_edit(&base, &Edits::default(), "add", 1.0, 0.0).is_err());
+    }
+}
+
+#[cfg(test)]
+mod gear_boost_tests {
+    use super::*;
+    fn files(ctrl: Option<&str>) -> Files {
+        let mut f = Files::new();
+        f.insert("engine.ini".into(), b"[ENGINE_DATA]\r\nLIMITER=7000\r\n[TURBO_0]\r\nMAX_BOOST=1.2\r\nWASTEGATE=1.0\r\nREFERENCE_RPM=3000\r\nGAMMA=2\r\n".to_vec());
+        f.insert("drivetrain.ini".into(), b"[GEARS]\nCOUNT=5\n".to_vec());
+        if let Some(c) = ctrl {
+            f.insert("ctrl_turbo0.ini".into(), c.as_bytes().to_vec());
+        }
+        f
+    }
+    fn txt(f: &Files, n: &str) -> String {
+        latin1_decode(&f[n])
+    }
+    #[test]
+    fn new_controller() {
+        let mut e = Edits::default();
+        e.set("engine.ini", BOOST_SEC, "G1", "50");
+        e.set("engine.ini", BOOST_SEC, "G2", "80");
+        let (b, sk) = build_files(&files(None), &e).unwrap();
+        assert!(sk.is_empty(), "{sk:?}");
+        let t = txt(&b, "ctrl_turbo0.ini");
+        assert!(t.contains("[CONTROLLER_0]") && t.contains("INPUT=GEAR") && t.contains("COMBINATOR=ADD"), "{t}");
+        assert!(t.contains("LUT=(|0=0.5|1=0.5|2=0.8|3=1.2|4=1.2|5=1.2|)"), "{t}");
+        // rebatir sur une voiture deja preparee ne cumule pas
+        let (b2, _) = build_files(&b, &Edits::default()).unwrap();
+        assert_eq!(b2, b);
+        // passer par un preset adaptable garde les memes valeurs
+        let (ops, _) = edits_to_ops(&files(None), &e, "relative");
+        let r = apply_ops(&files(None), &Edits::default(), &ops, 1.0, false).unwrap();
+        assert_eq!(build_files(&files(None), &r.edits).unwrap().0, b);
+    }
+    #[test]
+    fn existing_controller() {
+        let mod_ctrl = "[CONTROLLER_0]\r\nINPUT=RPMS\r\nCOMBINATOR=ADD\r\nLUT=(|0=1.2|7000=1|)\r\n";
+        let base = files(Some(mod_ctrl));
+        assert_eq!(build_files(&base, &Edits::default()).unwrap().0, base);
+        let r = turbo_edit(&base, &Edits::default(), "boost", 1.5, 0.0).unwrap();
+        let t = txt(&build_files(&base, &r.edits).unwrap().0, "ctrl_turbo0.ini");
+        assert!(t.starts_with(mod_ctrl) && t.contains("[CONTROLLER_1]\r\nINPUT=RPMS\r\nCOMBINATOR=MULT\r\nLUT=(|0=1.5|20000=1.5|)"), "{t}");
+        let mut e = r.edits.clone();
+        e.set("engine.ini", BOOST_SEC, "G1", "40");
+        let t = txt(&build_files(&base, &e).unwrap().0, "ctrl_turbo0.ini");
+        assert!(t.contains("[CONTROLLER_2]\r\nINPUT=GEAR\r\nCOMBINATOR=MULT\r\nLUT=(|0=0.4|1=0.4|2=1|"), "{t}");
+        let r = turbo_edit(&base, &e, "remove", 0.0, 0.0).unwrap();
+        let t = txt(&build_files(&base, &r.edits).unwrap().0, "ctrl_turbo0.ini");
+        assert!(t.contains("|0=0|") || t.contains("|0=0.0"), "{t}");
+        assert!(!t.contains("GEAR"));
+    }
+    #[test]
+    fn added_turbo_preset_keeps_precision() {
+        let mut base = Files::new();
+        base.insert("engine.ini".into(), b"[ENGINE_DATA]\nLIMITER=7000\n".to_vec());
+        let r = turbo_edit(&base, &Edits::default(), "add", 0.8, 0.0).unwrap();
+        let (ops, _) = edits_to_ops(&base, &r.edits, "relative");
+        let p = apply_ops(&base, &Edits::default(), &ops, 1.0, false).unwrap();
+        assert_eq!(build_files(&base, &p.edits).unwrap().0, build_files(&base, &r.edits).unwrap().0);
     }
 }

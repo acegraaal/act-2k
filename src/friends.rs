@@ -357,6 +357,7 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
             save(root, &st);
             Err(format!("{m}"))
         }
+        Err(Fail::Api(426, m)) => Ok(json!({"update_required": true, "message": m})),
         Err(Fail::Api(503, m)) => {
             let (kind, m) = match m.strip_prefix("\u{1}down\u{1}") {
                 Some(rest) => ("down", rest.to_string()),
@@ -581,7 +582,8 @@ struct Counted<'a> {
 impl std::io::Read for Counted<'_> {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
         if is_cancelled(self.key) {
-            return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, CANCEL));
+            // surtout pas ErrorKind::Interrupted : la lecture serait relancee sans fin
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, CANCEL));
         }
         let n = (self.data.len() - self.pos).min(out.len()).min(64 * 1024);
         out[..n].copy_from_slice(&self.data[self.pos..self.pos + n]);
@@ -623,7 +625,20 @@ fn cancels() -> &'static Mutex<std::collections::HashSet<String>> {
 fn is_cancelled(key: &str) -> bool {
     cancels().lock().unwrap().contains(key)
 }
-pub fn cancel_job(key: &str) -> bool {
+pub fn cancel_job(root: &Path, key: &str) -> bool {
+    // voiture deja telechargee qui attend un choix : plus aucun transfert ne tourne, on termine ici
+    let waiting = jobs().lock().unwrap().get(key).filter(|j| j["phase"].as_str() == Some("choose")).map(|j| j["id"].as_i64().unwrap_or(0));
+    if let Some(id) = waiting {
+        let _ = std::fs::remove_file(ready_zip(id));
+        finish(root, key, Err(CANCEL.into()));
+        let st = load(root);
+        std::thread::spawn(move || {
+            if let Some(tok) = st.get("token").and_then(|t| t.as_str()) {
+                let _ = agent(20).post(&format!("{}/v1/transfer/refuse", base_url(&st))).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
+            }
+        });
+        return true;
+    }
     let active = jobs().lock().unwrap().get(key).map_or(false, |j| !matches!(j["phase"].as_str(), Some("done") | Some("error") | Some("cancelled")));
     if active {
         cancels().lock().unwrap().insert(key.to_string());
@@ -703,6 +718,16 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
         let b = backups.join(id).join("original_data.acd");
         b.is_file().then_some(b)
     };
+    struct Temps(Vec<PathBuf>);
+    impl Drop for Temps {
+        fn drop(&mut self) {
+            for t in &self.0 {
+                let _ = std::fs::remove_file(t);
+            }
+        }
+    }
+    let mut guard = Temps(vec![]);
+    let temps = &mut guard.0;
     let mut files: Vec<(String, PathBuf)> = vec![];
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -717,6 +742,21 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
             // fichiers de l'app et version tunee : jamais envoyes
             if top == "data.acd.accartuner" || top == "data.__tmp" || top == "data.acd" || (marked && top == "data") {
                 continue;
+            }
+            // notre bloc de fumee diesel est un visuel a toi : le pote recoit le fichier du mod
+            if rel.eq_ignore_ascii_case("extension/ext_config.ini") {
+                let raw = std::fs::read(&p).map_err(|e| e.to_string())?;
+                let txt = crate::util::latin1_decode(&raw);
+                let clean = crate::api::strip_smoke_block(&txt);
+                if clean != txt {
+                    if !clean.trim().is_empty() {
+                        let t = tmp_file("ext");
+                        std::fs::write(&t, crate::util::latin1_encode(&clean)?).map_err(|e| e.to_string())?;
+                        files.push((rel, t.clone()));
+                        temps.push(t);
+                    }
+                    continue;
+                }
             }
             if ft.is_dir() {
                 stack.push(p);
@@ -766,11 +806,19 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
         let name = format!("{id}/{rel}");
         z.start_file(name, opt).map_err(|e| e.to_string())?;
         let mut src = std::fs::File::open(p).map_err(|e| e.to_string())?;
-        let n = std::io::copy(&mut src, &mut z).map_err(|e| e.to_string())?;
-        done += n;
-        progress(key, done, total);
-        if is_cancelled(key) {
-            return Err(CANCEL.into());
+        // par blocs : la barre avance et l'annulation marche meme sur un .kn5 de plusieurs centaines de Mo
+        let mut buf = vec![0u8; 1024 * 1024];
+        loop {
+            if is_cancelled(key) {
+                return Err(CANCEL.into());
+            }
+            let n = std::io::Read::read(&mut src, &mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            z.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            done += n as u64;
+            progress(key, done, total);
         }
     }
     z.finish().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())?;
@@ -884,6 +932,9 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
                         off = m.rsplit(' ').next().and_then(|x| x.parse().ok()).ok_or("envoi désynchronisé")?;
                     }
                     Err(e) => {
+                        if is_cancelled(&k2) {
+                            return Err(CANCEL.into());
+                        }
                         tries += 1;
                         if tries > 5 {
                             return Err(err_of(e));
@@ -1003,6 +1054,10 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
         let zp = std::env::temp_dir().join(format!("actuner-recv-{id}.zip"));
         let res = (|| -> Result<String, String> {
             agent(30).post(&format!("{base}/v1/transfer/accept")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id})).map_err(err_of)?;
+            clean_old_zips();
+            if !zp.exists() && std::fs::metadata(ready_zip(id)).map(|m| m.len()).unwrap_or(0) == size {
+                let _ = std::fs::rename(ready_zip(id), &zp);
+            }
             let mut tries = 0;
             loop {
                 let have = std::fs::metadata(&zp).map(|m| m.len()).unwrap_or(0);
@@ -1051,6 +1106,9 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
                         tries = if got > have { 0 } else { tries + 1 };
                     }
                     Err(e) => {
+                        if is_cancelled(&k2) {
+                            return Err(CANCEL.into());
+                        }
                         tries += 1;
                         if tries > 5 {
                             return Err(err_of(e));
@@ -1112,6 +1170,17 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
     json!({"key": key})
 }
 const CHOOSE: &str = "__choisir__";
+/// Zips recus et jamais ranges depuis plus de 3 jours (l'envoi a expire sur le serveur).
+fn clean_old_zips() {
+    let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    for e in rd.flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(false, |d| d.as_secs() > 3 * 86400);
+        if old && n.ends_with(".zip") && (n.starts_with("actuner-ready-") || n.starts_with("actuner-recv-")) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
 fn ready_zip(id: i64) -> PathBuf {
     std::env::temp_dir().join(format!("actuner-ready-{id}.zip"))
 }
@@ -1219,5 +1288,19 @@ mod zip_tests {
         a.by_name("ks_test/data.acd").unwrap().read_to_string(&mut s).unwrap();
         assert_eq!(s, "ORIGACD");
         let _ = std::fs::remove_dir_all(&t);
+    }
+}
+
+#[cfg(test)]
+mod cancel_tests {
+    use super::*;
+    #[test]
+    fn cancelled_body_stops() {
+        let key = "test:cancel";
+        cancels().lock().unwrap().insert(key.into());
+        let data = [0u8; 1000];
+        let mut c = Counted { data: &data, pos: 0, key, base: 0, total: 1000 };
+        assert!(std::io::copy(&mut c, &mut std::io::sink()).is_err());
+        cancels().lock().unwrap().remove(key);
     }
 }

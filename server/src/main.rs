@@ -122,7 +122,7 @@ struct App {
 /// Gardee 20 s en memoire ; vide si le tunnel n'est pas lance.
 fn fast_url() -> Option<String> {
     static C: Mutex<Option<(Instant, Option<String>)>> = Mutex::new(None);
-    let mut g = C.lock().unwrap();
+    let mut g = C.lock().unwrap_or_else(|p| p.into_inner());
     if let Some((t, v)) = g.as_ref() {
         if t.elapsed() < Duration::from_secs(if v.is_some() { 20 } else { 3 }) {
             return v.clone();
@@ -156,7 +156,7 @@ fn bump(app: &App, users: &[i64]) {
     if users.is_empty() {
         return;
     }
-    let mut ev = app.ev.lock().unwrap();
+    let mut ev = app.ev.lock().unwrap_or_else(|p| p.into_inner());
     let n = now() as u64 * 1000 + (std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_millis()).unwrap_or(0) as u64);
     for u in users {
         let e = ev.entry(*u).or_insert(0);
@@ -196,7 +196,8 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         }
         "/v1/friends/accept" | "/v1/friends/remove" | "/v1/friends/block" => uid(s(b, "name")).into_iter().collect(),
         "/v1/privacy" => b.get("friend").and_then(|v| v.as_str()).and_then(uid).into_iter().collect(),
-        "/v1/profile" | "/v1/rename" => friends(),
+        // nouvelle collection : la comparaison des potes se met a jour toute seule
+        "/v1/profile" | "/v1/rename" | "/v1/collection" => friends(),
         // maintenance et fonctions coupees : tout le monde est prevenu tout de suite
         "/v1/admin/settings" => c.prepare("SELECT id FROM users").and_then(|mut st| st.query_map([], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default(),
         "/v1/admin/restrict" | "/v1/admin/ban" | "/v1/admin/rename" => uid(s(b, "name")).into_iter().collect(),
@@ -486,11 +487,11 @@ fn login_ok(c: &Connection, id: i64) -> R<Value> {
 fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, b: &Value) -> R<Value> {
     if path == "/v1/health" {
         let (m, msg) = {
-            let c = app.db.lock().unwrap();
+            let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             let m = setting(&c, "maintenance", 0) == 1;
             (m, if m { setting_str(&c, "maintenance_msg", "") } else { String::new() })
         };
-        let notice = notice_json(&app.db.lock().unwrap());
+        let notice = notice_json(&app.db.lock().unwrap_or_else(|p| p.into_inner()));
         let mut out = json!({"ok": true, "version": VERSION, "maintenance": m, "message": msg, "sid": app.sid, "notice": notice});
         if let Some(f) = fast_url() {
             out["fast"] = json!(f);
@@ -498,7 +499,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
         return Ok(out);
     }
     {
-        let mut l = app.lim.lock().unwrap();
+        let mut l = app.lim.lock().unwrap_or_else(|p| p.into_inner());
         if !l.allow(&format!("ip:{ip}"), 240, Duration::from_secs(60)) {
             return bad(429, "trop de requêtes, attends un peu");
         }
@@ -507,7 +508,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
         // verification du fichier sans bloquer la base (sinon tout le monde attend pendant le calcul)
         let tid = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
         let (me, row) = {
-            let c = app.db.lock().unwrap();
+            let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             let me = auth(&c, token)?.0;
             if setting(&c, "maintenance", 0) == 1 && !is_admin(&c, me)? {
                 return Err((503, "Le système d'amis est en maintenance. Réessaie un peu plus tard.".into()));
@@ -527,7 +528,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
         std::io::copy(&mut fh, &mut h).map_err(|_| (500, "erreur interne du serveur".to_string()))?;
         let good = hex::encode(h.finalize()) == row.6;
         {
-            let c = app.db.lock().unwrap();
+            let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             if !good {
                 delete_transfer(app, &c, tid, "failed");
                 return bad(422, "fichier abîmé pendant l'envoi : recommence");
@@ -535,19 +536,19 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             let t = now();
             c.execute("UPDATE transfers SET status='ready', expires=?2, updated=?3 WHERE id=?1 AND status='uploading'", params![tid, t + 86400, t]).map_err(db_err)?;
         }
-        app.slots.lock().unwrap().release(tid);
+        app.slots.lock().unwrap_or_else(|p| p.into_inner()).release(tid);
         bump(app, &[row.2]);
         return Ok(json!({"ok": true}));
     }
     if path == "/v1/wait" {
         // attente longue (25 s max) : repond des qu'un evenement concerne ce joueur
         let me = {
-            let c = app.db.lock().unwrap();
+            let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             auth(&c, token)?.0
         };
         let since = b.get("since").and_then(|v| v.as_u64()).unwrap_or(0);
         let deadline = Instant::now() + Duration::from_secs(25);
-        let mut ev = app.ev.lock().unwrap();
+        let mut ev = app.ev.lock().unwrap_or_else(|p| p.into_inner());
         loop {
             let cur = *ev.get(&me).unwrap_or(&0);
             if since == 0 || cur > since {
@@ -557,13 +558,13 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             if left.is_zero() {
                 return Ok(json!({"v": cur.max(since)}));
             }
-            ev = app.cv.wait_timeout(ev, left).unwrap().0;
+            ev = app.cv.wait_timeout(ev, left).unwrap_or_else(|p| p.into_inner()).0;
         }
     }
-    let c = app.db.lock().unwrap();
+    let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
     match (method, path) {
         (Method::Post, "/v1/register") => {
-            if !app.lim.lock().unwrap().allow(&format!("reg:{ip}"), 5, Duration::from_secs(3600)) {
+            if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("reg:{ip}"), 5, Duration::from_secs(3600)) {
                 return bad(429, "trop de comptes créés depuis cette connexion, réessaie plus tard");
             }
             let (name, pw) = (s(b, "name").trim(), s(b, "password"));
@@ -588,7 +589,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
         (Method::Post, "/v1/recover") => {
             let name = s(b, "name").trim();
             {
-                let mut l = app.lim.lock().unwrap();
+                let mut l = app.lim.lock().unwrap_or_else(|p| p.into_inner());
                 if !l.allow(&format!("recip:{ip}"), 10, Duration::from_secs(3600)) || !l.allow(&format!("rec:{}", name.to_lowercase()), 5, Duration::from_secs(3600)) {
                     return bad(429, "trop d'essais : réessaie dans une heure");
                 }
@@ -622,7 +623,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             let (name, pw) = (s(b, "name").trim(), s(b, "password"));
             let key = format!("login:{}", name.to_lowercase());
             {
-                let mut l = app.lim.lock().unwrap();
+                let mut l = app.lim.lock().unwrap_or_else(|p| p.into_inner());
                 if !l.allow(&format!("loginip:{ip}"), 20, Duration::from_secs(900)) || !l.allow(&key, 8, Duration::from_secs(900)) {
                     return bad(429, "trop d'essais : réessaie dans 15 minutes");
                 }
@@ -656,7 +657,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             }
             if path.ends_with("/send") {
                 if let Some(n) = b.get("nonce").and_then(|v| v.as_str()).filter(|n| n.len() <= 64) {
-                    if !app.lim.lock().unwrap().allow(&format!("nonce:{me}:{n}"), 1, Duration::from_secs(900)) {
+                    if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("nonce:{me}:{n}"), 1, Duration::from_secs(900)) {
                         return Ok(json!({"ok": true, "duplicate": true}));
                     }
                 }
@@ -680,7 +681,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             })();
             if res.is_ok() && matches!(path, "/v1/transfer/done" | "/v1/transfer/cancel" | "/v1/transfer/refuse") {
                 if let Some(id) = b.get("id").and_then(|v| v.as_i64()) {
-                    app.slots.lock().unwrap().release(id);
+                    app.slots.lock().unwrap_or_else(|p| p.into_inner()).release(id);
                 }
             }
             if res.is_ok() && !aff.is_empty() && !matches!(path, "/v1/transfers" | "/v1/proposals" | "/v1/groups" | "/v1/sync" | "/v1/search" | "/v1/friends/collection" | "/v1/friends/profile") {
@@ -1032,7 +1033,7 @@ fn authed(app: &App, c: &Connection, me: i64, method: &Method, path: &str, b: &V
             c.execute("UPDATE messages SET seen=1 WHERE sender=?2 AND recipient=?1 AND seen=0", params![me, other]).map_err(db_err)?;
             // messages supprimes recemment : l'app les retire de l'affichage
             let gone: Vec<i64> = c
-                .prepare_cached("SELECT id FROM messages WHERE kind='deleted' AND ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1)) ORDER BY id DESC LIMIT 200")
+                .prepare_cached("SELECT id FROM messages WHERE kind='deleted' AND ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1)) ORDER BY id DESC LIMIT 2000")
                 .map_err(db_err)?
                 .query_map(params![me, other], |r| r.get(0))
                 .map_err(db_err)?
@@ -1157,7 +1158,7 @@ fn transfer_json(c: &Connection, me: i64, row: (i64, i64, i64, String, String, i
     let (id, snd, rcp, car_id, car_name, size, sha, status, created, expires) = row;
     let have = std::fs::metadata(tfile(app, id)).map(|m| m.len() as i64).unwrap_or(0);
     // place dans la file d'attente du serveur (0 = en cours ou pas concerne)
-    let queue = app.slots.lock().unwrap().waiting.iter().position(|(x, _)| *x == id).map(|p| p + 1).unwrap_or(0);
+    let queue = app.slots.lock().unwrap_or_else(|p| p.into_inner()).waiting.iter().position(|(x, _)| *x == id).map(|p| p + 1).unwrap_or(0);
     Ok(json!({"id": id, "from": user_name(c, snd)?, "to": user_name(c, rcp)?, "mine": snd == me, "car_id": car_id, "car_name": car_name,
               "size": size, "sha": sha, "status": status, "created": created, "expires": expires, "uploaded": have, "queue": queue}))
 }
@@ -1373,7 +1374,7 @@ fn friends_json(c: &Connection, me: i64) -> R<Value> {
         }
         let last: Option<(String, String, i64, i64)> = if state == "friend" {
             c.prepare_cached(
-                "SELECT kind, body, sender, created FROM messages WHERE (sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1) ORDER BY id DESC LIMIT 1",
+                "SELECT kind, body, sender, created FROM messages WHERE kind<>'deleted' AND ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1)) ORDER BY id DESC LIMIT 1",
             )
             .map_err(db_err)?
             .query_row(params![me, fid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
@@ -1414,7 +1415,7 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
                            "invited_by": user_name(c, inv)?, "unread": if status == "member" { unread } else { 0 }, "members": members});
         if status == "member" {
             let last: Option<(String, String, String, i64, i64)> = c
-                .prepare_cached("SELECT x.kind, x.body, u.name, x.sender, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 ORDER BY x.id DESC LIMIT 1")
+                .prepare_cached("SELECT x.kind, x.body, u.name, x.sender, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 AND x.kind<>'deleted' ORDER BY x.id DESC LIMIT 1")
                 .map_err(db_err)?
                 .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
                 .optional()
@@ -1517,7 +1518,8 @@ fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
             if !are_friends(c, me, owner)? {
                 return bad(403, "ce joueur n'est pas dans tes amis");
             }
-            let kind = if s(b, "kind") == "preset" { "preset" } else { "car" };
+            // car = la voiture, preset = un preset par son nom, tune = ses reglages appliques sur une voiture
+            let kind = match s(b, "kind") { "preset" => "preset", "tune" => "tune", _ => "car" };
             if kind == "car" {
                 gate(c, me, "transfers")?;
             }
@@ -1698,7 +1700,7 @@ fn groups_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
                 c.execute("UPDATE gmembers SET last_read=MAX(last_read, ?3) WHERE grp=?1 AND user=?2", params![g, me, last]).map_err(db_err)?;
             }
             let gone: Vec<i64> = c
-                .prepare_cached("SELECT id FROM gmessages WHERE grp=?1 AND kind='deleted' ORDER BY id DESC LIMIT 200")
+                .prepare_cached("SELECT id FROM gmessages WHERE grp=?1 AND kind='deleted' ORDER BY id DESC LIMIT 2000")
                 .map_err(db_err)?
                 .query_map([g], |r| r.get(0))
                 .map_err(db_err)?
@@ -1767,7 +1769,7 @@ fn admin_settings(c: &Connection) -> Value {
            "groups_on": setting(c, "groups_on", 1) == 1, "friendreq_on": setting(c, "friendreq_on", 1) == 1,
            "quota_gb": setting(c, "quota_gb", 15), "min_free_gb": setting(c, "min_free_gb", 5), "msg_per_min": setting(c, "msg_per_min", 30),
            "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20), "tx_slots": setting(c, "tx_slots", TX_SLOTS),
-           "announce": setting_str(c, "announce", ""), "maint_kind": setting_str(c, "maint_kind", "maintenance"), "announce_until": setting(c, "announce_until", 0), "maint_at": setting(c, "maint_at", 0)})
+           "min_app": setting_str(c, "min_app", MIN_APP), "announce": setting_str(c, "announce", ""), "maint_kind": setting_str(c, "maint_kind", "maintenance"), "announce_until": setting(c, "announce_until", 0), "maint_at": setting(c, "maint_at", 0)})
 }
 
 fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
@@ -1866,6 +1868,12 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             if let Some(m) = b.get("maintenance_msg").and_then(|v| v.as_str()) {
                 c.execute("INSERT INTO settings(key,value) VALUES('maintenance_msg',?1) ON CONFLICT(key) DO UPDATE SET value=?1", [clean_text(m, 300)]).map_err(db_err)?;
             }
+            if let Some(v) = b.get("min_app").and_then(|v| v.as_str()) {
+                let v: String = v.trim().chars().filter(|c| c.is_ascii_digit() || *c == '.').take(20).collect();
+                if v.split('.').count() == 3 && v.split('.').all(|x| !x.is_empty()) {
+                    c.execute("INSERT INTO settings(key,value) VALUES('min_app',?1) ON CONFLICT(key) DO UPDATE SET value=?1", [&v]).map_err(db_err)?;
+                }
+            }
             // type d'arret affiche aux joueurs : « maintenance » ou « momentanement indisponible »
             if let Some(k) = b.get("maint_kind").and_then(|v| v.as_str()) {
                 let k = if k == "down" { "down" } else { "maintenance" };
@@ -1923,7 +1931,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
 
 /// Nettoyage des envois : refuses (1 h), sans reponse (24 h), televersements abandonnes (6 h).
 fn cleanup_transfers(app: &App) {
-    let c = app.db.lock().unwrap();
+    let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
     let t = now();
     let ids: Vec<(i64, String)> = c
         .prepare("SELECT id, status FROM transfers WHERE status IN ('uploading','ready','refused','accepted') AND expires < ?1")
@@ -1972,11 +1980,11 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
     let fail = |req: Request, code: u16, m: &str| {
         let _ = req.respond(json_resp(code, json!({"error": m})));
     };
-    if !app.lim.lock().unwrap().allow(&format!("bin:{ip}"), 600, Duration::from_secs(60)) {
+    if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("bin:{ip}"), 600, Duration::from_secs(60)) {
         return fail(req, 429, "trop de requêtes, attends un peu");
     }
     let row = {
-        let c = app.db.lock().unwrap();
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
         let me = match auth(&c, token) {
             Ok((me, _)) => me,
             Err((code, m)) => return fail(req, code, &m),
@@ -1991,7 +1999,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
     // file d'attente : pas plus de `max` envois/telechargements a la fois sur le serveur
     let ok_state = (path == "/v1/transfer/chunk" && r.1 == me && r.7 == "uploading") || (path == "/v1/transfer/download" && r.2 == me && r.7 == "accepted");
     if ok_state {
-        if let Err(pos) = app.slots.lock().unwrap().take(id, max) {
+        if let Err(pos) = app.slots.lock().unwrap_or_else(|p| p.into_inner()).take(id, max) {
             let _ = req.respond(json_resp(429, json!({"error": format!("file d'attente : {pos}e"), "queued": true, "pos": pos})));
             return;
         }
@@ -2000,7 +2008,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
     impl Drop for Busy<'_> {
         fn drop(&mut self) {
             if self.2 {
-                self.0.slots.lock().unwrap().done_req(self.1);
+                self.0.slots.lock().unwrap_or_else(|p| p.into_inner()).done_req(self.1);
             }
         }
     }
@@ -2024,7 +2032,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
             return fail(req, 500, "écriture impossible sur le serveur");
         }
         {
-            let c = app.db.lock().unwrap();
+            let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             let _ = c.execute("UPDATE transfers SET updated=?2 WHERE id=?1", params![id, now()]);
         }
         let _ = req.respond(json_resp(200, json!({"offset": have + n as i64})));
@@ -2049,6 +2057,13 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
     }
 }
 
+/// Version minimum de l'app par defaut (l'admin peut la changer).
+const MIN_APP: &str = "2.10.0";
+fn ver_lt(a: &str, b: &str) -> bool {
+    let p = |s: &str| s.split('.').map(|x| x.trim().parse::<u64>().unwrap_or(0)).chain(std::iter::repeat(0)).take(3).collect::<Vec<_>>();
+    p(a) < p(b)
+}
+
 fn handle(app: &App, mut req: Request) {
     let peer = req.remote_addr().map(|a| a.ip().to_string()).unwrap_or_default();
     // derriere Funnel ou Cloudflare, l'IP du client est la derniere ajoutee dans X-Forwarded-For
@@ -2061,6 +2076,22 @@ fn handle(app: &App, mut req: Request) {
     let path = req.url().split('?').next().unwrap_or("").to_string();
     let method = req.method().clone();
     let token = header(&req, "Authorization").and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string()));
+    // version minimum de l'app pour les fonctions en ligne (reglable par l'admin)
+    if path != "/v1/health" {
+        if let Some(v) = header(&req, "User-Agent").and_then(|ua| ua.strip_prefix("ACCarTuner/").map(|x| x.trim().to_string())) {
+            // l'admin garde l'acces : il ne peut pas s'enfermer dehors avec une version minimum trop haute
+            let (min, admin) = {
+                let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+                let min = setting_str(&c, "min_app", MIN_APP);
+                let admin = ver_lt(&v, &min) && auth(&c, token.as_deref()).and_then(|(id, _)| is_admin(&c, id)).unwrap_or(false);
+                (min, admin)
+            };
+            if !admin && ver_lt(&v, &min) {
+                let _ = req.respond(json_resp(426, json!({"error": format!("Mets à jour AC Car Tuner (version {min} ou plus) pour utiliser les amis."), "update_required": true, "min": min})));
+                return;
+            }
+        }
+    }
     if path == "/v1/transfer/chunk" || path == "/v1/transfer/download" {
         return binary(app, req, &ip, &path, token.as_deref());
     }
@@ -2073,7 +2104,7 @@ fn handle(app: &App, mut req: Request) {
         if !b.is_object() {
             bad(400, "requête invalide")
         } else if path == "/v1/logout" {
-            let c = app.db.lock().unwrap();
+            let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             if let Some(t) = &token {
                 let _ = c.execute("DELETE FROM sessions WHERE hash=?1", [hash_token(t)]);
             }
@@ -2085,7 +2116,7 @@ fn handle(app: &App, mut req: Request) {
     let (code, body) = match res {
         Ok(v) => (200, v),
         Err((c, m)) if c == 503 => {
-            let kind = setting_str(&app.db.lock().unwrap(), "maint_kind", "maintenance");
+            let kind = setting_str(&app.db.lock().unwrap_or_else(|p| p.into_inner()), "maint_kind", "maintenance");
             (c, json!({"error": m, "maintenance": true, "kind": kind}))
         }
         Err((c, m)) => (c, json!({"error": m})),
@@ -2113,8 +2144,8 @@ fn maintenance(app: &App) {
         if tick % 10 != 0 {
             continue;
         }
-        app.lim.lock().unwrap().gc();
-        let c = app.db.lock().unwrap();
+        app.lim.lock().unwrap_or_else(|p| p.into_inner()).gc();
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
         let t = now();
         let _ = c.execute("DELETE FROM sessions WHERE last < ?1", [t - 90 * 86400]);
         let _ = c.execute("DELETE FROM messages WHERE created < ?1", [t - 180 * 86400]);
@@ -2212,7 +2243,7 @@ fn main() {
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(2));
             let users: Vec<i64> = {
-                let c = a.db.lock().unwrap();
+                let c = a.db.lock().unwrap_or_else(|p| p.into_inner());
                 let at = setting(&c, "maint_at", 0);
                 if at == 0 || now() < at {
                     continue;
@@ -2230,7 +2261,8 @@ fn main() {
         let (s, a) = (server.clone(), app.clone());
         workers.push(std::thread::spawn(move || loop {
             if let Ok(req) = s.recv() {
-                handle(&a, req);
+                // une erreur imprevue sur une requete ne doit pas tuer le thread
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handle(&a, req)));
             }
         }));
     }

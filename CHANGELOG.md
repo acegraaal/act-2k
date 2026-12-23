@@ -3,6 +3,21 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.10.0]
++ Onglet « Expérimental » à côté de Presets : rupteur (doux, d'origine ou hard cut), boost par rapport et fumée noire pour les diesels.
++ Boost par rapport : « Origine » par défaut (rien ne change), ou « Activé » pour régler la pression du turbo vitesse par vitesse, avec des profils « Progressif » et « Très progressif ».
++ Turbo : l'app lit si le moteur est atmo ou turbo. Ajoute, règle ou retire un turbo en deux clics. « Moteur » s'affiche en haut de la voiture.
++ Version différente expliquée : « mod différent » ou « même mod, réglages différents », avec le bon bouton pour demander ou envoyer.
++ Les fonctions en ligne demandent une version récente de l'app : sinon un écran « Mise à jour nécessaire » s'affiche.
+- La pression du turbo agit aussi sur les mods qui ont leur propre contrôleur de turbo : avant, le curseur n'y changeait rien en jeu.
+- Un turbo ajouté donne exactement le même fichier par un preset qu'à la main : plus de fausse « version différente ».
+- Pression affichée juste sur les bi-turbos et les turbos limités par la wastegate.
+- Annuler un envoi marche tout de suite, même pendant la préparation ou l'envoi d'un gros fichier. La barre ne se fige plus sur les gros fichiers.
+- Un message reçu n'efface plus celui que tu es en train d'écrire.
+- Ta collection se met à jour chez tes potes dès que tu appliques un réglage, remets d'origine ou installes une voiture.
+- Renvoyer la même voiture affiche bien la notification et la fenêtre de choix.
+- Une voiture mise de côté avec « Plus tard » n'est pas retéléchargée, et son transfert peut être annulé.
+
 ## [2.9.0]
 + Comparaison avec un ami : « Demander sa version » et « Envoyer ma version » sur les voitures en version différente, « Demander » ou « Envoyer » sur celles que l'un des deux n'a pas.
 + « Remplacer ma version » quand tu reçois une voiture que tu as déjà. Ton ancienne version est gardée de côté dans le dossier de l'app.

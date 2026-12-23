@@ -205,7 +205,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             };
             return Ok(json!({"servers": friends::ac_servers(&ac, extra.as_deref())}));
         }
-        "fr_cancel" => return Ok(json!({"ok": friends::cancel_job(b.get("key").and_then(|v| v.as_str()).unwrap_or(""))})),
+        "fr_cancel" => return Ok(json!({"ok": friends::cancel_job(&data_root(sh), b.get("key").and_then(|v| v.as_str()).unwrap_or(""))})),
         "fr_history" => return Ok(json!({"history": friends::history(&data_root(sh))})),
         "fr_history_clear" => {
             friends::history_clear(&data_root(sh));
@@ -345,6 +345,9 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "preset_import" => s.api_preset_import(b),
         "guided" => s.api_guided(b),
         "drive" => s.api_drive(b),
+        "turbo" => s.api_turbo(b),
+        "fx_info" => s.api_fx_info(b),
+        "smoke" => s.api_smoke(b),
         "diff" => s.api_diff(b),
         "prefs" => s.api_prefs(b),
         "tuned" => s.api_tuned(b),

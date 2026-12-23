@@ -262,7 +262,7 @@ impl Service {
         let rc = files.get(&pf).map(|f| parse_lut(&latin1_decode(f))).unwrap_or_else(|| raw.clone());
         let (tb, tc) = (turbos(base), turbos(files));
         json!({"file": pf, "raw": raw.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(), "turbos": turbos_json(&tc),
-               "has_turbo": !tb.is_empty() || !tc.is_empty(),
+               "has_turbo": !tb.is_empty() || !tc.is_empty(), "orig_turbo": tb.iter().any(|t| t.max > 0.0), "orig_turbos": turbos_json(&tb),
                "base": raw.iter().map(|(r, t)| json!([r, t * turbo_factor(&tb, *r)])).collect::<Vec<_>>(),
                "cur": rc.iter().map(|(r, t)| json!([r, t * turbo_factor(&tc, *r)])).collect::<Vec<_>>()})
     }
@@ -551,6 +551,91 @@ impl Service {
         Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "warnings": w}))
     }
 
+    pub fn api_turbo(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        let base = self.base(i)?;
+        let cur = match b.get("edits") {
+            Some(v) if truthy_v(v) => sanitize_edits(v).map_err(ApiError)?,
+            _ => Edits::default(),
+        };
+        let f = |k: &str, d: f64| b.get(k).map(|v| py_float(v).unwrap_or(d)).unwrap_or(d);
+        let r = turbo_edit(&base, &cur, &s(b, "mode"), f("boost", 0.8), f("ref_rpm", 0.0)).map_err(ApiError)?;
+        let w = warnings(&base, &r.edits)?;
+        Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "warnings": w}))
+    }
+
+    /// Experimental : style de rupteur et fumee diesel.
+    pub fn api_fx_info(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let base = self.base(i)?;
+        let eng = resolve(&base, "engine.ini");
+        let hz = eng.as_ref().and_then(|f| get_value(&base, f, "ENGINE_DATA", "LIMITER_HZ")).and_then(|v| num(&v));
+        let path = self.cars[i].path.clone();
+        let ext = fs::read(path.join("extension").join("ext_config.ini")).map(|b| latin1_decode(&b)).unwrap_or_default();
+        let ui = fs::read(path.join("ui").join("ui_car.json")).map(|b| String::from_utf8_lossy(&b).to_lowercase()).unwrap_or_default();
+        let re = regex::Regex::new(r"(?i)\b(diesel|tdi|tdci|hdi|bluehdi|dci|cdi|crdi|jtd|jtdm|multijet|d-4d|d4d|sdi|tdv6|tdv8|duramax|cummins|powerstroke)\b").unwrap();
+        let mine = smoke_block(&ext);
+        let diesel = re.is_match(&ui) || re.is_match(&self.cars[i].id.replace('_', " ")) || regex::Regex::new(r"(?im)^\s*DIESEL_ENGINE\s*=\s*1").unwrap().is_match(&ext);
+        Ok(json!({"limiter_hz": hz, "diesel": diesel, "exhausts": exhausts(&base).len(), "smoke": mine.map(|x| json!({"intensity": x})), "ext_exists": !ext.is_empty(),
+                  "engine": eng, "gears": gear_count(&base), "turbo_ctrl": has_turbo_ctrl(&base)}))
+    }
+
+    /// Fumee noire diesel (visuel CSP) : un bloc a nous dans extension/ext_config.ini, rien d'autre n'est touche.
+    pub fn api_smoke(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        let base = self.base(i)?;
+        let on = b.get("on").map(truthy_v).unwrap_or(false);
+        let k = b.get("intensity").map(|v| py_float(v).unwrap_or(0.5)).unwrap_or(0.5).clamp(0.05, 1.0);
+        let dir = self.cars[i].path.join("extension");
+        let f = dir.join("ext_config.ini");
+        // lecture octet par octet (latin1) : le texte du mod ressort identique, quel que soit son encodage
+        let raw = fs::read(&f).unwrap_or_default();
+        let old = latin1_decode(&raw);
+        // copie de l'original une seule fois, hors du dossier du jeu
+        let bk = self.store.backups.join(&self.cars[i].id).join("ext_config.ini.orig");
+        if !bk.exists() {
+            let _ = fs::create_dir_all(bk.parent().unwrap());
+            let _ = fs::write(&bk, &raw);
+        }
+        let mut txt = strip_smoke_block(&old);
+        if on {
+            // sans flames.ini on ne connait pas les sorties : on rend juste la fumee de CSP noire (diesel)
+            let ex = exhausts(&base);
+            let nl = if txt.contains("\r\n") { "\r\n" } else { "\n" };
+            let mut blk = format!("{SMOKE_START} {k:.2}{nl}[BASIC]{nl}DIESEL_ENGINE = 1{nl}");
+            for (n, (p, d)) in ex.iter().enumerate() {
+                blk += &format!(
+                    "[PARTICLES_FX_EXHAUST_ACTUNER_{n}]{nl}POSITION = {p}{nl}DIRECTION = {d}{nl}COLOR = 0.04, 0.04, 0.04{nl}LIFE = 1.5, 3.5{nl}SPEED = 0.6, 1.6{nl}SPREAD = 0.3{nl}STARTING_SIZE = 0.06{nl}INTENSITY = {:.2}, {:.2}{nl}SPEED_THRESHOLD = 25, 140{nl}",
+                    k * 0.25,
+                    k
+                );
+            }
+            blk += &format!("{SMOKE_END}{nl}");
+            if !txt.is_empty() && !txt.ends_with('\n') {
+                txt.push_str(nl);
+            }
+            txt.push_str(&blk);
+        }
+        if txt.trim().is_empty() {
+            // le fichier n'existait pas avant nous : on le retire (et le dossier s'il est vide)
+            if f.exists() && fs::read(&bk).map(|b| b.iter().all(|c| c.is_ascii_whitespace())).unwrap_or(false) {
+                let _ = fs::remove_file(&f);
+                let _ = fs::remove_dir(&dir);
+                return Ok(json!({"ok": true}));
+            }
+            if !f.exists() {
+                return Ok(json!({"ok": true}));
+            }
+        }
+        fs::create_dir_all(&dir).map_err(|e| ApiError(e.to_string()))?;
+        let tmp = dir.join("ext_config.ini.actuner_tmp");
+        fs::write(&tmp, latin1_encode(&txt).map_err(ApiError)?).map_err(|e| ApiError(e.to_string()))?;
+        fs::rename(&tmp, &f).map_err(|e| ApiError(e.to_string()))?;
+        Ok(json!({"ok": true}))
+    }
+
     pub fn api_diff(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
         let e = Service::edits_arg(b, "edits")?;
@@ -780,4 +865,45 @@ pub fn news() -> Value {
     }
     flush(cur, &mut out);
     Value::Array(out)
+}
+
+const SMOKE_START: &str = "; --- AC Car Tuner : fumee diesel (ne pas modifier ce bloc) ---";
+const SMOKE_END: &str = "; --- AC Car Tuner : fin fumee diesel ---";
+/// Intensite de notre bloc de fumee s'il existe.
+fn smoke_block(ext: &str) -> Option<f64> {
+    let l = ext.lines().find(|l| l.starts_with(SMOKE_START))?;
+    l[SMOKE_START.len()..].trim().parse().ok().or(Some(0.5))
+}
+/// Retire notre bloc (et seulement lui) de ext_config.ini.
+pub fn strip_smoke_block(ext: &str) -> String {
+    let mut out = String::with_capacity(ext.len());
+    let mut skip = false;
+    for line in ext.split_inclusive('\n') {
+        if line.starts_with(SMOKE_START) {
+            skip = true;
+            continue;
+        }
+        if skip {
+            if line.starts_with(SMOKE_END) {
+                skip = false;
+            }
+            continue;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+#[cfg(test)]
+mod smoke_tests {
+    use super::*;
+    #[test]
+    fn block_roundtrip() {
+        let orig = "[SHADER_REPLACEMENT_0]\r\nMATERIALS = Body\r\n";
+        let blk = format!("{SMOKE_START} 0.70\r\n[BASIC]\r\nDIESEL_ENGINE = 1\r\n{SMOKE_END}\r\n");
+        let with = format!("{orig}{blk}");
+        assert_eq!(smoke_block(&with), Some(0.7));
+        assert_eq!(strip_smoke_block(&with), orig);
+        assert_eq!(smoke_block(orig), None);
+    }
 }
