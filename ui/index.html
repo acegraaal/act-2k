@@ -172,6 +172,9 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .orcode summary:hover{color:var(--text)}
 .orcode textarea{margin-top:8px;min-height:80px}
 /* accueil (premier lancement) */
+.fx input[type=number]{background:var(--inset);border:1px solid var(--line);padding:8px 11px;outline:none;border-radius:var(--r-s);color:var(--text)}
+.fx input[type=number]:focus{border-color:var(--accent)}
+.seg button:disabled{opacity:.45;cursor:default}
 .fx input[type=text],.fx input[type=password],.fx select,.fx textarea,.frauth input,.frl .add input,.compose textarea{width:100%;background:var(--inset);border:1px solid var(--line);padding:8px 11px;outline:none;border-radius:var(--r-s);color:var(--text)}
 .fx input:focus,.fx select:focus,.fx textarea:focus,.frauth input:focus,.frl .add input:focus{border-color:var(--accent)}
 .fx textarea{resize:none;line-height:1.5}
@@ -207,7 +210,7 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .srow:first-child{padding-top:0}
 .srow .l{flex:1;min-width:0}
 .srow .l small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
-.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .frl .me{display:flex;align-items:center;gap:8px;padding:12px 12px 12px 14px;cursor:default}
 .frl .me:hover{background:transparent}
 .frl .me .mel{display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer;padding:4px;border-radius:8px}
@@ -571,6 +574,8 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 #main.enter .card,#main.enter .gc,#main.enter .pc{animation:soft .3s ease-out both}
 @keyframes soft{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .card.wide{grid-column:1/-1}
+.secr{margin-left:auto;background:none;border:0;padding:0;color:var(--accent-t);font:inherit;font-weight:600;letter-spacing:0;cursor:pointer;white-space:nowrap}
+.secr:hover{text-decoration:underline;text-underline-offset:3px}
 .card h3{margin:0;padding:12px 16px 10px;font-size:12px;font-weight:650;letter-spacing:.04em;color:var(--text2);display:flex;align-items:center;gap:8px}
 .card .body{padding:2px 16px 10px}
 .f{display:grid;grid-template-columns:1fr 112px 52px 78px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line2)}
@@ -1042,7 +1047,7 @@ function renderMain0() {
     h("div", { class: "st", id: "fstatus" }),
     h("div", { id: "fwarn" }),
     h("button", { class: "btn ghost", id: "undoBtn", onclick: doUndo, title: "Revenir au dernier « Appliquer »" }, "Annuler les changements"),
-    h("button", { class: "btn", id: "resetBtn", onclick: doReset }, "Remettre d'origine"),
+    h("button", { class: "btn", id: "resetBtn", title: "Toute la voiture repasse d'origine", onclick: doReset }, "Remettre d'origine"),
     h("button", { class: "btn primary", id: "applyBtn", onclick: () => doApply() }, "Appliquer à la voiture"));
   m.replaceChildren(banner, tabs, pane, footer);
   if (S.online) freezePane(pane);
@@ -1105,8 +1110,9 @@ function renderFooter() {
   else if (marked) parts.push(h("span", { class: "pill live" }, h("i"), "dans le jeu"));
   if (S.cur.code) parts.push(h("button", { class: "lnk code", style: "margin-left:6px", title: "Empreinte du data.acd envoyée au serveur : elle doit être la même chez toi, tes potes et sur le serveur", onclick: codeHelp }, "Code " + S.cur.code));
   st.replaceChildren(...parts);
-  $("#applyBtn").disabled = S.online || !n || (!dirty() && marked);
-  $("#resetBtn").disabled = S.online || !marked;
+  $("#applyBtn").disabled = S.online || (n ? !dirty() && marked : !(dirty() && marked));
+  $("#resetBtn").disabled = S.online || (!marked && !n);
+  refreshSecBtns();
   $("#undoBtn").style.display = dirty() ? "" : "none";
   scheduleWarn();
 }
@@ -1137,7 +1143,7 @@ function scheduleWarn() {
     if (!nEdits()) {
       S.warn = []; el.replaceChildren();
       // plus aucun reglage : la courbe revient aux turbos d'origine
-      if (S.cur.curve && JSON.stringify(S.cur.curve.turbos) !== JSON.stringify(S.cur.curve.orig_turbos || [])) { S.cur.curve.turbos = S.cur.curve.orig_turbos || []; recomputeCurve(); drawChart(); renderStats(); const tcd = $("#turboCard"); if (tcd) { const n = turboCard(); if (n) tcd.replaceWith(n); } }
+      if (S.cur.curve && JSON.stringify(S.cur.curve.turbos) !== JSON.stringify(S.cur.curve.orig_turbos || [])) { S.cur.curve.turbos = S.cur.curve.orig_turbos || []; recomputeCurve(); drawChart(); renderStats(); if ($("#pinfo") && window.__fillInfo) window.__fillInfo(); const tcd = $("#turboCard"); if (tcd) { const n = turboCard(); if (n) tcd.replaceWith(n); } }
       return;
     }
     try {
@@ -1218,7 +1224,7 @@ function buildTune(pane) {
   const dc = driveCard(); if (dc) grid.append(dc);
   const tc = turboCard(); if (tc) grid.append(tc);
   if (d.curve) grid.append(powerCard());
-  for (const g of d.groups) grid.append(h("div", { class: "card", "data-g": 1 }, h("h3", null, g.name, helpIcon(g.help)), h("div", { class: "body" }, g.fields.map(fieldRow))));
+  for (const g of d.groups) grid.append(h("div", { class: "card", "data-g": 1 }, h("h3", null, g.name, helpIcon(g.help), secBtn("g" + d.groups.indexOf(g))), h("div", { class: "body" }, g.fields.map(fieldRow))));
   if (!d.groups.length && !d.curve) grid.append(h("div", { class: "empty" }, "Aucun réglage rapide trouvé : utilise l'onglet Avancé."));
   pane.append(tools, grid);
   if (S.tq) tools.firstChild.dispatchEvent(new Event("input"));
@@ -1239,7 +1245,6 @@ function powerCard() {
   };
   rng.addEventListener("input", () => { pct.value = rng.value; set(rng.value); });
   pct.addEventListener("input", () => { if (pct.value !== "") { rng.value = Math.min(250, Math.max(50, pct.value)); set(pct.value); } });
-  const reset = h("button", { class: "btn ghost", onclick: () => { pct.value = rng.value = 100; set(100); } }, "100 %");
   function fillInfo() {
     const cs = curveStats(), mod = Math.abs(cs.cur.hp[0] - cs.base.hp[0]) > .5 || Math.abs(cs.cur.tq[0] - cs.base.tq[0]) > .5;
     info.replaceChildren(
@@ -1255,8 +1260,8 @@ function powerCard() {
         h("div", { class: "legend" }, h("span", null, h("i", { style: "border-color:var(--c-base);border-top-style:dashed" }), "Origine"),
           h("span", null, h("i", { style: "border-color:var(--accent)" }), "Couple (Nm)"), h("span", null, h("i", { style: "border-color:var(--c-hp)" }), "Puissance (ch)"))),
       h("div", { class: "pctl" }, info,
-        h("div", null, h("div", { class: "lbl" }, "Puissance globale"), h("div", { class: "sl" }, rng, pct, h("span", { class: "note" }, "%"), reset)),
-        null)));
+        h("div", null, h("div", { class: "lbl" }, "Puissance globale"), h("div", { class: "sl" }, rng, pct, h("span", { class: "note" }, "%"))),
+        h("button", { class: "btn", id: "powerReset", title: "Seule la puissance repasse d'origine, le reste est gardé", onclick: () => secReset("power") }, "Remettre la puissance d'origine"))));
 }
 
 const cv_ = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -1410,7 +1415,7 @@ function driveCard() {
   };
   draw();
   return h("div", { class: "card", id: "driveCard" },
-    h("h3", null, "Transmission", helpIcon("Change les roues motrices. L'app adapte aussi le différentiel et les barres antiroulis pour que la voiture reste conduisible. Rien n'est écrit dans le jeu avant « Appliquer à la voiture ».\n\nEn ligne : les autres joueurs doivent avoir la même version de la voiture.")),
+    h("h3", null, "Transmission", helpIcon("Change les roues motrices. L'app adapte aussi le différentiel et les barres antiroulis pour que la voiture reste conduisible. Rien n'est écrit dans le jeu avant « Appliquer à la voiture ».\n\nEn ligne : les autres joueurs doivent avoir la même version de la voiture."), secBtn("drive")),
     h("div", { class: "body", style: "padding:14px" },
       h("div", { class: "note" }, "Actuellement : ", h("b", null, (DRIVES.find(d => d[0] === now) || [, now])[1]), now !== orig ? " (modifiée, origine : " + ((DRIVES.find(d => d[0] === orig) || [, orig])[1]) + ")" : ""),
       btns, share,
@@ -1425,6 +1430,58 @@ function turboState() {
   return { orig: !!c.orig_turbo, origMax, now, any: now > 0 };
 }
 const bar = x => (Math.round(x * 100) / 100).toString().replace(".", ",") + " bar";
+/* ---------- remettre d'origine section par section ---------- */
+const isFile = (f, name) => f.toLowerCase() === name;
+// chaque section sait dire si une modification lui appartient
+function sections() {
+  const c = S.cur.curve, ini = S.edits.ini, out = [];
+  const add = (id, name, own, extra) => out.push({ id, name, own, extra });
+  const type = Object.keys(ini).some(f => isFile(f, "drivetrain.ini") && ini[f].TRACTION?.TYPE !== undefined);
+  if (c) add("power", "Puissance", () => false, c.file);
+  if (c) add("turbo", "Turbo", (f, s, k) => isFile(f, "engine.ini") && (/^TURBO_\d+$/.test(s) || (s === "ACT_BOOST_GEAR" && !c.orig_turbo)));
+  // changer de transmission adapte aussi le differentiel et les barres : ils repartent avec
+  add("drive", "Transmission (roues motrices)", (f, s, k) => (isFile(f, "drivetrain.ini") && ((s === "TRACTION" && k === "TYPE") || s === "AWD" || (type && s === "DIFFERENTIAL"))) || (type && isFile(f, "suspensions.ini") && s === "ARB"));
+   S.cur.groups.forEach((g, i) => {
+    const keys = new Set(g.fields.map(x => (x.file + "|" + x.sec + "|" + x.key).toUpperCase()));
+    // la plage de carrossage du jeu suit le carrossage de base, a droite comme a gauche
+    for (const x of g.fields) {
+      const sec = x.sec.toUpperCase();
+      if (CAMBER_PAIR[sec]) keys.add((x.file + "|" + CAMBER_PAIR[sec] + "|" + x.key).toUpperCase());
+      if (x.key.toUpperCase() === "STATIC_CAMBER") for (const m of ["MIN", "MAX"]) for (const w of sec === "FRONT" ? ["LF", "RF"] : ["LR", "RR"]) keys.add(`SETUP.INI|CAMBER_${w}|${m}`);
+    }
+    add("g" + i, g.name, (f, s, k) => keys.has((f + "|" + s + "|" + k).toUpperCase()));
+  });
+  return out;
+}
+function secCount(x) {
+  let n = 0;
+  for (const f in S.edits.ini) for (const s in S.edits.ini[f]) for (const k in S.edits.ini[f][s]) if (x.own(f, s, k)) n++;
+  if (x.extra) n += S.edits.ops.filter(o => o.file === x.extra).length + (S.edits.lut[x.extra] !== undefined ? 1 : 0);
+  return n;
+}
+function secClear(x) {
+  for (const f of Object.keys(S.edits.ini)) for (const s of Object.keys(S.edits.ini[f] || {})) for (const k of Object.keys(S.edits.ini[f]?.[s] || {})) if (x.own(f, s, k)) delIni(f, s, k);
+  if (x.extra) { S.edits.ops = S.edits.ops.filter(o => o.file !== x.extra); delete S.edits.lut[x.extra]; }
+  const pane = $("#pane"), top = pane?.scrollTop || 0;
+  recomputeCurve(); renderMain();
+  if ($("#pane")) $("#pane").scrollTop = top;
+}
+function secReset(id) {
+  const x = sections().find(x => x.id === id); if (!x || !secCount(x)) return;
+  secClear(x);
+  const tb = id === "power" && sections().find(y => y.id === "turbo");
+  toast(`${x.name} : d'origine.${tb && secCount(tb) ? " Le turbo reste modifié, il a son propre bouton." : ""} « Appliquer à la voiture » pour l'écrire dans le jeu.`);
+}
+// bouton dans le titre d'une carte, visible seulement si la section est modifiee
+function secBtn(id) {
+  const x = sections().find(x => x.id === id);
+  return h("button", { class: "secr", "data-sec": id, style: x && secCount(x) ? "" : "display:none", title: "Remettre seulement cette section d'origine", onclick: () => secReset(id) }, "↺ Origine");
+}
+function refreshSecBtns() {
+  const all = sections();
+  const pr = $("#powerReset"), pw = all.find(x => x.id === "power"); if (pr) pr.disabled = !pw || !secCount(pw);
+  document.querySelectorAll(".secr").forEach(b => { const x = all.find(x => x.id === b.dataset.sec); b.style.display = x && secCount(x) ? "" : "none"; });
+}
 function turboCard() {
   const t = turboState(); if (!t) return null;
   const lim = +(S.cur.curve?.raw?.slice(-1)[0]?.[0] || 7000);
@@ -1450,7 +1507,7 @@ function turboCard() {
     return doTurbo(t.orig ? "boost" : "add", p.get(), rr.get());
   };
   const now = !t.any ? "sans turbo" : `turbo ${bar(t.now)}`;
-  return h("div", { class: "card", id: "turboCard" }, h("h3", null, "Turbo", helpIcon("L'app lit le moteur : atmosphérique (sans turbo) ou turbo.\n\nLa pression multiplie le couple : 1 bar ≈ deux fois plus de couple à fond.\n\nUn turbo ajouté sur un atmo charge la boîte, les pneus et les freins d'origine : commence vers 0,5 à 0,8 bar. Sur un serveur, tout le monde doit avoir la même version de la voiture.")),
+  return h("div", { class: "card", id: "turboCard" }, h("h3", null, "Turbo", helpIcon("L'app lit le moteur : atmosphérique (sans turbo) ou turbo.\n\nLa pression multiplie le couple : 1 bar ≈ deux fois plus de couple à fond.\n\nUn turbo ajouté sur un atmo charge la boîte, les pneus et les freins d'origine : commence vers 0,5 à 0,8 bar. Sur un serveur, tout le monde doit avoir la même version de la voiture."), secBtn("turbo")),
     h("div", { class: "body", style: "padding:14px" }, h("div", { class: "note" }, "Actuellement : ", h("b", null, now), t.orig !== t.any || (t.orig && Math.abs(t.now - t.origMax) > 1e-3) ? ` (origine : ${t.orig ? "turbo " + bar(t.origMax) : "sans turbo"})` : ""),
       seg, tunePart, naTip, h("div", { class: "a", style: "margin-top:12px" }, h("button", { class: "btn primary", onclick: go }, "Valider"))));
 }
@@ -1911,7 +1968,8 @@ async function importBox() {
 /* ---------- actions ---------- */
 async function doApply(skipConfirm) {
   if (S.online) return toast("Tes tunes sont coupés : réactive-les en haut pour modifier une voiture.", true);
-  if (!nEdits()) return toast("Aucune modification à appliquer.", true);
+  // tout a ete remis d'origine section par section : le vrai fichier d'origine revient
+  if (!nEdits()) return S.cars.find(c => c.id === S.cur.id)?.status === "modifiee" ? resetNow() : toast("Aucune modification à appliquer.", true);
   const sep = S.ac_path.includes("\\") ? "\\" : "/", path = [S.ac_path.replace(/[\\/]+$/, ""), "content", "cars", S.cur.id, "data"].join(sep);
   let ch = [], wn = []; try { const d = await api("diff", { id: S.cur.id, edits: S.edits }); ch = d.changes; wn = d.warnings; } catch (e) { }
   const ok = skipConfirm === true || !PREFS.confirmApply || await modal({ title: "Appliquer à la voiture", wide: true, scroll: true,
@@ -1934,8 +1992,13 @@ async function doUndo() {
   S.edits = normEdits(JSON.parse(S.saved)); recomputeCurve(); renderMain(); toast("Changements annulés");
 }
 async function doReset() {
-  if (!await confirmBox("Remettre d'origine", `« ${S.cur.name} » repasse d'origine dans le jeu. Tes presets sont conservés.`, "Remettre d'origine")) return;
-  try { const r = await api("reset", { id: S.cur.id }); applyRow(r.row); frResync(); toast("Voiture remise d'origine" + (r.sync ? " · " + r.sync : "")); await openCar(S.cur.id, true); } catch (e) { toast(e.message, true); }
+  const marked = S.cars.find(c => c.id === S.cur.id)?.status === "modifiee";
+  if (!await confirmBox("Remettre d'origine", `« ${S.cur.name} » repasse entièrement d'origine${marked ? " dans le jeu" : ""}. Tes presets sont conservés.`, "Remettre d'origine")) return;
+  if (!marked) { S.edits = emptyEdits(); recomputeCurve(); renderMain(); return toast("Voiture d'origine"); }
+  return resetNow();
+}
+async function resetNow() {
+  try { const r = await api("reset", { id: S.cur.id }); applyRow(r.row); frResync(); toast("Voiture remise d'origine" + (r.sync ? " · " + r.sync : "")); await openCar(S.cur.id, true); return ""; } catch (e) { toast(e.message, true); }
 }
 function toggleMode() { return S.online ? doSolo() : doOnline(); }
 function setMode(r) { S.cars = r.cars; S.online = r.online; S.stash = r.stash; renderList(); }
@@ -3551,11 +3614,14 @@ function frAdmin() {
     h("div", { class: "tabs", style: "padding:0 12px" }, tabs.map(([k, l]) => h("div", { class: "tab" + (A.tab === k ? " on" : ""), onclick: () => { A.tab = k; A.user = null; renderMain(); } }, l))),
     frAdminBody());
 }
+const OLD_SRV = "Ton serveur est trop ancien pour cette fonction : installe la dernière version avec serveur.bat.";
+// un serveur plus ancien accepte la demande mais ignore ce qu'il ne connait pas : on ne dit pas « Enregistré »
+const lacks = (se, body) => Object.keys(body).some(k => ({ maint_in_min: "maint_at", announce_hours: "announce_until" }[k] || k) in se === false);
 function frAdminBody() {
   const A = FR.admin;
   if (!A.stats) return h("div", { class: "bd adm-body" }, h("div", { class: "pstats" }, [1, 2, 3, 4].map(() => h("div", { class: "skel", style: "height:64px" }))));
   const st = A.stats, se = st.settings, sto = st.storage;
-  const set = async body => { try { const r = await frCall("POST", "/v1/admin/settings", body); if (r) { st.settings = r.settings; st.storage = r.storage; toast("Enregistré"); const b = $(".adm-body"); if (b) b.replaceWith(frAdminBody()); frRefresh(); } } catch (e) { toast(e.message, true); } };
+  const set = async body => { try { const r = await frCall("POST", "/v1/admin/settings", body); if (r) { const old = lacks(r.settings, body); st.settings = r.settings; st.storage = r.storage; toast(old ? OLD_SRV : "Enregistré", old); const b = $(".adm-body"); if (b) b.replaceWith(frAdminBody()); frRefresh(); } } catch (e) { toast(e.message, true); } };
   const tile = (l, v, sub) => h("div", { class: "tile" }, h("small", null, l), h("b", null, fmt(v || 0)), sub ? h("span", null, sub) : null);
   const tog = (k, l, sub) => h("div", { class: "srow" }, h("div", { class: "l" }, l, sub ? h("small", null, sub) : null), swt(!!se[k], e => set({ [k]: e.target.checked })));
   const num = (k, l, unit, min, max, sub) => { const i = h("input", { type: "number", min, max, value: se[k], style: "width:90px;text-align:right" }); i.addEventListener("change", () => set({ [k]: +i.value })); return h("div", { class: "srow" }, h("div", { class: "l" }, l, sub ? h("small", null, sub) : null), i, h("span", { class: "note", style: "width:60px" }, unit)); };
@@ -3591,14 +3657,16 @@ function frAdminBody() {
     const msg = h("textarea", { maxlength: 300, rows: 3, placeholder: "Ex : mise à jour du serveur, retour vers 22h" }); msg.value = se.maintenance_msg || "";
     const prev = h("div", { class: "mprev" }, h("div", { class: "card mcard", style: "animation:none" }, h("div", { class: "gear" }, (() => { const g = $("#setBtn svg").cloneNode(true); g.setAttribute("width", "34"); g.setAttribute("height", "34"); return g; })()),
       h("h2", null, se.maint_kind === "down" ? "Momentanément indisponible" : "Maintenance en cours"), h("p", { class: "mp" }, msg.value || (se.maint_kind === "down" ? "Le système d'amis est momentanément indisponible. Réessaie un peu plus tard." : "Le système d'amis est en maintenance. Réessaie un peu plus tard."))));
-    msg.addEventListener("input", () => { prev.querySelector(".mp").textContent = msg.value || "Le système d'amis est en maintenance. Réessaie un peu plus tard."; });
-    body = [fsec("Maintenance", "Les joueurs voient l'écran ci-dessous à la place des amis. Toi tu gardes l'accès. Le reste de l'app marche pour tout le monde.",
+    msg.addEventListener("input", () => { prev.querySelector(".mp").textContent = msg.value || (se.maint_kind === "down" ? "Le système d'amis est momentanément indisponible. Réessaie un peu plus tard." : "Le système d'amis est en maintenance. Réessaie un peu plus tard."); });
+    const old = ["maint_kind", "maint_at", "announce"].some(k => !(k in se));
+    body = [old ? h("div", { class: "warnbox", id: "oldSrv" }, h("b", null, "Serveur à mettre à jour" + (st.version ? " (version " + st.version + ")" : "")), h("p", { style: "margin:4px 0 0" }, "« Indisponible », la maintenance programmée et les annonces demandent un serveur plus récent. Installe-le avec serveur.bat, puis rouvre cette page.")) : null,
+      fsec("Maintenance", "Les joueurs voient l'écran ci-dessous à la place des amis. Toi tu gardes l'accès. Le reste de l'app marche pour tout le monde.",
       h("div", { class: "srow" }, h("div", { class: "l" }, "Ce que voient les joueurs", h("small", null, "« Maintenance » pour un arrêt prévu, « Indisponible » pour un souci imprévu.")),
-        h("div", { class: "seg" }, [["maintenance", "Maintenance"], ["down", "Indisponible"]].map(([k, l]) => h("button", { class: (se.maint_kind || "maintenance") === k ? "on" : "", onclick: () => set({ maint_kind: k }) }, l)))),
+        h("div", { class: "seg" }, [["maintenance", "Maintenance"], ["down", "Indisponible"]].map(([k, l]) => h("button", { class: (se.maint_kind || "maintenance") === k ? "on" : "", disabled: k === "down" && !("maint_kind" in se), onclick: () => set({ maint_kind: k }) }, l)))),
       h("div", { class: "srow" }, h("div", { class: "l" }, se.maintenance ? "Système d'amis ARRÊTÉ pour les joueurs" : "Système d'amis en marche", h("small", null, "Arrête tout de suite les amis pour tout le monde sauf toi.")), swt(!!se.maintenance, e => set({ maintenance: e.target.checked, maintenance_msg: msg.value }))),
       h("div", { class: "fld" }, h("div", { class: "lb" }, "Message affiché"), msg, h("div", null, h("button", { class: "btn", onclick: () => set({ maintenance_msg: msg.value }) }, "Enregistrer le message")))),
-      frAdminSchedule(se, msg, set),
-      frAdminAnnounce(se, set),
+      "maint_at" in se ? frAdminSchedule(se, msg, set) : null,
+      "announce" in se ? frAdminAnnounce(se, set) : null,
       fsec("Aperçu côté joueurs", null, prev)];
   } else body = fsec("Envois en cours", "Voitures stockées sur le serveur en attente.", (A.transfers || []).length ? h("div", null, A.transfers.map(t => h("div", { class: "srow" },
     h("div", { class: "l" }, `${t.car_name}`, h("small", null, `${t.from} → ${t.to} · ${fmtSize(t.size)} · ${t.status} · expire ${new Date(t.expires * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`)),
@@ -3613,7 +3681,7 @@ function frAdminSchedule(se, msg, set) {
     at > nowS ? h("div", { class: "srow" }, h("div", { class: "l" }, "Programmée à " + new Date(at * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), h("small", null, "dans " + fmtDur(at - nowS))),
       h("button", { class: "btn", onclick: () => set({ maint_in_min: 0 }) }, "Annuler")) : null,
     h("div", { style: "display:grid;gap:8px" }, chips, h("div", { class: "btnrow" }, h("span", { class: "note" }, "Dans"), min, h("span", { class: "note" }, "minutes"),
-      h("button", { class: "btn primary", onclick: () => { const v = Math.max(1, Math.round(+min.value || 0)); set({ maint_in_min: v, maintenance_msg: msg.value }); toast("Maintenance programmée dans " + v + " min"); } }, at > nowS ? "Reprogrammer" : "Programmer"))));
+      h("button", { class: "btn primary", onclick: () => { const v = Math.max(1, Math.round(+min.value || 0)); set({ maint_in_min: v, maintenance_msg: msg.value }); } }, at > nowS ? "Reprogrammer" : "Programmer"))));
 }
 function frAdminAnnounce(se, set) {
   const txt = h("textarea", { maxlength: 300, rows: 2, placeholder: "Ex : nouvelle map Piton Hyacinthe sur le serveur ce soir !" }); txt.value = se.announce || "";
@@ -3623,7 +3691,7 @@ function frAdminAnnounce(se, set) {
     live ? h("div", { class: "srow" }, h("div", { class: "l" }, "En ligne : « " + se.announce + " »", h("small", null, se.announce_until ? "jusqu'à " + new Date(se.announce_until * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "jusqu'à retrait")),
       h("button", { class: "btn", onclick: () => set({ announce: "" }) }, "Retirer")) : null,
     h("div", { style: "display:grid;gap:8px" }, txt, h("div", { class: "btnrow" }, h("span", { class: "note" }, "Afficher pendant"), dur,
-      h("button", { class: "btn primary", onclick: () => { if (!txt.value.trim()) return toast("Écris l'annonce d'abord.", true); set({ announce: txt.value.trim(), announce_hours: +dur.value }); toast("Annonce publiée"); } }, live ? "Mettre à jour" : "Publier"))));
+      h("button", { class: "btn primary", onclick: () => { if (!txt.value.trim()) return toast("Écris l'annonce d'abord.", true); set({ announce: txt.value.trim(), announce_hours: +dur.value }); } }, live ? "Mettre à jour" : "Publier"))));
 }
 async function frAdminUser(name) {
   try { const u = await frCall("POST", "/v1/admin/user", { name }); if (!u) return; FR.admin.user = u; } catch (e) { return toast(e.message, true); }

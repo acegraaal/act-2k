@@ -3,6 +3,10 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.10.1]
++ Bouton « Remettre la puissance d'origine » à côté de la courbe, et « ↺ Origine » sur chaque carte modifiée (Turbo, Transmission, Suspensions…). Le reste de tes réglages est gardé.
+- Admin : si le serveur est trop ancien pour une fonction (« Indisponible », annonce, maintenance programmée), l'app le dit au lieu d'afficher « Enregistré ».
+
 ## [2.10.0]
 + Onglet « Expérimental » à côté de Presets : rupteur (doux, d'origine ou hard cut), boost par rapport et fumée noire pour les diesels.
 + Boost par rapport : « Origine » par défaut (rien ne change), ou « Activé » pour régler la pression du turbo vitesse par vitesse, avec des profils « Progressif » et « Très progressif ».
