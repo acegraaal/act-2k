@@ -62,8 +62,44 @@ struct App {
     dir: PathBuf,
     /// numero d'evenement par joueur : l'app attend dessus (/v1/wait) au lieu d'interroger en boucle
     ev: Mutex<HashMap<i64, u64>>,
+    /// identifiant de ce lancement : l'app verifie que l'adresse rapide mene bien ici
+    sid: String,
     cv: std::sync::Condvar,
 }
+/// Adresse du tunnel rapide Cloudflare (cloudflared, service act-tunnel), lue sur son port local.
+/// Gardee 20 s en memoire ; vide si le tunnel n'est pas lance.
+fn fast_url() -> Option<String> {
+    static C: Mutex<Option<(Instant, Option<String>)>> = Mutex::new(None);
+    let mut g = C.lock().unwrap();
+    if let Some((t, v)) = g.as_ref() {
+        if t.elapsed() < Duration::from_secs(20) {
+            return v.clone();
+        }
+    }
+    let v = ["/quicktunnel", "/metrics"].iter().find_map(|p| local_get(20241, p).and_then(|body| find_trycf(&body)));
+    *g = Some((Instant::now(), v.clone()));
+    v
+}
+fn local_get(port: u16, path: &str) -> Option<String> {
+    use std::io::{Read as _, Write as _};
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let mut st = std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(300)).ok()?;
+    st.set_read_timeout(Some(Duration::from_secs(1))).ok()?;
+    write!(st, "GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n").ok()?;
+    let mut buf = vec![];
+    st.take(2_000_000).read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+fn find_trycf(body: &str) -> Option<String> {
+    let end = body.find(".trycloudflare.com")?;
+    let start = body[..end].rfind(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')).map(|i| i + 1).unwrap_or(0);
+    let host = &body[start..end];
+    if host.is_empty() || host.len() > 80 || host.starts_with('-') {
+        return None;
+    }
+    Some(format!("https://{host}.trycloudflare.com"))
+}
+
 fn bump(app: &App, users: &[i64]) {
     if users.is_empty() {
         return;
@@ -391,9 +427,16 @@ fn login_ok(c: &Connection, id: i64) -> R<Value> {
 
 fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, b: &Value) -> R<Value> {
     if path == "/v1/health" {
-        let c = app.db.lock().unwrap();
-        let m = setting(&c, "maintenance", 0) == 1;
-        return Ok(json!({"ok": true, "version": VERSION, "maintenance": m, "message": if m { setting_str(&c, "maintenance_msg", "") } else { String::new() }}));
+        let (m, msg) = {
+            let c = app.db.lock().unwrap();
+            let m = setting(&c, "maintenance", 0) == 1;
+            (m, if m { setting_str(&c, "maintenance_msg", "") } else { String::new() })
+        };
+        let mut out = json!({"ok": true, "version": VERSION, "maintenance": m, "message": msg, "sid": app.sid});
+        if let Some(f) = fast_url() {
+            out["fast"] = json!(f);
+        }
+        return Ok(out);
     }
     {
         let mut l = app.lim.lock().unwrap();
@@ -1808,9 +1851,10 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
 
 fn handle(app: &App, mut req: Request) {
     let peer = req.remote_addr().map(|a| a.ip().to_string()).unwrap_or_default();
-    // derriere Funnel, l'IP du client arrive dans X-Forwarded-For (le proxy est local)
+    // derriere Funnel ou Cloudflare, l'IP du client est la derniere ajoutee dans X-Forwarded-For
+    // (la premiere peut etre inventee par le client)
     let ip = if peer == "127.0.0.1" || peer == "::1" {
-        header(&req, "X-Forwarded-For").and_then(|v| v.split(',').next().map(|x| x.trim().to_string())).filter(|x| !x.is_empty()).unwrap_or(peer)
+        header(&req, "X-Forwarded-For").and_then(|v| v.rsplit(',').next().map(|x| x.trim().to_string())).filter(|x| !x.is_empty()).unwrap_or(peer)
     } else {
         peer
     };
@@ -1952,7 +1996,7 @@ fn main() {
         println!("Note-les maintenant : ils ne seront plus affiches.");
         return;
     }
-    let app = Arc::new(App { db: Mutex::new(db), lim: Mutex::new(Limiter { hits: HashMap::new() }), dir, ev: Mutex::new(HashMap::new()), cv: std::sync::Condvar::new() });
+    let app = Arc::new(App { db: Mutex::new(db), lim: Mutex::new(Limiter { hits: HashMap::new() }), dir, ev: Mutex::new(HashMap::new()), cv: std::sync::Condvar::new(), sid: hex::encode(rand::random::<[u8; 8]>()) });
     let server = Arc::new(Server::http(("127.0.0.1", port)).expect("port deja utilise"));
     println!("act-server {VERSION} : http://127.0.0.1:{port}");
     {

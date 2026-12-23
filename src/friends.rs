@@ -86,6 +86,70 @@ fn valid_server(s: &str) -> bool {
     ok_chars && s.len() < 200 && (s.starts_with("https://") || (cfg!(debug_assertions) && s.starts_with("http://127.0.0.1:")))
 }
 
+// --------------------------------------------------------------------------- //
+//  Adresse rapide : le serveur annonce un tunnel Cloudflare (trycloudflare.com)
+//  plus proche que Funnel. On le verifie, on l'utilise, et on revient sur Funnel
+//  des qu'il ne repond plus.
+// --------------------------------------------------------------------------- //
+static FAST: Mutex<Option<(String, String)>> = Mutex::new(None); // (adresse d'origine, adresse rapide)
+static DISCO: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+fn valid_fast(u: &str) -> bool {
+    let Some(h) = u.strip_prefix("https://").and_then(|r| r.strip_suffix(".trycloudflare.com")) else { return false };
+    !h.is_empty() && h.len() <= 80 && !h.starts_with('-') && h.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+/// Adresse a utiliser maintenant : la rapide si elle est connue pour ce serveur, sinon la normale.
+pub fn base_url(st: &Value) -> String {
+    let origin = server(st);
+    match FAST.lock().unwrap().as_ref() {
+        Some((o, f)) if *o == origin => f.clone(),
+        _ => origin,
+    }
+}
+/// Apres une coupure sur l'adresse rapide : on l'oublie et on repasse par l'adresse normale.
+fn fallback(st: &Value, used: &str) -> String {
+    let mut g = FAST.lock().unwrap();
+    if matches!(g.as_ref(), Some((_, f)) if f == used) {
+        *g = None;
+        *DISCO.lock().unwrap() = Some(std::time::Instant::now()); // on reessaiera dans une minute
+    }
+    server(st)
+}
+/// Cherche l'adresse rapide (une fois par minute au plus), en arriere-plan.
+fn discover(st: &Value) {
+    {
+        let mut d = DISCO.lock().unwrap();
+        if d.map_or(false, |t| t.elapsed() < Duration::from_secs(60)) {
+            return;
+        }
+        *d = Some(std::time::Instant::now());
+    }
+    let origin = server(st);
+    std::thread::spawn(move || {
+        let get = |u: &str| -> Option<Value> { agent(8).get(&format!("{u}/v1/health")).timeout(Duration::from_secs(8)).call().ok()?.into_json().ok() };
+        let found = (|| {
+            let h = get(&origin)?;
+            let fast = h.get("fast")?.as_str()?.to_string();
+            let sid = h.get("sid")?.as_str()?.to_string();
+            if !valid_fast(&fast) {
+                return None;
+            }
+            // l'adresse rapide doit mener au meme serveur
+            let h2 = get(&fast)?;
+            (h2.get("sid")?.as_str()? == sid).then_some(fast)
+        })();
+        let mut g = FAST.lock().unwrap();
+        match found {
+            Some(f) => *g = Some((origin, f)),
+            None => {
+                if matches!(g.as_ref(), Some((o, _)) if *o == origin) {
+                    *g = None;
+                }
+            }
+        }
+    });
+}
+
 pub enum Fail {
     Offline(String),
     Api(u16, String),
@@ -103,8 +167,9 @@ fn http(st: &Value, method: &str, path: &str, body: &Value) -> Result<Value, Fai
             .user_agent(&format!("ACCarTuner/{}", crate::VERSION))
             .build()
     });
-    let url = format!("{}{}", server(st), path);
-    let send = || {
+    let first = base_url(st);
+    let send = |base: &str| {
+        let url = format!("{base}{path}");
         let mut req = if method == "GET" { agent.get(&url) } else { agent.post(&url) };
         req = req.timeout(Duration::from_secs(if path == "/v1/wait" { 40 } else { 12 }));
         if let Some(t) = st.get("token").and_then(|v| v.as_str()) {
@@ -113,10 +178,25 @@ fn http(st: &Value, method: &str, path: &str, body: &Value) -> Result<Value, Fai
         if method == "GET" { req.call() } else { req.set("Content-Type", "application/json").send_string(&body.to_string()) }
     };
     // une connexion gardee ouverte peut avoir ete fermee par le relais : on retente une fois
-    let res = match send() {
-        Err(ureq::Error::Transport(t)) if path != "/v1/wait" && !matches!(t.kind(), ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed) => send(),
+    let mut res = match send(&first) {
+        Err(ureq::Error::Transport(t)) if path != "/v1/wait" && !matches!(t.kind(), ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed) => send(&first),
         r => r,
     };
+    let normal = server(st);
+    if first != normal {
+        // adresse rapide coupee (ou le tunnel ne mene plus au serveur) : on repasse par l'adresse normale
+        let dead = match &res {
+            Err(ureq::Error::Transport(_)) => true,
+            Err(ureq::Error::Status(code, _)) => *code >= 502 && *code != 503,
+            _ => false,
+        };
+        if dead {
+            fallback(st, &first);
+            res = send(&normal);
+        }
+    } else if st.get("token").is_some() || path == "/v1/health" {
+        discover(st);
+    }
     let read = |r: ureq::Response| -> Value {
         let mut buf = vec![];
         let _ = r.into_reader().take(4_000_000).read_to_end(&mut buf);
@@ -590,7 +670,7 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
     std::thread::spawn(move || {
         let st = load(&root);
         let Some(tok) = st.get("token").and_then(|t| t.as_str()).map(|t| t.to_string()) else { return finish(&root, &k2, Err("non connecté".into())) };
-        let base = server(&st);
+        let mut base = base_url(&st);
         let zp = tmp_file("send");
         let mut sid: Option<i64> = None;
         let res = (|| -> Result<(), String> {
@@ -642,6 +722,7 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
                         if tries > 5 {
                             return Err(err_of(e));
                         }
+                        base = fallback(&st, &base);
                         std::thread::sleep(Duration::from_secs(2 * tries));
                     }
                 }
@@ -743,7 +824,7 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) 
     std::thread::spawn(move || {
         let st = load(&root);
         let Some(tok) = st.get("token").and_then(|t| t.as_str()).map(|t| t.to_string()) else { return finish(&root, &k2, Err("non connecté".into())) };
-        let base = server(&st);
+        let mut base = base_url(&st);
         let zp = std::env::temp_dir().join(format!("actuner-recv-{id}.zip"));
         let res = (|| -> Result<String, String> {
             agent(30).post(&format!("{base}/v1/transfer/accept")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id})).map_err(err_of)?;
@@ -784,6 +865,7 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) 
                         if tries > 5 {
                             return Err(err_of(e));
                         }
+                        base = fallback(&st, &base);
                     }
                 }
                 if tries > 5 {

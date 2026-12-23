@@ -3,6 +3,13 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.6.0]
++ Amis jusqu'à 10 fois plus rapides : l'app passe par un relais Cloudflare à La Réunion quand le serveur le propose, et revient toute seule sur l'adresse habituelle s'il ne répond plus.
+- Envois et réceptions de voitures plus rapides par le même chemin, avec reprise automatique sur l'adresse habituelle en cas de coupure.
+
+## [2.5.2]
+- Si le système d'amis est en maintenance au moment où tu ouvres « Amis », l'écran de maintenance s'affiche au lieu d'un chargement sans fin, et tout revient tout seul à la fin.
+
 ## [2.5.1]
 + Gestionnaire de presets : tous tes presets rangés par voiture, recherche, export et suppression en lot.
 + Sur chaque voiture, ses presets d'abord. Ceux créés sur d'autres voitures sont rangés à part, et ceux en valeurs exactes n'y apparaissent plus.

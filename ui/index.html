@@ -2089,6 +2089,7 @@ async function frRefresh() {
       if (d) { FR.me = d.me || FR.me; FR.friends = d.friends || []; FR.groups = d.groups || []; FR.loaded = true; }
       if (r) { frWaitLoop(); frAuto(r); }
       else if (FR.offline) FR.loaded = true;
+      else if (FR.maint !== null) { FR.loaded = true; frWaitLoop(); } // la fin de maintenance arrive en direct
       if (!FR.synced && !FR.offline && r) { FR.synced = true; api("fr_sync", { upload: true }).then(x => { FR.local = x.local; frAutoStats(); if (S.page === "friends" && FR.view === "col") renderMain(); }).catch(() => { }); }
     } catch (e) { if (!/connecté|session|suspendu/i.test(e.message) && e.message !== FR.lastErr) { FR.lastErr = e.message; toast(e.message, true); } }
     finally { frBadge(); }
@@ -2272,6 +2273,7 @@ function frMeEl() {
       FR.me?.admin ? h("button", { class: "icobtn adm" + (FR.view === "admin" ? " on" : ""), title: "Administration", onclick: () => { FR.sel = null; FR.gsel = null; if (FR.view === "admin") { FR.view = null; return renderMain(); } FR.view = "admin"; FR.admin.tab ||= "home"; renderMain(); frAdminLoad(); } }, h("span", { class: "ic" }, "A")) : null));
 }
 function renderFriends(m) {
+  if (FR.st?.logged && FR.maint !== null && !FR.me?.admin) return m.replaceChildren(frMaintEl());
   if (!FR.st || (FR.st.logged && !FR.loaded)) { m.replaceChildren(frSkeleton()); return; }
   if (!FR.st.logged) { FR.authEl ||= frAuthBox(); return m.replaceChildren(FR.authEl); }
   FR.authEl = null;
