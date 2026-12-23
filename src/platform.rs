@@ -35,6 +35,20 @@ pub fn open_folder(p: &Path) {
     }
 }
 
+/// Lien Content Manager (acmanager://), uniquement l'ecran « rejoindre un serveur ».
+pub fn open_cm(url: &str) {
+    if !url.starts_with("acmanager://race/online/join?") {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        shell_open(std::ffi::OsStr::new(url));
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new("xdg-open").arg(url).spawn();
+    }
+}
 pub fn open_url(url: &str) {
     if !(url.starts_with("https://") || url.starts_with("http://127.0.0.1")) {
         return;

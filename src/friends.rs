@@ -210,7 +210,11 @@ fn http(st: &Value, method: &str, path: &str, body: &Value) -> Result<Value, Fai
         Ok(r) => Ok(read(r)),
         Err(ureq::Error::Status(code, r)) => {
             let v = read(r);
-            let msg = v.get("error").and_then(|x| x.as_str()).map(|s| s.to_string());
+            let mut msg = v.get("error").and_then(|x| x.as_str()).map(|s| s.to_string());
+            // arret du systeme : on garde le type (maintenance ou indisponible) devant le message
+            if code == 503 && v.get("kind").and_then(|k| k.as_str()) == Some("down") {
+                msg = msg.map(|m| format!("\u{1}down\u{1}{m}"));
+            }
             match msg {
                 Some(m) => Err(Fail::Api(code, m)),
                 // le proxy repond mais pas le serveur d'amis (service arrete)
@@ -353,7 +357,13 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
             save(root, &st);
             Err(format!("{m}"))
         }
-        Err(Fail::Api(503, m)) => Ok(json!({"maintenance": true, "message": m})),
+        Err(Fail::Api(503, m)) => {
+            let (kind, m) = match m.strip_prefix("\u{1}down\u{1}") {
+                Some(rest) => ("down", rest.to_string()),
+                None => ("maintenance", m),
+            };
+            Ok(json!({"maintenance": true, "message": m, "kind": kind}))
+        }
         Err(Fail::Api(_, m)) => Err(m),
         Err(Fail::Offline(w)) => Ok(offline(&st, &w)),
     }
@@ -408,7 +418,7 @@ pub fn ac_servers(ac: &Path, extra: Option<&Path>) -> Vec<Value> {
             continue;
         }
         let txt = String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string();
-        let (mut sec, mut name, mut cars, mut track, mut layout) = (String::new(), String::new(), String::new(), String::new(), String::new());
+        let (mut sec, mut name, mut cars, mut track, mut layout, mut http) = (String::new(), String::new(), String::new(), String::new(), String::new(), 0u64);
         for line in txt.lines() {
             let l = line.trim();
             if l.starts_with('[') && l.ends_with(']') {
@@ -425,6 +435,7 @@ pub fn ac_servers(ac: &Path, extra: Option<&Path>) -> Vec<Value> {
                 "CARS" => cars = v.trim().to_string(),
                 "TRACK" => track = v.trim().to_string(),
                 "CONFIG_TRACK" => layout = v.trim().to_string(),
+                "HTTP_PORT" => http = v.trim().parse().unwrap_or(0),
                 _ => {}
             }
         }
@@ -438,7 +449,7 @@ pub fn ac_servers(ac: &Path, extra: Option<&Path>) -> Vec<Value> {
         }
         let folder = f.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         out.push(json!({"name": if name.is_empty() { folder.clone() } else { name.chars().take(80).collect() }, "folder": folder,
-                        "cars": list, "track": track.chars().take(120).collect::<String>(), "layout": layout.chars().take(120).collect::<String>()}));
+                        "cars": list, "track": track.chars().take(120).collect::<String>(), "layout": layout.chars().take(120).collect::<String>(), "http_port": http}));
     }
     out
 }
@@ -1105,7 +1116,7 @@ fn ready_zip(id: i64) -> PathBuf {
     std::env::temp_dir().join(format!("actuner-ready-{id}.zip"))
 }
 /// Range une voiture deja telechargee (phase « choose ») : installee dans AC, ou zip copie dans un dossier.
-pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>) -> Result<Value, String> {
+pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>, replace: bool) -> Result<Value, String> {
     let j = jobs().lock().unwrap().get(key).cloned().ok_or("transfert introuvable")?;
     if j["phase"].as_str() != Some("choose") {
         return Err("cette voiture n'attend pas de choix".into());
@@ -1133,11 +1144,35 @@ pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>
             }
             None => {
                 let cars = ac.join("content").join("cars");
-                if cars.join(&car_id).exists() {
-                    return Err("tu as déjà une voiture avec ce dossier : enregistre plutôt le zip".into());
+                let cur = cars.join(&car_id);
+                let mut kept: Option<PathBuf> = None;
+                if cur.exists() {
+                    if !replace {
+                        return Err("tu as déjà une voiture avec ce dossier : enregistre plutôt le zip".into());
+                    }
+                    // remplacer : l'ancienne version est mise de cote dans le dossier de l'app, jamais supprimee
+                    if cur.join("data").join(crate::car::MARKER).is_file() {
+                        return Err("tes réglages sont appliqués sur cette voiture : remets-la d'origine avant de la remplacer".into());
+                    }
+                    let keep = root.join("backups").join("remplacees").join(format!("{car_id}-{}", now_s()));
+                    std::fs::create_dir_all(keep.parent().unwrap()).map_err(|e| e.to_string())?;
+                    if std::fs::rename(&cur, &keep).is_err() {
+                        crate::car::copy_dir_all(&cur, &keep).map_err(|e| format!("sauvegarde de l'ancienne version impossible : {e}"))?;
+                        std::fs::remove_dir_all(&cur).map_err(|e| format!("ancienne version verrouillée (jeu ouvert ?) : {e}"))?;
+                    }
+                    kept = Some(keep);
                 }
-                extract(&zp, &cars)?;
-                cars.join(&car_id)
+                if let Err(e) = extract(&zp, &cars) {
+                    // echec : on remet l'ancienne version a sa place
+                    if let Some(k) = &kept {
+                        let _ = std::fs::remove_dir_all(&cur);
+                        if std::fs::rename(k, &cur).is_err() {
+                            let _ = crate::car::copy_dir_all(k, &cur);
+                        }
+                    }
+                    return Err(e);
+                }
+                cur
             }
         };
         Ok(place.to_string_lossy().to_string())

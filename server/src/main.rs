@@ -467,7 +467,7 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
     for (f, key, _) in FEATURES {
         feats[f] = json!(admin == 1 || (setting(c, key, 1) == 1 && !restrict.split(',').any(|x| x == f)));
     }
-    Ok(json!({"name": name, "code": code, "searchable": srch == 1, "recovery": has_recov, "admin": admin == 1, "features": feats,
+    Ok(json!({"name": name, "code": code, "searchable": srch == 1, "recovery": has_recov, "admin": admin == 1, "features": feats, "notice": notice_json(c),
               "profile": serde_json::from_str::<Value>(&prof).unwrap_or(json!({})),
               "privacy": {"cars": pc == 1, "tracks": pt == 1, "presets": pp == 1}}))
 }
@@ -490,7 +490,8 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             let m = setting(&c, "maintenance", 0) == 1;
             (m, if m { setting_str(&c, "maintenance_msg", "") } else { String::new() })
         };
-        let mut out = json!({"ok": true, "version": VERSION, "maintenance": m, "message": msg, "sid": app.sid});
+        let notice = notice_json(&app.db.lock().unwrap());
+        let mut out = json!({"ok": true, "version": VERSION, "maintenance": m, "message": msg, "sid": app.sid, "notice": notice});
         if let Some(f) = fast_url() {
             out["fast"] = json!(f);
         }
@@ -650,7 +651,8 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             let (me, _name) = auth(&c, token)?;
             if setting(&c, "maintenance", 0) == 1 && !is_admin(&c, me)? {
                 let m = setting_str(&c, "maintenance_msg", "");
-                return Err((503, if m.is_empty() { "Le système d'amis est en maintenance. Réessaie un peu plus tard.".into() } else { m }));
+                let down = setting_str(&c, "maint_kind", "maintenance") == "down";
+                return Err((503, if !m.is_empty() { m } else if down { "Le système d'amis est momentanément indisponible. Réessaie un peu plus tard.".into() } else { "Le système d'amis est en maintenance. Réessaie un peu plus tard.".into() }));
             }
             if path.ends_with("/send") {
                 if let Some(n) = b.get("nonce").and_then(|v| v.as_str()).filter(|n| n.len() <= 64) {
@@ -828,7 +830,13 @@ fn authed(app: &App, c: &Connection, me: i64, method: &Method, path: &str, b: &V
                     if id.is_empty() {
                         continue;
                     }
-                    list.push(json!({"id": id, "name": clean_text(s(it, "name"), 120), "fp": clean_text(s(it, "fp"), 64)}));
+                    // fp = version d'origine, lv = data.acd actuel (reglages appliques compris)
+                    let mut e = json!({"id": id, "name": clean_text(s(it, "name"), 120), "fp": clean_text(s(it, "fp"), 64)});
+                    let lv = clean_text(s(it, "lv"), 64);
+                    if !lv.is_empty() {
+                        e["lv"] = json!(lv);
+                    }
+                    list.push(e);
                 }
                 out[cat] = Value::Array(list);
             }
@@ -1071,6 +1079,16 @@ fn setting(c: &Connection, k: &str, def: i64) -> i64 {
 fn set_setting(c: &Connection, k: &str, v: i64) -> R<()> {
     c.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![k, v.to_string()]).map_err(db_err)?;
     Ok(())
+}
+/// Annonce et maintenance programmee, envoyees a l'app (bandeau + compte a rebours).
+fn notice_json(c: &Connection) -> Value {
+    let t = now();
+    let ann = setting_str(c, "announce", "");
+    let until = setting(c, "announce_until", 0);
+    let ann = if !ann.is_empty() && (until == 0 || until > t) { ann } else { String::new() };
+    let at = setting(c, "maint_at", 0);
+    json!({"announce": ann, "announce_at": setting(c, "announce_at", 0), "maint_at": if at > t { at } else { 0 }, "now": t,
+           "maint_msg": if at > t { setting_str(c, "maintenance_msg", "") } else { String::new() }})
 }
 fn setting_str(c: &Connection, k: &str, def: &str) -> String {
     c.query_row("SELECT value FROM settings WHERE key=?1", [k], |r| r.get::<_, String>(0)).unwrap_or_else(|_| def.to_string())
@@ -1748,7 +1766,8 @@ fn admin_settings(c: &Connection) -> Value {
            "transfers_enabled": setting(c, "transfers_enabled", 1) == 1, "chat_on": setting(c, "chat_on", 1) == 1,
            "groups_on": setting(c, "groups_on", 1) == 1, "friendreq_on": setting(c, "friendreq_on", 1) == 1,
            "quota_gb": setting(c, "quota_gb", 15), "min_free_gb": setting(c, "min_free_gb", 5), "msg_per_min": setting(c, "msg_per_min", 30),
-           "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20), "tx_slots": setting(c, "tx_slots", TX_SLOTS)})
+           "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20), "tx_slots": setting(c, "tx_slots", TX_SLOTS),
+           "announce": setting_str(c, "announce", ""), "maint_kind": setting_str(c, "maint_kind", "maintenance"), "announce_until": setting(c, "announce_until", 0), "maint_at": setting(c, "maint_at", 0)})
 }
 
 fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
@@ -1846,6 +1865,23 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             }
             if let Some(m) = b.get("maintenance_msg").and_then(|v| v.as_str()) {
                 c.execute("INSERT INTO settings(key,value) VALUES('maintenance_msg',?1) ON CONFLICT(key) DO UPDATE SET value=?1", [clean_text(m, 300)]).map_err(db_err)?;
+            }
+            // type d'arret affiche aux joueurs : « maintenance » ou « momentanement indisponible »
+            if let Some(k) = b.get("maint_kind").and_then(|v| v.as_str()) {
+                let k = if k == "down" { "down" } else { "maintenance" };
+                c.execute("INSERT INTO settings(key,value) VALUES('maint_kind',?1) ON CONFLICT(key) DO UPDATE SET value=?1", [k]).map_err(db_err)?;
+            }
+            // annonce a tous les joueurs (bandeau), avec duree d'affichage en heures (0 = jusqu'a retrait)
+            if let Some(m) = b.get("announce").and_then(|v| v.as_str()) {
+                let m = clean_text(m, 300);
+                c.execute("INSERT INTO settings(key,value) VALUES('announce',?1) ON CONFLICT(key) DO UPDATE SET value=?1", [&m]).map_err(db_err)?;
+                let h = b.get("announce_hours").and_then(|v| v.as_i64()).unwrap_or(0).clamp(0, 24 * 30);
+                set_setting(c, "announce_until", if m.is_empty() || h == 0 { 0 } else { now() + h * 3600 })?;
+                set_setting(c, "announce_at", now())?;
+            }
+            // maintenance programmee : compte a rebours chez tout le monde, puis bascule automatique
+            if let Some(min) = b.get("maint_in_min").and_then(|v| v.as_i64()) {
+                set_setting(c, "maint_at", if min <= 0 { 0 } else { now() + min.clamp(1, 7 * 24 * 60) * 60 })?;
             }
             Ok(json!({"settings": admin_settings(c), "storage": storage(app, c)}))
         }
@@ -2048,7 +2084,10 @@ fn handle(app: &App, mut req: Request) {
     };
     let (code, body) = match res {
         Ok(v) => (200, v),
-        Err((c, m)) if c == 503 => (c, json!({"error": m, "maintenance": true})),
+        Err((c, m)) if c == 503 => {
+            let kind = setting_str(&app.db.lock().unwrap(), "maint_kind", "maintenance");
+            (c, json!({"error": m, "maintenance": true, "kind": kind}))
+        }
         Err((c, m)) => (c, json!({"error": m})),
     };
     let mut resp = Response::from_string(body.to_string()).with_status_code(code);
@@ -2166,6 +2205,24 @@ fn main() {
     {
         let a = app.clone();
         std::thread::spawn(move || maintenance(&a));
+    }
+    {
+        // bascule de la maintenance programmee a l'heure dite (verifie toutes les 2 s)
+        let a = app.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let users: Vec<i64> = {
+                let c = a.db.lock().unwrap();
+                let at = setting(&c, "maint_at", 0);
+                if at == 0 || now() < at {
+                    continue;
+                }
+                let _ = set_setting(&c, "maintenance", 1);
+                let _ = set_setting(&c, "maint_at", 0);
+                c.prepare("SELECT id FROM users").and_then(|mut st| st.query_map([], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default()
+            };
+            bump(&a, &users);
+        });
     }
     let mut workers = vec![];
     // assez de threads pour les attentes longues (/v1/wait) de tous les joueurs connectes

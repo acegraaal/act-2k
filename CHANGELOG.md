@@ -3,6 +3,13 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.9.0]
++ Comparaison avec un ami : « Demander sa version » et « Envoyer ma version » sur les voitures en version différente, « Demander » ou « Envoyer » sur celles que l'un des deux n'a pas.
++ « Remplacer ma version » quand tu reçois une voiture que tu as déjà. Ton ancienne version est gardée de côté dans le dossier de l'app.
++ Serveur partagé : la map est vérifiée (il l'a ou pas), et un bouton « Rejoindre dans Content Manager » apparaît si tu donnes l'adresse du serveur.
++ Admin : annonce en bandeau chez tous les joueurs, maintenance programmée avec compte à rebours, et choix entre « Maintenance » et « Momentanément indisponible ».
+- « Version différente » plus fiable : la version d'origine et la version avec réglages appliqués sont comparées toutes les deux, donc deux potes avec la même voiture et le même preset ne sont plus vus comme différents.
+
 ## [2.8.1]
 - Fenêtre de partage d'un preset simplifiée : un ami et « Envoyer », ou « Télécharger le fichier » et « Copier le code ».
 

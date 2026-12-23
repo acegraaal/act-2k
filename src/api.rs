@@ -151,6 +151,14 @@ impl Service {
                 out.insert("recvMode".into(), Value::String(m.clone()));
             }
         }
+        if let Some(Value::String(d)) = raw.get("annSeen") {
+            let d: String = d.chars().filter(|c| c.is_ascii_digit()).take(20).collect();
+            out.insert("annSeen".into(), Value::String(d));
+        }
+        if let Some(Value::String(d)) = raw.get("srvHost") {
+            let d: String = d.trim().chars().filter(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(*c)).take(100).collect();
+            out.insert("srvHost".into(), Value::String(d));
+        }
         if let Some(Value::String(d)) = raw.get("recvFolder") {
             let d: String = d.chars().filter(|c| (*c as u32) >= 0x20).collect();
             out.insert("recvFolder".into(), Value::String(cut(py_strip(&d), 400)));
@@ -179,7 +187,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }
@@ -201,7 +209,7 @@ impl Service {
     }
 
     /// (dossier, nom affiche, data.acd) de chaque voiture lisible, pour la collection des amis.
-    pub fn collection_list(&mut self) -> Vec<(String, String, PathBuf)> {
+    pub fn collection_list(&mut self) -> Vec<(String, String, PathBuf, PathBuf)> {
         let mut out = vec![];
         for i in 0..self.cars.len() {
             if self.cars[i].unreadable {
@@ -209,7 +217,7 @@ impl Service {
             }
             let n = self.info(i).name;
             // empreinte du data.acd D'ORIGINE (les reglages appliques ne changent pas la « version »)
-            out.push((self.cars[i].id.clone(), n, self.cars[i].acd_path()));
+            out.push((self.cars[i].id.clone(), n, self.cars[i].acd_path(), self.cars[i].live()));
         }
         out
     }

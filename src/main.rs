@@ -162,8 +162,9 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 (s.store.root.clone(), s.ac_path.clone())
             };
             let key = b.get("key").and_then(|v| v.as_str()).unwrap_or("");
-            let folder = match b.get("mode").and_then(|v| v.as_str()) {
-                Some("install") => None,
+            let mode = b.get("mode").and_then(|v| v.as_str()).unwrap_or("");
+            let folder = match Some(mode) {
+                Some("install") | Some("replace") => None,
                 Some("folder") => {
                     let d = PathBuf::from(b.get("folder").and_then(|v| v.as_str()).unwrap_or(""));
                     if !d.is_dir() {
@@ -176,13 +177,24 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                     None => return Ok(json!({"cancelled": true})),
                 },
             };
-            return friends::place_received(&root, &ac, key, folder).map_err(E);
+            return friends::place_received(&root, &ac, key, folder, mode == "replace").map_err(E);
         }
         "pick_dir" => {
             return Ok(match platform::pick_folder("Choisis un dossier") {
                 Some(d) => json!({"path": d.to_string_lossy()}),
                 None => json!({"cancelled": true}),
             });
+        }
+        "cm_join" => {
+            // ouvre Content Manager sur l'ecran « rejoindre ce serveur »
+            let host = b.get("host").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+            let port = b.get("port").and_then(|v| v.as_u64()).unwrap_or(0);
+            let ok = !host.is_empty() && host.len() <= 100 && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)) && (1..=65535).contains(&port);
+            if !ok {
+                return Err(E("adresse du serveur invalide".into()));
+            }
+            platform::open_cm(&format!("acmanager://race/online/join?ip={host}&httpPort={port}"));
+            return Ok(json!({}));
         }
         "ac_servers" => {
             let (ac, extra) = {
@@ -219,7 +231,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
                 let list = s.collection_list();
                 let id = g("car_id");
-                let Some((_, name, live)) = list.into_iter().find(|(cid, _, _)| *cid == id) else { return Err(E("voiture introuvable".into())) };
+                let Some((_, name, _, live)) = list.into_iter().find(|(cid, _, _, _)| *cid == id) else { return Err(E("voiture introuvable".into())) };
                 (s.store.root.clone(), live.parent().map(|p| p.to_path_buf()).unwrap_or_default(), name)
             };
             return Ok(friends::send_car(root, g("to"), g("car_id"), name, dir));
@@ -265,7 +277,15 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             };
             let cars: Vec<Value> = list
                 .into_iter()
-                .map(|(id, name, live)| json!({"id": id, "name": name, "fp": if live.is_file() { util::code_of_md5(&util::file_md5(&live)) } else { String::new() }}))
+                .map(|(id, name, orig, live)| {
+                    let code = |p: &PathBuf| if p.is_file() { util::code_of_md5(&util::file_md5(p)) } else { String::new() };
+                    let (fp, lv) = (code(&orig), if live != orig { code(&live) } else { String::new() });
+                    let mut e = json!({"id": id, "name": name, "fp": fp});
+                    if !lv.is_empty() && lv != fp {
+                        e["lv"] = json!(lv);
+                    }
+                    e
+                })
                 .collect();
             let coll = json!({"cars": cars, "tracks": friends::tracks(&ac)});
             let up = if b.get("upload").and_then(|v| v.as_bool()).unwrap_or(true) { friends::sync_collection(&root, &coll) } else { json!({}) };
