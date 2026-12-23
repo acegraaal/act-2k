@@ -92,18 +92,31 @@ pub enum Fail {
 }
 
 fn http(st: &Value, method: &str, path: &str, body: &Value) -> Result<Value, Fail> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(4))
-        .timeout_read(Duration::from_secs(if path == "/v1/wait" { 40 } else { 12 }))
-        .timeout_write(Duration::from_secs(12))
-        .user_agent(&format!("ACCarTuner/{}", crate::VERSION))
-        .build();
+    // une seule connexion gardee ouverte (keep-alive) : plus de poignee de main TLS a chaque requete
+    static API: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    let agent = API.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(5))
+            .timeout_read(Duration::from_secs(45))
+            .timeout_write(Duration::from_secs(15))
+            .max_idle_connections_per_host(8)
+            .user_agent(&format!("ACCarTuner/{}", crate::VERSION))
+            .build()
+    });
     let url = format!("{}{}", server(st), path);
-    let mut req = if method == "GET" { agent.get(&url) } else { agent.post(&url) };
-    if let Some(t) = st.get("token").and_then(|v| v.as_str()) {
-        req = req.set("Authorization", &format!("Bearer {t}"));
-    }
-    let res = if method == "GET" { req.call() } else { req.set("Content-Type", "application/json").send_string(&body.to_string()) };
+    let send = || {
+        let mut req = if method == "GET" { agent.get(&url) } else { agent.post(&url) };
+        req = req.timeout(Duration::from_secs(if path == "/v1/wait" { 40 } else { 12 }));
+        if let Some(t) = st.get("token").and_then(|v| v.as_str()) {
+            req = req.set("Authorization", &format!("Bearer {t}"));
+        }
+        if method == "GET" { req.call() } else { req.set("Content-Type", "application/json").send_string(&body.to_string()) }
+    };
+    // une connexion gardee ouverte peut avoir ete fermee par le relais : on retente une fois
+    let res = match send() {
+        Err(ureq::Error::Transport(t)) if path != "/v1/wait" && !matches!(t.kind(), ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed) => send(),
+        r => r,
+    };
     let read = |r: ureq::Response| -> Value {
         let mut buf = vec![];
         let _ = r.into_reader().take(4_000_000).read_to_end(&mut buf);
@@ -539,12 +552,21 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str) -> Result<u64, String> {
 }
 
 fn agent(read_secs: u64) -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(6))
-        .timeout_read(Duration::from_secs(read_secs))
-        .timeout_write(Duration::from_secs(120))
-        .user_agent(&format!("ACCarTuner/{}", crate::VERSION))
-        .build()
+    // connexions reutilisees entre les morceaux d'un envoi (une par duree de lecture)
+    static POOL: std::sync::OnceLock<std::sync::Mutex<HashMap<u64, ureq::Agent>>> = std::sync::OnceLock::new();
+    POOL.get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .entry(read_secs)
+        .or_insert_with(|| {
+            ureq::AgentBuilder::new()
+                .timeout_connect(Duration::from_secs(6))
+                .timeout_read(Duration::from_secs(read_secs))
+                .timeout_write(Duration::from_secs(120))
+                .user_agent(&format!("ACCarTuner/{}", crate::VERSION))
+                .build()
+        })
+        .clone()
 }
 fn err_of(e: ureq::Error) -> String {
     match e {

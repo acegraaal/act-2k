@@ -3,6 +3,13 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.5.1]
++ Gestionnaire de presets : tous tes presets rangés par voiture, recherche, export et suppression en lot.
++ Sur chaque voiture, ses presets d'abord. Ceux créés sur d'autres voitures sont rangés à part, et ceux en valeurs exactes n'y apparaissent plus.
+- Les valeurs adaptées d'un preset sont arrondies proprement (7106 tr/min au lieu de 7106.060606).
+- Amis beaucoup plus réactifs : la connexion au serveur reste ouverte au lieu d'être refaite à chaque action.
+- La maintenance et les fonctions coupées par l'admin s'affichent tout de suite chez tous les joueurs, et disparaissent dès la fin.
+
 ## [2.5.0]
 + Tout arrive en direct : messages, demandes d'ami, envois de voitures. Plus besoin d'attendre ou de recharger.
 + Envoyer une voiture se fait en un clic : choisis ton pote, il clique sur « Installer ». Plus de double validation.

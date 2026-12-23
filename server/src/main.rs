@@ -103,6 +103,9 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         "/v1/friends/accept" | "/v1/friends/remove" | "/v1/friends/block" => uid(s(b, "name")).into_iter().collect(),
         "/v1/privacy" => b.get("friend").and_then(|v| v.as_str()).and_then(uid).into_iter().collect(),
         "/v1/profile" | "/v1/rename" => friends(),
+        // maintenance et fonctions coupees : tout le monde est prevenu tout de suite
+        "/v1/admin/settings" => c.prepare("SELECT id FROM users").and_then(|mut st| st.query_map([], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default(),
+        "/v1/admin/restrict" | "/v1/admin/ban" | "/v1/admin/rename" => uid(s(b, "name")).into_iter().collect(),
         p if p.starts_with("/v1/groups/") && p != "/v1/groups/messages" && p != "/v1/groups/create" => {
             let mut m = members(gid);
             if p == "/v1/groups/invite" {
@@ -131,7 +134,7 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
 fn open_db(path: &PathBuf) -> rusqlite::Result<Connection> {
     let c = Connection::open(path)?;
     c.execute_batch(
-        "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+        "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16000; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
         CREATE TABLE IF NOT EXISTS users(
             id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, pass TEXT NOT NULL,
             created INTEGER NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0,
@@ -189,7 +192,12 @@ fn open_db(path: &PathBuf) -> rusqlite::Result<Connection> {
         CREATE TABLE IF NOT EXISTS gmessages(
             id INTEGER PRIMARY KEY, grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
             sender INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL);
-        CREATE INDEX IF NOT EXISTS gmsg_grp ON gmessages(grp, id);",
+        CREATE INDEX IF NOT EXISTS gmsg_grp ON gmessages(grp, id);
+        CREATE INDEX IF NOT EXISTS fr_b ON friends(b, status);
+        CREATE INDEX IF NOT EXISTS prop_rcpt ON proposals(recipient, status);
+        CREATE INDEX IF NOT EXISTS tr_send ON transfers(sender, status);
+        CREATE INDEX IF NOT EXISTS gm_user ON gmembers(user);
+        CREATE INDEX IF NOT EXISTS sess_user ON sessions(user);",
     )?;
     let cols: Vec<String> = c.prepare("PRAGMA table_info(users)")?.query_map([], |r| r.get::<_, String>(1))?.filter_map(|x| x.ok()).collect();
     if !cols.iter().any(|x| x == "restrict") {
@@ -335,20 +343,22 @@ fn auth(c: &Connection, token: Option<&str>) -> R<(i64, String)> {
         return bad(401, "non connecté");
     };
     let h = hash_token(t);
-    let row: Option<(i64, String)> = c
-        .query_row("SELECT u.id, u.name FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=?1", [&h], |r| Ok((r.get(0)?, r.get(1)?)))
-        .optional()
+    let row: Option<(i64, String, i64, i64)> = c
+        .prepare_cached("SELECT u.id, u.name, u.banned, s.last FROM sessions s JOIN users u ON u.id=s.user WHERE s.hash=?1")
+        .and_then(|mut st| st.query_row([&h], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).optional())
         .map_err(db_err)?;
-    let Some(u) = row else { return bad(401, "session expirée : reconnecte-toi") };
-    let banned: i64 = c.query_row("SELECT banned FROM users WHERE id=?1", [u.0], |r| r.get(0)).map_err(db_err)?;
+    let Some((id, name, banned, last)) = row else { return bad(401, "session expirée : reconnecte-toi") };
     if banned == 1 {
-        let _ = c.execute("DELETE FROM sessions WHERE user=?1", [u.0]);
+        let _ = c.execute("DELETE FROM sessions WHERE user=?1", [id]);
         return bad(401, "compte suspendu");
     }
+    // ecriture au plus toutes les 20 s par session (au lieu de 2 ecritures disque par requete)
     let t = now();
-    c.execute("UPDATE sessions SET last=?2 WHERE hash=?1", params![h, t]).map_err(db_err)?;
-    c.execute("UPDATE users SET last_seen=?2 WHERE id=?1", params![u.0, t]).map_err(db_err)?;
-    Ok(u)
+    if t - last >= 20 {
+        c.execute("UPDATE sessions SET last=?2 WHERE hash=?1", params![h, t]).map_err(db_err)?;
+        c.execute("UPDATE users SET last_seen=?2 WHERE id=?1", params![id, t]).map_err(db_err)?;
+    }
+    Ok((id, name))
 }
 
 fn me_json(c: &Connection, id: i64) -> R<Value> {

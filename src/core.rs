@@ -1093,7 +1093,7 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
                     if let Some(m) = min {
                         nx = nx.max(*m);
                     }
-                    fmt_like(&v, nx)
+                    if kind == "set" { fmt_like(&v, nx) } else { fmt_scaled(&v, nx) }
                 } else {
                     skipped.push(format!("{file} [{sec}] {key}"));
                     continue;

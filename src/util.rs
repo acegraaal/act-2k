@@ -212,6 +212,36 @@ pub fn fmt_like(orig: &str, x: f64) -> String {
     }
 }
 
+/// Valeur recalculee (pourcentage) : garde la precision de l'origine, sans decimales a rallonge.
+/// 7000 x 1.0152 -> 7106 ; 1347 x 0.978 -> 1318 ; 0.72 -> 0.74 ; 0.0035 -> 0.0036
+pub fn fmt_scaled(orig: &str, x: f64) -> String {
+    let o = py_strip(orig);
+    let d0 = o.split_once('.').map(|(_, f)| f.chars().take_while(|c| c.is_ascii_digit()).count()).unwrap_or(0);
+    let d = if d0 == 0 && x.abs() >= 10.0 {
+        0
+    } else {
+        // au moins 3 chiffres significatifs pour les petites valeurs
+        let mag = if x.abs() > 0.0 { (-x.abs().log10().floor()) as i64 + 2 } else { 0 };
+        (d0 as i64).max(mag).clamp(0, 6) as usize
+    };
+    let p = 10f64.powi(d as i32);
+    let r = (x * p).round() / p;
+    let r = if r == 0.0 { 0.0 } else { r };
+    if d == 0 {
+        format!("{}", r as i64)
+    } else {
+        let t = format!("{:.*}", d, r);
+        // pas de zeros inutiles au-dela de la precision d'origine
+        let keep = d0.min(d);
+        let (ip, fp) = t.split_once('.').unwrap();
+        let mut fp = fp.trim_end_matches('0').to_string();
+        while fp.len() < keep {
+            fp.push('0');
+        }
+        if fp.is_empty() { ip.to_string() } else { format!("{ip}.{fp}") }
+    }
+}
+
 /// f"{x:.0f}"
 pub fn fmt0(x: f64) -> String {
     let s = format!("{:.0}", x);
@@ -285,5 +315,20 @@ mod tests {
     fn lines() {
         assert_eq!(splitlines_keep("a\r\nb\nc"), vec!["a\r\n", "b\n", "c"]);
         assert_eq!(splitlines("a\r\nb\rc\n"), vec!["a", "b", "c"]);
+    }
+}
+
+#[cfg(test)]
+mod scaled_tests {
+    use super::*;
+    #[test]
+    fn rounding() {
+        assert_eq!(fmt_scaled("7000", 7106.060606), "7106");
+        assert_eq!(fmt_scaled("1347", 1317.717391), "1318");
+        assert_eq!(fmt_scaled("0.72", 0.7438), "0.744");
+        assert_eq!(fmt_scaled("0", -0.5), "-0.5");
+        assert_eq!(fmt_scaled("0.0035", 0.003612), "0.00361");
+        assert_eq!(fmt_scaled("2.50", 2.6), "2.60");
+        assert_eq!(fmt_scaled("5", 5.6), "5.6");
     }
 }

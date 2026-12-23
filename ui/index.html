@@ -304,6 +304,21 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .pcard.on{border-color:var(--accent)}
 .pcard.on .chk{opacity:1;transform:none}
 .btn.sm{padding:3px 9px;font-size:11.5px;justify-self:start;margin-top:4px}
+.psec{margin-bottom:18px}
+.psec h4{margin:0 0 10px;font-size:13px;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:.05em;color:var(--text2)}
+.psec h4 .n{font-size:11px;color:var(--muted);font-weight:600}
+details.psec>summary{list-style:none;cursor:pointer}
+details.psec>summary::-webkit-details-marker{display:none}
+details.psec>summary h4::before{content:"▸";transition:transform .15s;display:inline-block}
+details.psec[open]>summary h4::before{transform:rotate(90deg)}
+.empty.sm{padding:14px;font-size:13px}
+.pmbar{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.pmg{border:1px solid var(--line);border-radius:10px;margin-bottom:10px;overflow:hidden}
+.pmh{display:flex;gap:10px;align-items:center;padding:8px 10px;background:var(--panel2)}
+.pmh b{display:block;font-size:13px}
+.pmr{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line2);cursor:pointer}
+.pmr.on{background:var(--accent-soft)}
+.pmr span{display:block;font-weight:600;font-size:13px}
 .txpill{border-color:var(--accent);color:var(--accent-t)}
 .txpill span{font-variant-numeric:tabular-nums}
 .pb.zip i{background:repeating-linear-gradient(45deg,var(--accent),var(--accent) 8px,color-mix(in srgb,var(--accent) 60%,transparent) 8px,color-mix(in srgb,var(--accent) 60%,transparent) 16px);background-size:22px 22px;animation:stripes .8s linear infinite}
@@ -1413,20 +1428,70 @@ function buildPresets(pane) {
         h("button", { class: "btn primary", disabled: !nEdits(), onclick: save }, "Sauvegarder"),
         !nEdits() && h("span", { class: "note", style: "align-self:center" }, "Aucun réglage modifié pour l'instant")))),
     h("div", { class: "rowtools" }, h("button", { class: "btn", onclick: importBox }, "Importer…"), h("button", { class: "btn", onclick: exportTunedBox }, "Exporter une voiture tunée…"),
-      S.presets.length > 1 && h("button", { class: "btn ghost", onclick: () => exportBox(S.presets.map(p => p.name)) }, "Tout exporter"),
-      S.presets.length > 0 && h("button", { class: "btn ghost", onclick: deleteAllPresets }, "Supprimer tous les presets"),
+      S.presets.length > 0 && h("button", { class: "btn ghost", onclick: presetManager }, "Gérer les presets"),
       helpIcon("« Exporter » donne un fichier ou un code à coller dans un message. Ton pote clique sur « Importer ».")),
-    S.presets.length ? h("div", { class: "pcards" }, S.presets.map(p => {
-      const lv = h("select", { title: "Intensité" }, ["leger", "normal", "fort"].map(k => h("option", { value: k, selected: k === "normal" }, LEVEL_TXT[k][0])));
-      return h("div", { class: "pc" }, h("b", null, p.name),
-        p.description && h("small", null, p.description),
-        h("small", { class: "tpl" }, `${p.count} réglage${p.count > 1 ? "s" : ""} · ${p.mode === "exact" ? "valeurs exactes" : "adaptable"}` + (p.source_name || p.source ? " · " + (p.source_name || p.source) : "") + (p.created ? " · " + p.created : "")),
-        h("div", { class: "a" }, h("button", { class: "btn primary", onclick: () => loadPreset(p, p.mode === "relative" ? lv.value : "normal") }, "Charger"),
-          p.mode === "relative" && lv,
-          h("button", { class: "btn ghost", onclick: () => exportBox([p.name]) }, "Exporter"),
-          h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer le preset", `Supprimer « ${p.name} » ?`, "Supprimer")) { S.presets = (await api("preset_delete", { name: p.name })).presets; renderMain(); } } }, "Supprimer")));
-    }))
-      : h("div", { class: "empty" }, "Pas encore de preset."));
+    presetSections());
+}
+const isMineCar = p => (p.source || "").toLowerCase() === (S.cur?.id || "").toLowerCase();
+function presetCard(p) {
+  const lv = h("select", { title: "Intensité" }, ["leger", "normal", "fort"].map(k => h("option", { value: k, selected: k === "normal" }, LEVEL_TXT[k][0])));
+  return h("div", { class: "pc" }, h("b", null, p.name),
+    p.description && h("small", null, p.description),
+    h("small", { class: "tpl" }, `${p.count} réglage${p.count > 1 ? "s" : ""} · ${p.mode === "exact" ? "valeurs exactes" : "adaptable"}` + (!isMineCar(p) && (p.source_name || p.source) ? " · créé sur " + (p.source_name || p.source) : "") + (p.created ? " · " + p.created : "")),
+    h("div", { class: "a" }, h("button", { class: "btn primary", onclick: () => loadPreset(p, p.mode === "relative" ? lv.value : "normal") }, "Charger"),
+      p.mode === "relative" && lv,
+      h("button", { class: "btn ghost", onclick: () => exportBox([p.name]) }, "Exporter"),
+      h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer le preset", `Supprimer « ${p.name} » ?`, "Supprimer")) { S.presets = (await api("preset_delete", { name: p.name })).presets; renderMain(); } } }, "Supprimer")));
+}
+function presetSections() {
+  const mine = S.presets.filter(isMineCar);
+  const others = S.presets.filter(p => !isMineCar(p) && p.mode !== "exact");
+  const hidden = S.presets.filter(p => !isMineCar(p) && p.mode === "exact").length;
+  const out = [h("div", { class: "psec" }, h("h4", null, "Pour cette voiture", h("span", { class: "n" }, mine.length)),
+    mine.length ? h("div", { class: "pcards" }, mine.map(presetCard)) : h("div", { class: "empty sm" }, "Aucun preset créé sur cette voiture. Sauvegarde tes réglages au-dessus."))];
+  if (others.length) {
+    const open = !!PREFS.presetsOthersOpen;
+    out.push(h("details", { class: "psec", open, ontoggle: e => { if (!!PREFS.presetsOthersOpen !== e.target.open) { PREFS.presetsOthersOpen = e.target.open; savePrefs(); } } },
+      h("summary", null, h("h4", null, "Créés sur d'autres voitures", h("span", { class: "n" }, others.length))),
+      h("p", { class: "note", style: "margin:0 0 10px" }, "Presets adaptables : leurs pourcentages sont appliqués à cette voiture. Vérifie toujours la liste avant de valider."),
+      h("div", { class: "pcards" }, others.map(presetCard))));
+  }
+  if (hidden) out.push(h("p", { class: "note" }, `${hidden} preset${hidden > 1 ? "s" : ""} en valeurs exactes pour d'autres voitures ${hidden > 1 ? "sont cachés" : "est caché"} ici : retrouve-les dans « Gérer les presets ».`));
+  return h("div", null, out);
+}
+/* gestionnaire : tous les presets, rangés par voiture */
+async function presetManager() {
+  let q = "", sel = new Set();
+  const body = h("div", { class: "pman" }), search = h("input", { type: "text", placeholder: "Rechercher un preset ou une voiture…", style: "width:100%;margin-bottom:12px" });
+  const draw = () => {
+    const groups = new Map();
+    for (const p of S.presets) {
+      const txt = (p.name + " " + (p.source_name || "") + " " + (p.source || "") + " " + (p.description || "")).toLowerCase();
+      if (q && !txt.includes(q)) continue;
+      const k = (p.source || "?").toLowerCase();
+      if (!groups.has(k)) groups.set(k, { id: p.source || "", name: p.source_name || p.source || "Voiture inconnue", list: [] });
+      groups.get(k).list.push(p);
+    }
+    const sorted = [...groups.values()].sort((a, b) => (b.id.toLowerCase() === (S.cur?.id || "").toLowerCase()) - (a.id.toLowerCase() === (S.cur?.id || "").toLowerCase()) || a.name.localeCompare(b.name));
+    body.replaceChildren(...(sorted.length ? sorted.map(g => {
+      const car = S.cars.find(c => c.id.toLowerCase() === g.id.toLowerCase());
+      return h("div", { class: "pmg" }, h("div", { class: "pmh" }, carThumb(g.id, g.name, "sm"), h("div", { style: "flex:1;min-width:0" }, h("b", null, g.name), h("small", { class: "note" }, car ? g.list.length + " preset" + (g.list.length > 1 ? "s" : "") : "voiture plus installée")),
+        car && (!S.cur || car.id !== S.cur.id) ? h("button", { class: "btn ghost", onclick: e => { e.target.closest(".ov")?.close?.(true); S.tab = "presets"; openCar(car.id); } }, "Ouvrir") : null),
+        g.list.map(p => h("label", { class: "pmr" + (sel.has(p.name) ? " on" : "") }, h("input", { type: "checkbox", checked: sel.has(p.name), onchange: e => { e.target.checked ? sel.add(p.name) : sel.delete(p.name); draw(); } }),
+          h("div", { style: "flex:1;min-width:0" }, h("span", null, p.name), h("small", { class: "note" }, [p.count + " réglage" + (p.count > 1 ? "s" : ""), p.mode === "exact" ? "valeurs exactes" : "adaptable", p.created].filter(Boolean).join(" · "))))));
+    }) : [h("div", { class: "empty" }, q ? "Aucun résultat." : "Pas encore de preset.")]));
+    bar.replaceChildren(h("span", { class: "note", style: "flex:1" }, sel.size ? sel.size + " sélectionné" + (sel.size > 1 ? "s" : "") : S.presets.length + " preset" + (S.presets.length > 1 ? "s" : "")),
+      h("button", { class: "btn ghost", disabled: !sel.size, onclick: () => exportBox([...sel]) }, "Exporter"),
+      h("button", { class: "btn ghost", disabled: !sel.size, onclick: async () => {
+        if (!await confirmBox("Supprimer", `Supprimer ${sel.size} preset${sel.size > 1 ? "s" : ""} ? Tes voitures ne changent pas.`, "Supprimer")) return;
+        try { for (const n of sel) S.presets = (await api("preset_delete", { name: n })).presets; toast("Presets supprimés"); } catch (e) { toast(e.message, true); }
+        sel.clear(); renderMain(); draw();
+      } }, "Supprimer"));
+  };
+  const bar = h("div", { class: "pmbar" });
+  search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
+  draw();
+  await modal({ title: "Gérer les presets", wide: true, scroll: true, body: [search, bar, body], actions: [{ label: "Fermer", kind: "primary", value: true }] });
 }
 async function loadPreset(p, level = "normal") {
   try {
@@ -1992,8 +2057,10 @@ let evT = 0;
 function frOnEvent() {
   clearTimeout(evT);
   evT = setTimeout(async () => {
+    const before = JSON.stringify(FR.me?.features || {});
     await frRefresh();
     if (S.page !== "friends") return;
+    if (JSON.stringify(FR.me?.features || {}) !== before) return renderMain();
     frListRefresh(); frMeRefresh();
     if (FR.sel && FR.view === "chat") { frLoadMsgs(false); frLoadDeals(FR.sel); }
     if (FR.gsel && FR.view === "gchat") frLoadGMsgs(false);
