@@ -3,6 +3,24 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.8.1]
+- Fenêtre de partage d'un preset simplifiée : un ami et « Envoyer », ou « Télécharger le fichier » et « Copier le code ».
+
+## [2.8.0]
++ Notifications discrètes, sans son, quand un ami t'écrit, t'envoie une voiture ou t'ajoute. Elles disparaissent toutes seules, une croix permet de les fermer, et un clic ouvre la discussion. Désactivables dans Paramètres.
++ En exportant un preset, tu peux l'envoyer directement à un ami.
+- Transmission (propulsion, traction, 4 roues motrices) déplacée dans l'onglet Réglages. Un clic sur « Transmission » en haut de la voiture y mène directement.
+
+## [2.7.0]
++ Partage de serveur : choisis un de tes serveurs (Content Manager) dans « Partager… », en privé ou dans un groupe. Chacun voit les voitures et presets qui lui manquent ou dont la version diffère, avec « Demander » ou « Envoyer ».
++ Voitures reçues : une fenêtre demande où la mettre une fois le téléchargement fini (installer dans AC, dossier préféré ou autre dossier). Choix par défaut dans Paramètres.
++ Supprimer un de ses messages (pour tout le monde), vider une discussion privée, et vider l'historique d'un groupe pour son créateur.
++ En envoyant une voiture, option pour joindre tes presets de cette voiture.
++ Tu vois l'envoi de ton pote avancer en direct, et la file d'attente quand le serveur est occupé.
+- Une voiture est toujours envoyée d'origine, même si tes réglages sont appliqués.
+- Transferts : temps écoulé et restant affichés, progression fluide pendant l'envoi, reprise automatique si la connexion se fige, étape de vérification visible.
+- Plusieurs transferts en même temps passent en file d'attente pour ne pas saturer le serveur.
+
 ## [2.6.0]
 + Amis jusqu'à 10 fois plus rapides : l'app passe par un relais Cloudflare à La Réunion quand le serveur le propose, et revient toute seule sur l'adresse habituelle s'il ne répond plus.
 - Envois et réceptions de voitures plus rapides par le même chemin, avec reprise automatique sur l'adresse habituelle en cas de coupure.

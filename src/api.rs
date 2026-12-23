@@ -141,10 +141,19 @@ impl Service {
                 out.insert("seenVersion".into(), Value::String(v.clone()));
             }
         }
-        for k in ["confirmApply", "autoUpdate", "v2", "intro", "news", "sideOff", "presetsOthersOpen"] {
+        for k in ["confirmApply", "autoUpdate", "v2", "intro", "news", "sideOff", "presetsOthersOpen", "notifs"] {
             if let Some(Value::Bool(b)) = raw.get(k) {
                 out.insert(k.into(), Value::Bool(*b));
             }
+        }
+        if let Some(Value::String(m)) = raw.get("recvMode") {
+            if ["ask", "install", "folder"].contains(&m.as_str()) {
+                out.insert("recvMode".into(), Value::String(m.clone()));
+            }
+        }
+        if let Some(Value::String(d)) = raw.get("recvFolder") {
+            let d: String = d.chars().filter(|c| (*c as u32) >= 0x20).collect();
+            out.insert("recvFolder".into(), Value::String(cut(py_strip(&d), 400)));
         }
         if let Some(Value::String(d)) = raw.get("serverDir") {
             let d: String = d.chars().filter(|c| (*c as u32) >= 0x20).collect();
@@ -170,7 +179,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news", "sideOff", "presetsOthersOpen"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }
@@ -199,7 +208,8 @@ impl Service {
                 continue;
             }
             let n = self.info(i).name;
-            out.push((self.cars[i].id.clone(), n, self.cars[i].live()));
+            // empreinte du data.acd D'ORIGINE (les reglages appliques ne changent pas la « version »)
+            out.push((self.cars[i].id.clone(), n, self.cars[i].acd_path()));
         }
         out
     }

@@ -155,6 +155,44 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "fr_logout" => return Ok(friends::logout(&data_root(sh))),
         "fr_stats" => return Ok(friends::ac_stats()),
         "fr_jobs" => return Ok(json!({"jobs": friends::jobs_list()})),
+        "fr_place" => {
+            // range une voiture telechargee : dans AC, dans le dossier prefere, ou dans un dossier a choisir
+            let (root, ac) = {
+                let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                (s.store.root.clone(), s.ac_path.clone())
+            };
+            let key = b.get("key").and_then(|v| v.as_str()).unwrap_or("");
+            let folder = match b.get("mode").and_then(|v| v.as_str()) {
+                Some("install") => None,
+                Some("folder") => {
+                    let d = PathBuf::from(b.get("folder").and_then(|v| v.as_str()).unwrap_or(""));
+                    if !d.is_dir() {
+                        return Err(E("ce dossier n'existe plus".into()));
+                    }
+                    Some(d)
+                }
+                _ => match platform::pick_folder("Où enregistrer la voiture ?") {
+                    Some(d) => Some(d),
+                    None => return Ok(json!({"cancelled": true})),
+                },
+            };
+            return friends::place_received(&root, &ac, key, folder).map_err(E);
+        }
+        "pick_dir" => {
+            return Ok(match platform::pick_folder("Choisis un dossier") {
+                Some(d) => json!({"path": d.to_string_lossy()}),
+                None => json!({"cancelled": true}),
+            });
+        }
+        "ac_servers" => {
+            let (ac, extra) = {
+                let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                let cfg = s.store.load_config();
+                let d = cfg.get("prefs").and_then(|p| p.get("serverDir")).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                (s.ac_path.clone(), if d.is_empty() { None } else { Some(PathBuf::from(d)) })
+            };
+            return Ok(json!({"servers": friends::ac_servers(&ac, extra.as_deref())}));
+        }
         "fr_cancel" => return Ok(json!({"ok": friends::cancel_job(b.get("key").and_then(|v| v.as_str()).unwrap_or(""))})),
         "fr_history" => return Ok(json!({"history": friends::history(&data_root(sh))})),
         "fr_history_clear" => {
@@ -192,13 +230,20 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
                 (s.store.root.clone(), s.ac_path.clone())
             };
-            let dest = if b.get("mode").and_then(|v| v.as_str()) == Some("save") {
-                match platform::pick_folder("Où enregistrer la voiture ?") {
-                    Some(d) => Some(d),
+            let dest = match b.get("mode").and_then(|v| v.as_str()) {
+                Some("save") => match platform::pick_folder("Où enregistrer la voiture ?") {
+                    Some(d) => friends::Dest::Folder(d),
                     None => return Ok(json!({"cancelled": true})),
+                },
+                Some("folder") => {
+                    let d = PathBuf::from(b.get("folder").and_then(|v| v.as_str()).unwrap_or(""));
+                    if !d.is_dir() {
+                        return Err(E("le dossier choisi pour les voitures reçues n'existe plus : change-le dans Paramètres".into()));
+                    }
+                    friends::Dest::Folder(d)
                 }
-            } else {
-                None
+                Some("ask") => friends::Dest::Ask,
+                _ => friends::Dest::Install,
             };
             let r = friends::receive_car(root, ac, t, dest);
             if let Some(e) = r.get("error").and_then(|v| v.as_str()) {

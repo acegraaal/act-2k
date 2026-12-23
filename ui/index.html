@@ -319,6 +319,38 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 .pmr{display:flex;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line2);cursor:pointer}
 .pmr.on{background:var(--accent-soft)}
 .pmr span{display:block;font-weight:600;font-size:13px}
+.recvset{display:grid;gap:8px}
+.ropt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;cursor:pointer;transition:border-color .15s,background .15s}
+.ropt.on{border-color:var(--accent);background:var(--accent-soft)}
+.ropt input{margin-top:3px}
+.ropt b{display:block;font-size:13px}
+.msg .mdel{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--muted);cursor:pointer;opacity:0;transition:opacity .15s;font-size:12px;line-height:1}
+.msg:hover .mdel{opacity:1}
+.msg{position:relative}
+.srvcard{display:grid;gap:10px;min-width:280px;max-width:520px}
+.srvcard .srow{display:flex;gap:10px;align-items:center}
+.srvcard .srow .cthumb{width:56px}
+.srvcard .srow .t{flex:1;min-width:0}
+.srvcard .srow .t b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srvcard .st{font-size:11px;font-weight:600}
+.srvcard .st.ok{color:var(--ok)}.srvcard .st.miss{color:var(--danger)}.srvcard .st.diff{color:var(--warn)}
+#notifs{position:fixed;top:64px;right:16px;display:grid;gap:8px;z-index:60;width:320px;pointer-events:none}
+.notif{pointer-events:auto;display:flex;gap:10px;align-items:center;padding:10px 12px;background:var(--panel);border:1px solid var(--line2);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);cursor:pointer;animation:nin .22s ease}
+.notif.out{opacity:0;transform:translateX(12px);transition:.2s}
+.notif .nt{flex:1;min-width:0;display:grid}
+.notif .nt b{font-size:13px}
+.notif .nt span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notif .nx{border:0;background:none;color:var(--muted);cursor:pointer;font-size:12px;padding:4px;border-radius:6px}
+.notif .nx:hover{background:var(--inset)}
+@keyframes nin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.stat.btnlike{cursor:pointer;transition:border-color .15s}
+.stat.btnlike:hover{border-color:var(--accent)}
+.stat.btnlike small::after{content:" · changer";color:var(--accent)}
+.card.flash{animation:flash 1.2s ease}
+@keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 2px var(--accent)}}
+.xbox{display:grid;gap:16px}
+.xsec{display:grid;gap:10px;justify-items:start}
+.xl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .txpill{border-color:var(--accent);color:var(--accent-t)}
 .txpill span{font-variant-numeric:tabular-nums}
 .pb.zip i{background:repeating-linear-gradient(45deg,var(--accent),var(--accent) 8px,color-mix(in srgb,var(--accent) 60%,transparent) 8px,color-mix(in srgb,var(--accent) 60%,transparent) 16px);background-size:22px 22px;animation:stripes .8s linear infinite}
@@ -1046,7 +1078,8 @@ function renderStats() {
   const lim = f("engine.ini", "ENGINE_DATA", "LIMITER");
   if (lim) { const o = b("engine.ini", "ENGINE_DATA", "LIMITER"); items.push(["Limiteur", fmt(parseFloat(lim)) + " tr/min", !sameVal(lim, o), o !== undefined ? fmt(parseFloat(o)) + " tr/min" : ""]); }
   if (S.cur.traction) { const o = S.cur.traction.trim().toUpperCase(), n = driveNow(); items.push(["Transmission", n, n !== o.replace(/^AWD.*/, "AWD"), o]); }
-  el.replaceChildren(...items.map(([l, v, mod, was]) => h("div", { class: "stat" }, h("small", null, l), h("b", { class: mod ? "m" : "" }, v), mod && was ? h("span", { class: "was" }, "origine : " + was) : null)));
+  el.replaceChildren(...items.map(([l, v, mod, was]) => h("div", { class: "stat" + (l === "Transmission" ? " btnlike" : ""), title: l === "Transmission" ? "Changer la transmission (propulsion, traction, 4 roues motrices)" : "",
+    onclick: l === "Transmission" ? goDrive : null }, h("small", null, l), h("b", { class: mod ? "m" : "" }, v), mod && was ? h("span", { class: "was" }, "origine : " + was) : null)));
 }
 function renderFooter() {
   const st = $("#fstatus"); if (!st) return;
@@ -1164,6 +1197,7 @@ function buildTune(pane) {
     oninput: e => { S.tq = e.target.value; const q = S.tq.trim().toLowerCase(); pane.querySelectorAll(".f").forEach(r => r.style.display = !q || r.dataset.l.includes(q) ? "" : "none"); pane.querySelectorAll(".card[data-g]").forEach(c => c.style.display = [...c.querySelectorAll(".f")].some(r => r.style.display !== "none") ? "" : "none"); } }),
     null);
   const grid = h("div", { class: "grid" });
+  const dc = driveCard(); if (dc) grid.append(dc);
   if (d.curve) grid.append(powerCard());
   for (const g of d.groups) grid.append(h("div", { class: "card", "data-g": 1 }, h("h3", null, g.name, helpIcon(g.help)), h("div", { class: "body" }, g.fields.map(fieldRow))));
   if (!d.groups.length && !d.curve) grid.append(h("div", { class: "empty" }, "Aucun réglage rapide trouvé : utilise l'onglet Avancé."));
@@ -1356,12 +1390,16 @@ function driveCard() {
     share.style.display = pick.v === "AWD" ? "" : "none";
   };
   draw();
-  return h("div", { class: "card", style: "margin-bottom:16px" },
+  return h("div", { class: "card", id: "driveCard" },
     h("h3", null, "Transmission", helpIcon("Change les roues motrices. L'app adapte aussi le différentiel et les barres antiroulis pour que la voiture reste conduisible. Rien n'est écrit dans le jeu avant « Appliquer à la voiture ».\n\nEn ligne : les autres joueurs doivent avoir la même version de la voiture.")),
     h("div", { class: "body", style: "padding:14px" },
       h("div", { class: "note" }, "Actuellement : ", h("b", null, (DRIVES.find(d => d[0] === now) || [, now])[1]), now !== orig ? " (modifiée, origine : " + ((DRIVES.find(d => d[0] === orig) || [, orig])[1]) + ")" : ""),
       btns, share,
       h("div", { class: "a", style: "margin-top:12px" }, h("button", { class: "btn primary", onclick: () => doDrive(pick.v) }, "Voir les changements"))));
+}
+function goDrive() {
+  if (S.tab !== "tune") { S.tab = "tune"; renderMain(); }
+  requestAnimationFrame(() => { const c = $("#driveCard"); if (!c) return; c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); });
 }
 async function doDrive(target) {
   try {
@@ -1378,7 +1416,7 @@ async function doDrive(target) {
   } catch (e) { toast(e.message, true); }
 }
 function buildGuided(pane) {
-  pane.append(driveCard() || "",
+  pane.append(
     h("div", { class: "lvl" }, h("span", { class: "note" }, "100 % = l'effet décrit. Au-dessus c'est plus fort, en dessous plus doux, 0 % revient à l'origine. Tu vois la liste des changements avant de valider.")),
     h("div", { class: "gcards" }, S.guided.map(g => {
       const val = h("span", { class: "gv" }, gTxt(gPct(g)));
@@ -1554,15 +1592,22 @@ async function exportTunedBox() {
 async function exportBox(names) {
   try {
     const r = await api("preset_export", { names });
-    const code = h("textarea", { readonly: true, spellcheck: "false" }); code.value = r.code;
-    await modal({ title: names.length > 1 ? `Exporter ${names.length} presets` : `Exporter « ${names[0]} »`, wide: true,
-      body: [names.length === 1 && !(S.presets.find(x => x.name === names[0]) || {}).acd ? h("div", { class: "warnbox", style: "margin-top:0" }, h("b", null, "Ton data.acd n'est pas inclus"),
-          h("p", { style: "margin:4px 0 0" }, "Si ton pote n'a pas exactement la même version du mod, le serveur refusera sa voiture. Pour l'inclure : applique ces réglages à la voiture, sauvegarde le preset sous le même nom, puis exporte.")) : null,
-        h("p", { style: "margin-top:12px" }, "Envoie le fichier à ton pote. Il clique sur « Importer » et l'app installe la même voiture que toi."),
-        h("button", { class: "btn primary", onclick: () => downloadText(r.filename, r.text) }, "Télécharger " + r.filename),
-        r.code ? [h("p", { class: "note", style: "margin-top:16px" }, "Ou copie ce code dans un message :"), code,
-          h("p", { style: "margin-top:8px" }, h("button", { class: "btn", onclick: () => copyText(r.code) }, "Copier le code"))] : null],
-      actions: [{ label: "Fermer", kind: "primary", value: true }] });
+    if (!FR.st) FR.st = await api("fr_status").catch(() => null);
+    if (FR.st?.logged && !FR.loaded) await frRefresh();
+    const friends = FR.st?.logged && feat("chat") ? FR.friends.filter(f => f.state === "friend") : [];
+    let pick = friends.find(f => f.online)?.name || friends[0]?.name;
+    const chips = h("div", { class: "flpick" });
+    const drawChips = () => chips.replaceChildren(...friends.map(f => h("button", { class: "fpk" + (pick === f.name ? " on" : ""), onclick: () => { pick = f.name; drawChips(); } }, avatar(f.name, f.online, true), h("span", null, f.name))));
+    drawChips();
+    const noAcd = names.length === 1 && !(S.presets.find(x => x.name === names[0]) || {}).acd;
+    const sendBtn = h("button", { class: "btn primary", onclick: async e => { if (!pick) return; e.target.disabled = true; await frSendPresets({ to: pick }, names); e.target.textContent = "Envoyé ✓"; } }, "Envoyer");
+    const body = h("div", { class: "xbox" },
+      friends.length ? h("div", { class: "xsec" }, h("div", { class: "xl" }, "À un ami"), chips, sendBtn) : null,
+      h("div", { class: "xsec" }, h("div", { class: "xl" }, friends.length ? "Ou autrement" : "Partager"),
+        h("div", { class: "btnrow" }, h("button", { class: "btn", onclick: () => downloadText(r.filename, r.text) }, "Télécharger le fichier"),
+          r.code ? h("button", { class: "btn", onclick: () => copyText(r.code) }, "Copier le code") : null)),
+      noAcd ? h("p", { class: "note", style: "margin:0" }, "Pour jouer ensemble en ligne, ton pote doit avoir la même version de la voiture.") : null);
+    await modal({ title: names.length > 1 ? `Partager ${names.length} presets` : `Partager « ${names[0]} »`, body: [body], actions: [{ label: "Fermer", kind: "ghost", value: true }] });
   } catch (e) { toast(e.message, true); }
 }
 async function importText(text) {
@@ -1980,6 +2025,10 @@ async function showSettings() {
     h("div", { class: "rw" }, h("span", null, "Thème"), seg([["auto", "Auto"], ["dark", "Sombre"], ["light", "Clair"]], PREFS.theme, v => { PREFS.theme = v; savePrefs(); })),
     h("div", { class: "rw" }, h("span", null, "Couleur"), sw),
     h("div", { class: "rw" }, h("span", null, "Taille"), seg([[90, "Petite"], [100, "Normale"], [115, "Grande"]], PREFS.zoom, v => { PREFS.zoom = v; savePrefs(); })),
+    h("h5", null, "Amis"),
+    h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.notifs !== false, onchange: e => { PREFS.notifs = e.target.checked; savePrefs(); } }), "Notifications discrètes (messages, voitures, demandes), sans son"),
+    h("h5", null, "Voitures reçues d'un ami"),
+    recvSetting(),
     h("h5", null, "Comportement"),
     h("div", { class: "rw" }, h("span", null, "Onglet par défaut"), seg([["guided", "Assistant"], ["tune", "Réglages"]], PREFS.tab, v => { PREFS.tab = v; savePrefs(); })),
     h("div", { class: "rw" }, h("span", null, "Intensité de l'assistant"), seg([["leger", "Léger"], ["normal", "Normal"], ["fort", "Fort"]], PREFS.level, v => { PREFS.level = v; S.level = v; savePrefs(); })),
@@ -2086,7 +2135,9 @@ async function frRefresh() {
       if (!FR.st.logged) { FR.friends = []; FR.groups = []; FR.loaded = false; frBadge(); return; }
       const r = await frCall("POST", "/v1/sync");
       const d = r || frCache("sync");
+      const prevF = FR.friends, prevG = FR.groups, prevIn = FR.incoming;
       if (d) { FR.me = d.me || FR.me; FR.friends = d.friends || []; FR.groups = d.groups || []; FR.loaded = true; }
+      if (r) { FR.incoming = r.incoming || 0; if (FR.notifReady) frNotifyDiff(prevF, prevG, prevIn); FR.notifReady = true; }
       if (r) { frWaitLoop(); frAuto(r); }
       else if (FR.offline) FR.loaded = true;
       else if (FR.maint !== null) { FR.loaded = true; frWaitLoop(); } // la fin de maintenance arrive en direct
@@ -2095,6 +2146,44 @@ async function frRefresh() {
     finally { frBadge(); }
   })();
   try { await FR.refreshing; } finally { FR.refreshing = null; }
+}
+/* ---------- notifications discretes (sans son) ---------- */
+function frNotifyDiff(prevF, prevG, prevIn) {
+  if (PREFS.notifs === false) return;
+  const viewing = n => S.page === "friends" && FR.sel === n && FR.view === "chat" && document.hasFocus();
+  const pf = new Map((prevF || []).map(f => [f.name, f]));
+  for (const f of FR.friends) {
+    const o = pf.get(f.name);
+    if (f.state === "received" && (!o || o.state !== "received")) notify(f.name, "veut t'ajouter en ami", () => { FR.ltab = "friends"; (S.page === "friends" ? Promise.resolve() : goFriends()).then(() => frListRefresh(true)); });
+    else if (f.state === "friend" && (f.unread || 0) > (o?.unread || 0) && !viewing(f.name)) {
+      const t = f.last && !f.last.mine && (!o?.last || f.last.time !== o.last.time) ? f.last.text : (FR.incoming || 0) > (prevIn || 0) ? "t'envoie une voiture" : "t'a envoyé quelque chose";
+      notify(f.name, t, () => frOpenChat(f.name));
+    }
+  }
+  const pg = new Map((prevG || []).map(g => [g.id, g]));
+  for (const g of FR.groups) {
+    const o = pg.get(g.id);
+    if (g.status === "invited" && (!o || o.status !== "invited")) notify(g.name, (g.invited_by || "Quelqu'un") + " t'invite dans le groupe", () => frOpenGroup(g.id), true);
+    else if ((g.unread || 0) > (o?.unread || 0) && !(S.page === "friends" && FR.gsel === g.id && document.hasFocus()))
+      notify(g.name, (g.last?.from ? g.last.from + " : " : "") + (g.last?.text || "nouveau message"), () => frOpenGroup(g.id), true);
+  }
+}
+async function frOpenChat(name) { if (S.page !== "friends") await goFriends(); frSelect(name, "chat"); }
+async function frOpenGroup(id) { if (S.page !== "friends") await goFriends(); frSelectGroup(id); }
+function notify(title, text, onopen, group) {
+  let box = $("#notifs"); if (!box) { box = h("div", { id: "notifs" }); document.body.append(box); }
+  // une seule notif par personne : la plus recente remplace l'ancienne
+  box.querySelector(`[data-t="${CSS.escape(title)}"]`)?.remove();
+  while (box.children.length >= 3) box.firstChild.remove();
+  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 200); };
+  const el = h("div", { class: "notif", "data-t": title, role: "status", onclick: e => { if (e.target.closest(".nx")) return; close(); onopen && onopen(); } },
+    group ? h("div", { class: "av sm grp" }, title[0].toUpperCase()) : avatar(title, undefined, true),
+    h("div", { class: "nt" }, h("b", null, title), h("span", null, String(text || "").slice(0, 120))),
+    h("button", { class: "nx", title: "Fermer", onclick: close }, "✕"));
+  box.append(el);
+  let t = setTimeout(close, 6000);
+  el.addEventListener("mouseenter", () => clearTimeout(t));
+  el.addEventListener("mouseleave", () => { t = setTimeout(close, 2500); });
 }
 function frBadge() {
   const msgs = FR.friends.reduce((a, f) => a + (f.state === "friend" ? f.unread || 0 : 0), 0) + FR.groups.reduce((a, g) => a + (g.unread || 0) + (g.status === "invited" ? 1 : 0), 0);
@@ -2126,15 +2215,42 @@ async function frLoadMsgs(full) {
     if (!r) return;
     const cur = full ? [] : (FR.msgs[n] || []);
     const known = new Set(cur.map(x => x.id)), fresh = r.messages.filter(x => !known.has(x.id));
-    if (!full && !fresh.length) return;
-    FR.msgs[n] = cur.concat(fresh); FR.last[n] = FR.msgs[n].length ? FR.msgs[n][FR.msgs[n].length - 1].id : 0;
+    frGone(cur, r.gone);
+    if (!full && !fresh.length) { FR.msgs[n] = cur.filter(x => !x.gone); return; }
+    FR.msgs[n] = cur.filter(x => !x.gone).concat(fresh); FR.last[n] = FR.msgs[n].length ? FR.msgs[n][FR.msgs[n].length - 1].id : (FR.last[n] || 0);
     const f = FR.friends.find(x => x.name === n);
-    if (f) { if (fresh.length) { const lm = fresh[fresh.length - 1]; f.last = { text: lm.kind === "preset" ? "Preset « " + (lm.content?.name || "") + " »" : lm.kind === "askcol" ? "Demande à voir la liste de voitures" : lm.content, mine: lm.mine, time: lm.time }; } f.unread = 0; frListRefresh(); }
+    if (f) { if (fresh.length) { const lm = fresh[fresh.length - 1]; f.last = { text: lm.kind === "preset" ? "Preset « " + (lm.content?.name || "") + " »" : lm.kind === "server" ? "Serveur « " + (lm.content?.name || "") + " »" : lm.kind === "askcol" ? "Demande à voir la liste de voitures" : lm.content, mine: lm.mine, time: lm.time }; } f.unread = 0; frListRefresh(); }
     frBadge();
     if (S.page !== "friends" || FR.sel !== n || FR.view !== "chat") return;
     chatAppend(full, fresh);
   } catch (e) { toast(e.message, true); }
   finally { FR.busy[k] = false; if (FR.again[k]) { FR.again[k] = false; frLoadMsgs(false); } }
+}
+/* messages supprimes (par toi ou ton pote) : retires de l'affichage */
+function frGone(list, gone) {
+  if (!gone || !gone.length) return;
+  const g = new Set(gone);
+  for (const m of list) if (g.has(m.id)) m.gone = true;
+  for (const id of gone) document.querySelectorAll(`.chat [data-id="${id}"]`).forEach(el => { el.style.transition = "opacity .2s"; el.style.opacity = "0"; setTimeout(() => el.remove(), 200); });
+}
+async function frDeleteMsg(x) {
+  const grp = x.from !== undefined && FR.gsel;
+  try {
+    const r = grp ? await frCall("POST", "/v1/groups/msgdelete", { id: FR.gsel, msg: x.id }) : await frCall("POST", "/v1/messages/delete", { id: x.id });
+    if (!r) return;
+    const list = grp ? FR.gmsgs[FR.gsel] : FR.msgs[FR.sel];
+    frGone(list || [], [x.id]);
+    if (list) { const i = list.findIndex(m => m.id === x.id); if (i >= 0) list.splice(i, 1); }
+  } catch (e) { toast(e.message, true); }
+}
+async function frClearChat(kind, target, label) {
+  if (!await confirmBox("Vider la discussion", `Supprimer tous les messages ${label} ? Ils disparaissent aussi chez ${kind === "dm" ? target : "les autres membres"}. C'est définitif.`, "Tout supprimer")) return;
+  try {
+    const r = kind === "dm" ? await frCall("POST", "/v1/messages/clear", { with: target }) : await frCall("POST", "/v1/groups/clear", { id: target });
+    if (!r) return;
+    if (kind === "dm") { FR.msgs[target] = []; const f = FR.friends.find(x => x.name === target); if (f) delete f.last; } else FR.gmsgs[target] = [];
+    toast("Discussion vidée"); renderMain(); frListRefresh();
+  } catch (e) { toast(e.message, true); }
 }
 function pendingMsg(text) {
   let chat = $(".frr .chat");
@@ -2327,6 +2443,11 @@ function frChat(f) {
   return h("div", { class: "chat" }, list.map(x => msgEl(x)));
 }
 function msgEl(x, fresh) {
+  const el = msgInner(x, fresh);
+  if (x.mine && x.id && el) el.append(h("button", { class: "mdel", title: "Supprimer ce message (pour tout le monde)", onclick: async e => { e.stopPropagation(); if (await confirmBox("Supprimer le message", "Le supprimer aussi chez les autres ?", "Supprimer")) frDeleteMsg(x); } }, "✕"));
+  return el;
+}
+function msgInner(x, fresh) {
   {
     const cl = (x.mine ? " mine" : "") + (fresh ? " new" : "");
     const who = x.from && !x.mine ? h("b", { class: "who" }, x.from) : null;
@@ -2340,6 +2461,7 @@ function msgEl(x, fresh) {
         } }, "Autoriser"), h("button", { class: "btn ghost", onclick: e => { e.target.closest(".a").replaceWith(h("small", null, "Refusé")); } }, "Refuser")),
         h("small", null, hhmm(x.time)));
     }
+    if (x.kind === "server") return h("div", { class: "msg pr" + cl, "data-id": x.id }, who, srvCard(x), h("small", null, hhmm(x.time)));
     if (x.kind !== "preset") return h("div", { class: "msg" + cl, "data-id": x.id }, who, x.content, h("small", null, hhmm(x.time)));
     const p = x.content || {}, items = p.presets || [p];
     const txt = JSON.stringify(p);
@@ -2438,6 +2560,7 @@ function frPrivacy(f) {
   return h("div", { class: "fx", style: "max-width:680px;display:grid;gap:16px" },
     fsec("Ce que " + f.name + " voit de toi", "Seuls les noms et les codes de version sont partagés. Le réglage habituel se change dans « Mon compte ».",
       h("div", null, row("cars", "Ma liste de voitures"), row("tracks", "Ma liste de maps"))),
+    fsec("Discussion", null, h("div", { class: "btnrow" }, h("button", { class: "btn", disabled: FR.offline, onclick: () => frClearChat("dm", f.name, "de ta discussion avec " + f.name) }, "Vider la discussion"))),
     fsec("Amitié", null, h("div", { class: "btnrow" },
       h("button", { class: "btn", onclick: async () => { if (await confirmBox("Retirer " + f.name, `Retirer ${f.name} de tes amis ?`, "Retirer")) { FR.sel = null; frAction("/v1/friends/remove", { name: f.name }, "Ami retiré"); } } }, "Retirer de mes amis"),
       h("button", { class: "btn danger", onclick: async () => { if (await confirmBox("Bloquer " + f.name, `${f.name} ne pourra plus t'écrire ni voir ta collection.`, "Bloquer")) { FR.sel = null; frAction("/v1/friends/block", { name: f.name }, "Joueur bloqué"); } } }, "Bloquer"))));
@@ -2645,11 +2768,15 @@ async function sendCarToFriend(car) {
   const list = h("div", { class: "flpick" });
   const draw = () => list.replaceChildren(...friends.map(f => h("button", { class: "fpk" + (pick === f.name ? " on" : ""), onclick: () => { pick = f.name; draw(); } }, avatar(f.name, f.online, true), h("span", null, f.name))));
   draw();
+  const linked = presetsForCars([car.id]);
+  const inc = h("input", { type: "checkbox", checked: true });
   const ok = await modal({ title: "Envoyer à un ami", body: [h("div", { class: "sendhd" }, carThumb(car.id, car.name), h("div", null, h("b", null, car.name), h("small", { class: "note" }, car.id))), list,
-    h("p", { class: "note", style: "margin-top:10px" }, "Ton pote n'a qu'à cliquer sur « Installer ». Mods payants ou protégés : vérifie la licence avant de partager.")],
+    h("p", { class: "note", style: "margin-top:10px" }, "La voiture part toujours d'origine, sans tes réglages appliqués. Mods payants ou protégés : vérifie la licence avant de partager."),
+    linked.length ? h("label", { style: "display:flex;gap:8px;align-items:center;margin-top:6px" }, inc, `Joindre mes presets de cette voiture (${linked.map(p => p.name).join(", ")})`) : null],
     actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Envoyer", kind: "primary", value: true }] });
   if (!ok) return;
-  frSendCars(pick, [car.id]);
+  await frSendCars(pick, [car.id]);
+  if (linked.length && inc.checked) frSendPresets({ to: pick }, linked.map(p => p.name));
 }
 /* vignette de voiture : image si tu l'as, sinon initiales */
 function carThumb(id, name, cls) {
@@ -2694,11 +2821,19 @@ function jobOf(kind, key) { return FR.jobs.find(j => j.kind === kind && j.key ==
 function progressEl(j) {
   if (!j) return null;
   const pct = j.total ? Math.min(100, Math.round(100 * (j.done || 0) / j.total)) : 0;
-  const lbl = { zip: "Préparation", upload: "Envoi", verify: "Vérification", download: "Téléchargement", install: "Installation" }[j.phase] || "";
+  const lbl = { zip: "Préparation", upload: "Envoi", verify: "Vérification par le serveur", download: "Téléchargement", install: "Installation", queue: "En file d'attente", choose: "Arrivée" }[j.phase] || "";
+  const since = j.since ? fmtDur(Date.now() / 1000 - j.since) : "";
+  if (j.phase === "queue") return h("div", { class: "prog", "data-key": j.key }, h("div", { class: "pb zip" }, h("i", { style: "width:100%" })),
+    h("small", null, `En file d'attente${j.pos ? " · " + j.pos + (j.pos > 1 ? "e" : "er") : ""} · le serveur s'occupe d'autres transferts${since ? " · " + since : ""}`));
+  if (j.phase === "choose") return h("div", { class: "prog", "data-key": j.key }, h("small", { style: "color:var(--ok)" }, "Téléchargée · choisis où la mettre"),
+    h("div", { class: "btnrow", style: "margin-top:6px" }, h("button", { class: "btn primary", onclick: () => frChoosePlace(j, true) }, "Choisir…")));
+  if (["verify", "install", "zip"].includes(j.phase) && !(j.phase === "zip" && j.total)) return h("div", { class: "prog", "data-key": j.key }, h("div", { class: "pb zip" }, h("i", { style: "width:100%" })),
+    h("small", null, `${lbl}…${since ? " · " + since : ""}`));
   if (j.phase === "error") return h("div", { class: "note", style: "color:var(--danger)" }, "Échec : " + j.msg);
   if (j.phase === "done") return h("div", { class: "note", style: "color:var(--ok)" }, j.kind === "recv" ? (j.installed ? "Installée dans AC" : "Enregistrée : " + j.place) : "Envoyée");
   if (j.phase === "cancelled") return h("div", { class: "note" }, "Annulé");
-  const extra = j.total && j.phase !== "verify" ? [fmtSize(j.done || 0) + " / " + fmtSize(j.total), j.speed ? fmtSize(j.speed) + "/s" : null, j.eta != null && j.phase !== "install" ? "reste " + fmtDur(j.eta) : null].filter(Boolean).join(" · ") : "";
+  const stale = j.pt && Date.now() - j.pt > 8000;
+  const extra = j.total ? [fmtSize(j.done || 0) + " / " + fmtSize(j.total), j.speed && !stale ? fmtSize(j.speed) + "/s" : null, stale ? "connexion lente, ça reprend tout seul" : j.eta != null ? "reste " + fmtDur(j.eta) : null, since ? "depuis " + since : null].filter(Boolean).join(" · ") : "";
   return h("div", { class: "prog", "data-key": j.key }, h("div", { class: "pb" + (["zip", "install", "verify"].includes(j.phase) ? " zip" : "") }, h("i", { style: `width:${pct}%` })),
     h("small", null, `${lbl}${j.total ? " · " + pct + " %" : "…"}${extra ? " · " + extra : ""}`));
 }
@@ -2734,14 +2869,17 @@ function frTransfers() {
   return h("div", { class: "frr" }, h("div", { class: "hd" }, h("div", { class: "av grp" }, "⇅"), h("div", { style: "flex:1" }, h("h2", null, "Transferts"), h("div", { class: "note" }, "Voitures envoyées et reçues")), frCloseBtn()),
     h("div", { class: "bd fx" }, h("div", { style: "max-width:900px;display:grid;gap:16px" },
       fsec("En cours", "Vitesse et temps restant mis à jour en direct.", txRunEl()),
+      fsec("Voitures reçues", "Où elles vont une fois téléchargées.", recvSetting()),
       fsec("En attente", "Envois qui attendent une réponse sur le serveur.", pend.length ? h("div", null, pend.map(t => {
         const have = S.cars.some(c => c.id.toLowerCase() === t.car_id.toLowerCase());
         return h("div", { class: "srow" }, h("div", { class: "l" }, t.car_name, h("small", null, (t.mine ? "Vers " + t.to : "De " + t.from) + " · " + fmtSize(t.size) + " · " +
-          (t.mine ? { uploading: "envoi interrompu", ready: "pas encore de réponse", refused: "refusé (supprimé dans 1 h)", accepted: "accepté" }[t.status] : { ready: "en attente de ta réponse", refused: "tu as refusé (encore 1 h)", accepted: "accepté, pas encore téléchargé" }[t.status]))),
+          (t.mine ? { uploading: "envoi interrompu", ready: "pas encore de réponse", refused: "refusé (supprimé dans 1 h)", accepted: "accepté" }[t.status]
+            : t.status === "uploading" ? (t.queue ? "en file d'attente sur le serveur (" + t.queue + (t.queue > 1 ? "e" : "er") + ")" : t.from + " l'envoie… " + Math.round(100 * (t.uploaded || 0) / Math.max(1, t.size)) + " %")
+            : { ready: "en attente de ta réponse", refused: "tu as refusé (encore 1 h)", accepted: "accepté, pas encore téléchargé" }[t.status]))),
           t.mine ? h("div", { class: "btnrow" }, t.status === "uploading" ? h("button", { class: "btn primary", onclick: () => frSendCars(t.to, [t.car_id]).then(frTxLoad) }, "Reprendre") : null,
             h("button", { class: "btn ghost", onclick: async () => { await frCall("POST", "/v1/transfer/cancel", { id: t.id }); frTxLoad(); } }, "Annuler l'envoi"))
-            : h("div", { class: "btnrow" }, h("button", { class: "btn primary", disabled: have, title: have ? "Tu as déjà cette voiture" : "", onclick: () => frReceive(t, "install").then(frTxLoad) }, "Installer"),
-              h("button", { class: "btn", onclick: () => frReceive(t, "save").then(frTxLoad) }, "Enregistrer…"),
+            : t.status === "uploading" ? null
+            : h("div", { class: "btnrow" }, h("button", { class: "btn primary", onclick: () => frReceive(t, have && (PREFS.recvMode || "ask") === "install" ? "ask" : undefined).then(frTxLoad) }, "Télécharger"),
               t.status !== "refused" ? h("button", { class: "btn ghost", onclick: async () => { await frCall("POST", "/v1/transfer/refuse", { id: t.id }); frTxLoad(); } }, "Refuser") : null));
       })) : h("div", { class: "note" }, FR.st?.logged ? "Rien en attente." : "Connecte-toi dans Amis pour voir les envois en attente.")),
       fsec("Historique", hist.length ? hist.length + " transfert(s)" : null, hist.length ? h("div", null, hist.map(x => h("div", { class: "srow" },
@@ -2772,13 +2910,19 @@ function frDeals(n) {
       else if (t.status === "refused") row(t.car_id, t.car_name, n + " a refusé", null, [btn("Retirer", "ghost", () => frDeal("/v1/transfer/cancel", { id: t.id }, n))]);
       continue;
     }
-    if (live(job)) { row(t.car_id, t.car_name, "De " + n, progressEl(job)); continue; }
+    if (live(job)) { row(t.car_id, t.car_name, "De " + n, progressEl(job), job.phase === "choose" ? [] : [btn("Annuler", "ghost", () => api("fr_cancel", { key: job.key }))]); continue; }
     if (t.status === "done") continue;
     const have = S.cars.some(c => c.id.toLowerCase() === t.car_id.toLowerCase());
+    if (t.status === "uploading") {
+      // l'envoi de ton pote est en cours : tu vois ou il en est
+      const pct = Math.round(100 * (t.uploaded || 0) / Math.max(1, t.size));
+      row(t.car_id, t.car_name, t.queue ? `${n} est en file d'attente sur le serveur (${t.queue}${t.queue > 1 ? "e" : "er"})` : `${n} t'envoie cette voiture · ${pct} % · ${fmtSize(t.uploaded || 0)} / ${fmtSize(t.size)}`,
+        h("div", { class: "prog" }, h("div", { class: "pb" + (t.queue ? " zip" : "") }, h("i", { style: `width:${t.queue ? 100 : pct}%` }))));
+      continue;
+    }
     if (["ready", "refused", "accepted"].includes(t.status))
       row(t.car_id, t.car_name, n + " t'envoie cette voiture · " + fmtSize(t.size) + (have ? " · tu l'as déjà" : ""), null,
-        [have ? btn("Enregistrer le zip…", "primary", () => frReceive(t, "save")) : btn("Installer", "primary", () => frReceive(t, "install")),
-          !have ? btn("…", "ghost", () => frReceive(t, "save"), "Enregistrer le zip ailleurs") : null,
+        [btn("Télécharger", "primary", () => frReceive(t, have && (PREFS.recvMode || "ask") === "install" ? "ask" : undefined)),
           t.status !== "refused" ? btn("Refuser", "ghost", () => frDeal("/v1/transfer/refuse", { id: t.id }, n)) : null].filter(Boolean), true);
   }
   for (const p of d.proposals) {
@@ -2830,50 +2974,197 @@ async function frAuto(d) {
     for (const t of d.auto_recv || []) {
       if (FR.autoDone.has("t" + t.id) || jobOf("recv", "recv:" + t.id)) continue; FR.autoDone.add("t" + t.id);
       if (S.cars.some(c => c.id.toLowerCase() === t.car_id.toLowerCase())) continue;
-      await frReceive(t, "install");
+      await frReceive(t);
     }
   } finally { FR.autoBusy = false; }
 }
 async function frReceive(t, mode) {
+  // sans choix explicite : la preference (demander apres le telechargement, installer, ou dossier)
+  mode = mode || PREFS.recvMode || "ask";
+  if (mode === "folder" && !PREFS.recvFolder) mode = "ask";
   try {
-    const r = await api("fr_receive", { transfer: t, mode });
+    const r = await api("fr_receive", { transfer: t, mode, folder: PREFS.recvFolder || "" });
     if (r.cancelled) return;
-    toast(mode === "install" ? "Téléchargement de « " + t.car_name + " »…" : "Téléchargement…"); frJobsTick();
+    toast("Téléchargement de « " + t.car_name + " »…"); frJobsTick();
   } catch (e) { toast(e.message, true); }
 }
-async function frPropose(to) {
-  const sel = new Set(); let tab = "car", q = "";
-  const theirs = FR.cols[to]?.cars ? new Set(FR.cols[to].cars.map(c => c.id.toLowerCase())) : null;
-  const grid = h("div", { class: "pkgrid" }), count = h("span", { class: "note" });
+/* voiture telechargee : ou la mettre ? */
+async function frChoosePlace(j, manual) {
+  FR.chooseOpen = FR.chooseOpen || new Set();
+  if (FR.chooseOpen.has(j.key)) return; FR.chooseOpen.add(j.key);
+  const remember = h("input", { type: "checkbox" });
+  const opts = [];
+  if (!j.exists) opts.push({ label: "Installer dans Assetto Corsa", kind: "primary", value: "install" });
+  if (PREFS.recvFolder) opts.push({ label: "Dans « " + PREFS.recvFolder.split(/[\\/]/).filter(Boolean).pop() + " »", kind: j.exists ? "primary" : "", value: "folder" });
+  opts.push({ label: "Autre dossier…", kind: "", value: "pick" });
+  const v = await modal({ title: `« ${j.car} » est arrivée`, body: [h("div", { class: "sendhd" }, carThumb(j.car_id, j.car), h("div", null, h("b", null, j.car), h("small", { class: "note" }, "De " + j.from + " · " + fmtSize(j.total || 0)))),
+    j.exists ? h("p", { class: "note" }, "Tu as déjà une voiture avec ce dossier : enregistre le zip pour ne rien écraser.") : null,
+    j.error_hint ? h("p", { class: "note", style: "color:var(--danger)" }, j.error_hint) : null,
+    h("label", { class: "chk", style: "display:flex;gap:8px;align-items:center;margin-top:8px" }, remember, "Toujours faire ça (modifiable dans Paramètres)")],
+    actions: [{ label: "Plus tard", kind: "ghost", value: null }, ...opts.reverse()] });
+  FR.chooseOpen.delete(j.key);
+  if (!v) { FR.chooseLater = FR.chooseLater || new Set(); FR.chooseLater.add(j.key); return; }
+  if (remember.checked && v !== "pick") { PREFS.recvMode = v; savePrefs(); }
+  try {
+    const r = await api("fr_place", { key: j.key, mode: v, folder: PREFS.recvFolder || "" });
+    if (r.cancelled) return;
+    if (r.installed) api("rescan").then(applyInit).catch(() => { });
+  } catch (e) { toast(e.message, true); }
+  frJobsTick();
+}
+/* reglage : ou vont les voitures recues */
+function recvSetting() {
+  const box = h("div", { class: "recvset" });
+  const draw = () => {
+    const mode = PREFS.recvMode || "ask";
+    const opt = (v, l, d) => h("label", { class: "ropt" + (mode === v ? " on" : "") }, h("input", { type: "radio", name: "recvMode", checked: mode === v, onchange: async () => {
+      if (v === "folder" && !PREFS.recvFolder) { const r = await api("pick_dir"); if (r.cancelled) return draw(); PREFS.recvFolder = r.path; }
+      PREFS.recvMode = v; savePrefs(); draw();
+    } }), h("div", null, h("b", null, l), h("small", { class: "note" }, d)));
+    box.replaceChildren(opt("ask", "Me demander à chaque fois", "La voiture se télécharge, puis une fenêtre te demande où la mettre."),
+      opt("install", "Installer directement dans Assetto Corsa", "Si tu as déjà une voiture avec ce dossier, l'app te demandera."),
+      opt("folder", "Enregistrer le zip dans un dossier", PREFS.recvFolder || "Aucun dossier choisi"),
+      h("div", { class: "btnrow" }, h("button", { class: "btn", onclick: async () => { const r = await api("pick_dir"); if (r.cancelled) return; PREFS.recvFolder = r.path; if ((PREFS.recvMode || "ask") === "ask") PREFS.recvMode = "folder"; savePrefs(); draw(); } }, PREFS.recvFolder ? "Changer de dossier…" : "Choisir un dossier…")));
+  };
+  draw(); return box;
+}
+async function frPropose(to) { return frShare({ to }); }
+async function frGroupShare(g) { return frShare({ group: g }); }
+/* une fenetre pour tout partager : voitures (pas en groupe), presets, serveurs */
+async function frShare(target) {
+  const dm = !!target.to, title = dm ? "Envoyer à " + target.to : "Partager dans « " + target.group.name + " »";
+  const sel = new Set(); let tab = dm ? "car" : "preset", q = "", srv = null, servers = null, withPresets = true;
+  const theirs = dm && FR.cols[target.to]?.cars ? new Set(FR.cols[target.to].cars.map(c => c.id.toLowerCase())) : null;
+  const grid = h("div", { class: "pkgrid" }), count = h("div", { class: "note", style: "margin-top:8px" });
   const search = h("input", { type: "text", placeholder: "Rechercher…", style: "flex:1" });
   const tabs = h("div", { class: "seg" });
+  const tabList = [...(dm ? [["car", "Voitures"]] : []), ["preset", "Presets"], ["server", "Serveurs"]];
   const draw = () => {
-    tabs.replaceChildren(...[["car", "Voitures"], ["preset", "Presets"]].map(([k, l]) => h("button", { class: tab === k ? "on" : "", onclick: () => { tab = k; draw(); } }, l)));
-    const items = tab === "car" ? S.cars.filter(c => c.status !== "illisible").map(c => ({ kind: "car", id: c.id, name: c.name, miss: theirs && !theirs.has(c.id.toLowerCase()) }))
-      : S.presets.map(p => ({ kind: "preset", id: p.name, name: p.name, sub: p.source_name || p.source || "" }));
-    const f = items.filter(x => !q || (x.name + " " + x.id).toLowerCase().includes(q)).sort((a, b) => (b.miss ? 1 : 0) - (a.miss ? 1 : 0) || a.name.localeCompare(b.name));
-    grid.className = tab === "car" ? "pkgrid" : "plist";
-    grid.replaceChildren(...(f.length ? f.slice(0, 300).map(x => {
-      const k = x.kind + ":" + x.id, on = sel.has(k);
-      const toggle = () => { on ? sel.delete(k) : sel.add(k); draw(); };
-      return tab === "car" ? h("button", { class: "pcard" + (on ? " on" : ""), onclick: toggle }, carThumb(x.id, x.name), h("span", { class: "pn" }, x.name), x.miss ? h("span", { class: "tag mod" }, "il ne l'a pas") : null, h("span", { class: "chk" }, "✓"))
-        : h("label", { class: "pi" + (on ? " on" : "") }, h("input", { type: "checkbox", checked: on, onchange: toggle }), h("span", null, x.name), x.sub ? h("span", { class: "note" }, x.sub) : null);
-    }) : [h("div", { class: "note", style: "padding:10px" }, tab === "preset" ? "Aucun preset." : "Aucune voiture.")]));
-    count.textContent = sel.size ? `${sel.size} sélectionné${sel.size > 1 ? "s" : ""}` : "";
+    tabs.replaceChildren(...tabList.map(([k, l]) => h("button", { class: tab === k ? "on" : "", onclick: () => { tab = k; draw(); } }, l)));
+    search.style.display = tab === "server" ? "none" : "";
+    if (tab === "server") {
+      grid.className = "plist";
+      if (!servers) { grid.replaceChildren(h("div", { class: "note", style: "padding:10px" }, "Recherche de tes serveurs…")); api("ac_servers").then(r => { servers = r.servers || []; draw(); }).catch(() => { servers = []; draw(); }); }
+      else grid.replaceChildren(...(servers.length ? servers.map((x, i) => h("label", { class: "pi" + (srv === i ? " on" : "") }, h("input", { type: "radio", name: "srv", checked: srv === i, onchange: () => { srv = i; draw(); } }),
+        h("div", null, h("span", null, x.name), h("small", { class: "note", style: "display:block" }, `${x.cars.length} voiture${x.cars.length > 1 ? "s" : ""}${x.track ? " · " + trackLabel(x.track, x.layout) : ""}`))))
+        : [h("div", { class: "note", style: "padding:10px" }, "Aucun serveur trouvé. L'app lit les serveurs de Content Manager (dossier server du jeu) et le dossier serveur indiqué dans Paramètres.")]));
+    } else {
+      const items = tab === "car" ? S.cars.filter(c => c.status !== "illisible").map(c => ({ kind: "car", id: c.id, name: c.name, miss: theirs && !theirs.has(c.id.toLowerCase()) }))
+        : S.presets.map(p => ({ kind: "preset", id: p.name, name: p.name, sub: p.source_name || p.source || "" }));
+      const f = items.filter(x => !q || (x.name + " " + x.id).toLowerCase().includes(q)).sort((a, b) => (b.miss ? 1 : 0) - (a.miss ? 1 : 0) || a.name.localeCompare(b.name));
+      grid.className = tab === "car" ? "pkgrid" : "plist";
+      grid.replaceChildren(...(f.length ? f.slice(0, 300).map(x => {
+        const k = x.kind + ":" + x.id, on = sel.has(k);
+        const toggle = () => { on ? sel.delete(k) : sel.add(k); draw(); };
+        return tab === "car" ? h("button", { class: "pcard" + (on ? " on" : ""), onclick: toggle }, carThumb(x.id, x.name), h("span", { class: "pn" }, x.name), x.miss ? h("span", { class: "tag mod" }, "il ne l'a pas") : null, h("span", { class: "chk" }, "✓"))
+          : h("label", { class: "pi" + (on ? " on" : "") }, h("input", { type: "checkbox", checked: on, onchange: toggle }), h("span", null, x.name), x.sub ? h("span", { class: "note" }, x.sub) : null);
+      }) : [h("div", { class: "note", style: "padding:10px" }, tab === "preset" ? "Aucun preset." : "Aucune voiture.")]));
+    }
+    const nCars = [...sel].filter(k => k.startsWith("car:")).length;
+    const linked = presetsForCars([...sel].filter(k => k.startsWith("car:")).map(k => k.slice(4)));
+    count.replaceChildren(...[
+      sel.size || srv !== null ? h("span", null, [sel.size ? `${sel.size} sélectionné${sel.size > 1 ? "s" : ""}` : null, srv !== null ? "serveur « " + servers[srv].name + " »" : null].filter(Boolean).join(" · ")) : "",
+      nCars ? h("div", { style: "margin-top:6px" }, "Les voitures partent toujours d'origine, sans tes réglages appliqués.") : null,
+      nCars && linked.length ? h("label", { style: "display:flex;gap:8px;align-items:center;margin-top:6px" }, h("input", { type: "checkbox", checked: withPresets, onchange: e => { withPresets = e.target.checked; } }),
+        `Joindre mes presets de ${nCars > 1 ? "ces voitures" : "cette voiture"} (${linked.length})`) : null].filter(Boolean));
   };
   search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
   draw();
-  const ok = await modal({ title: "Envoyer à " + to, wide: true, body: [h("div", { style: "display:flex;gap:10px;align-items:center;margin-bottom:10px" }, tabs, search), grid, count],
-    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Envoyer", kind: "primary", value: true }] });
-  if (!ok || !sel.size) return;
+  const ok = await modal({ title, wide: true, body: [h("div", { style: "display:flex;gap:10px;align-items:center;margin-bottom:10px" }, tabs, search), grid, count],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: dm ? "Envoyer" : "Partager", kind: "primary", value: true }] });
+  if (!ok || (!sel.size && srv === null)) return;
   const cars = [], presets = [];
   for (const k of sel) { const [kind, ...rest] = k.split(":"); (kind === "car" ? cars : presets).push(rest.join(":")); }
-  if (cars.length) { if (!feat("transfers")) toast("L'envoi de voitures est désactivé pour le moment.", true); else await frSendCars(to, cars); }
-  for (const name of presets) {
-    try { const ex = await api("preset_export", { names: [name] }); await frCall("POST", "/v1/messages/send", { to, kind: "preset", preset: JSON.parse(ex.text), nonce: crypto.randomUUID() }); } catch (e) { toast(e.message, true); }
+  if (cars.length && withPresets) for (const p of presetsForCars(cars)) if (!presets.includes(p.name)) presets.push(p.name);
+  if (cars.length) { if (!feat("transfers")) toast("L'envoi de voitures est désactivé pour le moment.", true); else await frSendCars(target.to, cars); }
+  if (presets.length) await frSendPresets(target, presets);
+  if (srv !== null) await frSendServer(target, servers[srv]);
+  if (dm) { frLoadDeals(target.to); if (FR.sel === target.to) frLoadMsgs(false); } else frLoadGMsgs(false);
+}
+const presetsForCars = ids => { const set = new Set(ids.map(i => i.toLowerCase())); return S.presets.filter(p => set.has((p.source || "").toLowerCase())); };
+function trackLabel(track, layout) {
+  const t = (FR.local?.tracks || []).find(x => x.id.toLowerCase() === String(track).toLowerCase());
+  return (t ? t.name : track) + (layout ? " · " + layout : "");
+}
+async function frSendPresets(target, names) {
+  let n = 0;
+  for (const name of names) {
+    try {
+      const ex = await api("preset_export", { names: [name] });
+      const body = { kind: "preset", preset: JSON.parse(ex.text), nonce: crypto.randomUUID() };
+      const r = target.to ? await frCall("POST", "/v1/messages/send", { to: target.to, ...body }) : await frCall("POST", "/v1/groups/send", { id: target.group.id, ...body });
+      if (r) n++;
+    } catch (e) { toast(e.message, true); }
   }
-  if (presets.length) { toast(presets.length > 1 ? presets.length + " presets envoyés" : "Preset envoyé"); if (FR.sel === to) frLoadMsgs(false); }
-  frLoadDeals(to);
+  if (n) toast(n > 1 ? n + " presets envoyés" : "Preset envoyé");
+}
+/* serveur de jeu partage : voitures (avec code de version), map, presets lies */
+async function frSendServer(target, x) {
+  if (!FR.local) { try { FR.local = (await api("fr_sync", { upload: false })).local; } catch (e) { } }
+  const fp = new Map((FR.local?.cars || []).map(c => [c.id.toLowerCase(), c]));
+  const cars = x.cars.map(id => { const c = fp.get(id.toLowerCase()); const sc = S.cars.find(k => k.id.toLowerCase() === id.toLowerCase()); return { id, name: sc?.name || c?.name || id, fp: c?.fp || "" }; });
+  const server = { name: x.name, track: x.track, layout: x.layout, track_name: trackLabel(x.track, ""), cars, presets: presetsForCars(x.cars).slice(0, 80).map(p => ({ name: p.name, car: p.source || "" })) };
+  try {
+    const body = { kind: "server", server, nonce: crypto.randomUUID() };
+    const r = target.to ? await frCall("POST", "/v1/messages/send", { to: target.to, ...body }) : await frCall("POST", "/v1/groups/send", { id: target.group.id, ...body });
+    if (r) toast("Serveur « " + x.name + " » partagé");
+  } catch (e) { toast(e.message, true); }
+}
+/* carte d'un serveur partage : ce qui manque, a demander ou a proposer */
+function srvCard(x) {
+  const v = x.content || {}; const cars = Array.isArray(v.cars) ? v.cars.slice(0, 150) : []; const presets = Array.isArray(v.presets) ? v.presets.slice(0, 80) : [];
+  const peer = x.mine ? FR.sel : (x.from || FR.sel), inGroup = !!x.from || (!!FR.gsel && FR.view === "gchat");
+  const box = h("div", { class: "srvcard" });
+  const draw = () => {
+    let mineFp, theirsFp = null, theirTracks = null, theirPresets = null;
+    const myFp = new Map((FR.local?.cars || []).map(c => [c.id.toLowerCase(), c.fp]));
+    const myHas = id => S.cars.some(c => c.id.toLowerCase() === id.toLowerCase());
+    if (x.mine && !inGroup) {
+      const col = FR.cols[peer];
+      if (col === undefined) frLoadCol(peer).then(draw);
+      if (col && col.cars) { theirsFp = new Map(col.cars.map(c => [c.id.toLowerCase(), c.fp])); theirTracks = new Set((col.tracks || []).map(t => t.id.toLowerCase())); }
+    }
+    // etat de chaque voiture pour celui qui regarde (ou pour le pote, si c'est toi qui as partage)
+    const state = c => {
+      if (x.mine) { if (!theirsFp) return null; const f = theirsFp.get(c.id.toLowerCase()); return f === undefined ? "miss" : (c.fp && f && c.fp !== f ? "diff" : "ok"); }
+      if (!myHas(c.id)) return "miss";
+      const f = myFp.get(c.id.toLowerCase()); return c.fp && f && c.fp !== f ? "diff" : "ok";
+    };
+    const myPresetNames = new Set(S.presets.map(p => p.name));
+    const rows = cars.map(c => ({ c, st: state(c) }));
+    const need = rows.filter(r => r.st === "miss" || r.st === "diff");
+    const missPresets = x.mine ? [] : presets.filter(p => !myPresetNames.has(p.name));
+    const trackOk = x.mine ? (theirTracks ? theirTracks.has(String(v.track || "").toLowerCase()) : null) : (FR.local?.tracks || []).some(t => t.id.toLowerCase() === String(v.track || "").toLowerCase());
+    const ask = async (kind, item, name, btn) => {
+      btn.disabled = true;
+      try { const r = await frCall("POST", "/v1/proposals/ask", { from: peer, kind, item, name }); if (r) { btn.textContent = "Demandée"; } else btn.disabled = false; } catch (e) { toast(e.message, true); btn.disabled = false; }
+    };
+    const stTxt = { ok: ["ok", x.mine ? "il l'a" : "tu l'as"], miss: ["miss", x.mine ? "il ne l'a pas" : "manquante"], diff: ["diff", "version différente"] };
+    const act = r => {
+      if (!r.st || r.st === "ok") return null;
+      if (x.mine) return inGroup ? null : h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: e => { e.target.disabled = true; frSendCars(peer, [r.c.id]); e.target.textContent = "Envoyée"; } }, r.st === "diff" ? "Envoyer ma version" : "Envoyer");
+      return h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: e => ask("car", r.c.id, r.c.name, e.target) }, r.st === "diff" ? "Demander sa version" : "Demander");
+    };
+    box.replaceChildren(...[
+      h("div", { class: "pt" }, "Serveur « " + (v.name || "sans nom") + " »"),
+      h("div", { class: "note" }, [v.track ? "Map : " + (v.track_name || v.track) + (v.layout ? " · " + v.layout : "") + (trackOk === false ? (x.mine ? " (il ne l'a pas)" : " (tu ne l'as pas)") : "") : null,
+        cars.length + " voiture" + (cars.length > 1 ? "s" : ""), need.length ? need.length + (x.mine ? " lui manquent ou diffèrent" : " te manquent ou diffèrent") : (rows.every(r => r.st) ? "tout est bon" : null)].filter(Boolean).join(" · ")),
+      x.mine && !inGroup && !theirsFp && FR.cols[peer] !== undefined ? h("div", { class: "note" }, peer + " ne partage pas sa liste : il voit lui-même ce qui lui manque et peut te le demander.") : null,
+      x.mine && inGroup ? h("div", { class: "note" }, "Chaque membre voit ce qui lui manque et peut te le demander.") : null,
+      h("div", { style: "display:grid;gap:6px;max-height:300px;overflow:auto" }, rows.sort((a, b) => ({ miss: 0, diff: 1, ok: 2 })[a.st] - ({ miss: 0, diff: 1, ok: 2 })[b.st]).map(r => h("div", { class: "srow" }, carThumb(r.c.id, r.c.name),
+        h("div", { class: "t" }, h("b", { title: r.c.id }, r.c.name), r.st ? h("span", { class: "st " + stTxt[r.st][0] }, stTxt[r.st][1]) : null), act(r)))),
+      missPresets.length ? h("div", { style: "display:grid;gap:6px" }, h("div", { class: "note" }, "Presets de " + peer + " pour ces voitures :"), missPresets.map(p => h("div", { class: "srow" }, h("div", { class: "t" }, h("b", null, p.name)),
+        h("button", { class: "btn sm", onclick: e => ask("preset", p.name, p.name, e.target) }, "Demander")))) : null,
+      !x.mine && need.length > 1 && feat("transfers") ? h("div", { class: "a" }, h("button", { class: "btn primary", onclick: async e => {
+        e.target.disabled = true; let n = 0;
+        for (const r of need) { try { const q = await frCall("POST", "/v1/proposals/ask", { from: peer, kind: "car", item: r.c.id, name: r.c.name }); if (q) n++; } catch (er) { toast(er.message, true); break; } }
+        if (n) toast(n + " voiture" + (n > 1 ? "s" : "") + " demandée" + (n > 1 ? "s" : "") + " à " + peer); draw();
+      } }, `Tout demander (${need.length})`)) : null,
+      x.mine && !inGroup && theirsFp && need.length > 1 && feat("transfers") ? h("div", { class: "a" }, h("button", { class: "btn primary", onclick: e => { e.target.disabled = true; frSendCars(peer, need.map(r => r.c.id)); } }, `Tout envoyer (${need.length})`)) : null].filter(Boolean));
+  };
+  if (!FR.local) api("fr_sync", { upload: false }).then(r => { FR.local = r.local; draw(); }).catch(() => { });
+  draw();
+  return box;
 }
 let jobsT = 0;
 async function frJobsTick() {
@@ -2884,6 +3175,7 @@ async function frJobsTick() {
   const nTx = txActiveCount(); if (nTx !== FR.lastTx) { FR.lastTx = nTx; frMeRefresh(); }
   const run = $(".txrun"); if (run && FR.view === "tx") run.replaceWith(txRunEl());
   const active = FR.jobs.some(j => !["done", "error", "cancelled"].includes(j.phase));
+  for (const j of FR.jobs) if (j.phase === "choose" && !(FR.chooseLater && FR.chooseLater.has(j.key))) frChoosePlace(j);
   const fin = FR.jobs.filter(j => ["done", "error", "cancelled"].includes(j.phase) && !FR.seenJobs.has(j.key + j.phase));
   for (const j of fin) {
     FR.seenJobs.add(j.key + j.phase);
@@ -2918,10 +3210,11 @@ async function frLoadGMsgs(full) {
     const cur = full ? [] : (FR.gmsgs[g] || []);
     const r = await frCall("POST", "/v1/groups/messages", { id: g, after: full ? 0 : (cur.length ? cur[cur.length - 1].id : 0) }); if (!r) return;
     const known = new Set(cur.map(x => x.id)), fresh = r.messages.filter(x => !known.has(x.id));
-    if (!full && !fresh.length) return;
-    FR.gmsgs[g] = cur.concat(fresh);
+    frGone(cur, r.gone);
+    if (!full && !fresh.length) { FR.gmsgs[g] = cur.filter(x => !x.gone); return; }
+    FR.gmsgs[g] = cur.filter(x => !x.gone).concat(fresh);
     const gr = FR.groups.find(x => x.id === g);
-    if (gr) { if (fresh.length) { const lm = fresh[fresh.length - 1]; gr.last = { text: lm.kind === "preset" ? "Preset « " + (lm.content?.name || "") + " »" : lm.content, mine: lm.mine, from: lm.from, time: lm.time }; } gr.unread = 0; frListRefresh(); frBadge(); }
+    if (gr) { if (fresh.length) { const lm = fresh[fresh.length - 1]; gr.last = { text: lm.kind === "preset" ? "Preset « " + (lm.content?.name || "") + " »" : lm.kind === "server" ? "Serveur « " + (lm.content?.name || "") + " »" : lm.content, mine: lm.mine, from: lm.from, time: lm.time }; } gr.unread = 0; frListRefresh(); frBadge(); }
     if (S.page !== "friends" || FR.gsel !== g || FR.view !== "gchat") return;
     chatAppend(full, fresh);
   } catch (e) { toast(e.message, true); }
@@ -2945,12 +3238,7 @@ function frGroupView() {
     const send = async () => { const t = ta.value.trim(); if (!t) return; ta.value = ""; const pend = pendingMsg(t); try { const r = await frCall("POST", "/v1/groups/send", { id: g.id, kind: "text", text: t, nonce: crypto.randomUUID() }); if (!r) { pend?.remove(); ta.value = t; return; } frLoadGMsgs(false); } catch (e) { pend?.remove(); ta.value = t; toast(e.message, true); } };
     ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
     foot = h("div", { class: "compose" }, ta,
-      h("button", { class: "btn", disabled: FR.offline || !feat("chat"), onclick: async () => {
-        if (!S.presets.length) return toast("Tu n'as pas encore de preset.", true);
-        const sel = h("select", { style: "width:100%" }, S.presets.map(p => h("option", { value: p.name }, p.name)));
-        if (!await modal({ title: "Partager un preset dans « " + g.name + " »", body: [h("div", { class: "fx" }, sel)], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Partager", kind: "primary", value: true }] })) return;
-        try { const ex = await api("preset_export", { names: [sel.value] }); await frCall("POST", "/v1/groups/send", { id: g.id, kind: "preset", preset: JSON.parse(ex.text), nonce: crypto.randomUUID() }); frLoadGMsgs(false); } catch (e) { toast(e.message, true); }
-      } }, "Partager un preset"),
+      h("button", { class: "btn", disabled: FR.offline || !feat("chat"), onclick: () => frGroupShare(g) }, "Partager…"),
       h("button", { class: "btn primary", disabled: FR.offline || !feat("chat"), onclick: send }, "Envoyer"));
   }
   return h("div", { class: "frr" }, hd, tabs, h("div", { class: "bd" }, body), foot);
@@ -2964,6 +3252,7 @@ function frGroupMembers(g) {
     fsec("Membres", null, h("div", null, g.members.map(m => h("div", { class: "srow" }, avatar(m.name, m.status === "member" ? m.online : undefined, true),
       h("div", { class: "l" }, m.name, h("small", null, m.name === g.owner ? "Créateur" : m.status === "invited" ? "Invité, pas encore accepté" : "Membre")),
       g.mine && m.name !== g.owner ? h("button", { class: "btn ghost", onclick: () => frGroupAct("/v1/groups/kick", { id: g.id, name: m.name }, m.status === "invited" ? "Invitation annulée" : m.name + " retiré du groupe") }, m.status === "invited" ? "Annuler" : "Retirer") : null)))),
+    g.mine ? fsec("Historique", "Toi seul (créateur) peux vider les messages du groupe.", h("div", { class: "btnrow" }, h("button", { class: "btn", onclick: () => frClearChat("grp", g.id, "du groupe « " + g.name + " »") }, "Vider l'historique"))) : null,
     fsec("Inviter un ami", "Il doit accepter l'invitation.", h("div", { class: "btnrow" }, inv, h("button", { class: "btn primary", disabled: !cand.length, onclick: () => frGroupAct("/v1/groups/invite", { id: g.id, name: inv.value }, "Invitation envoyée à " + inv.value) }, "Inviter"))),
     g.mine ? fsec("Réglages du groupe", null, h("div", { class: "btnrow" }, name, h("button", { class: "btn", onclick: () => frGroupAct("/v1/groups/rename", { id: g.id, name: name.value }, "Groupe renommé") }, "Renommer")),
       h("div", null, h("button", { class: "btn danger", onclick: async () => { if (await confirmBox("Supprimer le groupe", `Supprimer « ${g.name} » et toute sa discussion ?`, "Supprimer")) { FR.gsel = null; frGroupAct("/v1/groups/delete", { id: g.id }, "Groupe supprimé"); } } }, "Supprimer le groupe"))) : null,
@@ -3030,6 +3319,7 @@ function frAdminBody() {
   } else if (A.tab === "features") body = [
     fsec("Fonctions pour tout le monde", "Couper une fonction la désactive pour tous les joueurs (sauf toi).", h("div", null, tog("chat_on", "Discussion", "Messages privés et de groupe"), tog("transfers_enabled", "Envoi de voitures"), tog("groups_on", "Groupes"), tog("friendreq_on", "Demandes d'ami"))),
     fsec("Cooldowns", "Limites par joueur. L'admin n'est jamais limité.", h("div", null, num("msg_per_min", "Messages par minute", "/ min", 1, 600), num("transfer_cooldown_min", "Délai entre deux envois de voiture", "min", 0, 1440, "0 = pas de délai"), num("friendreq_per_hour", "Demandes d'ami par heure", "/ h", 1, 500))),
+    fsec("Transferts simultanés", "Au-delà, les envois et téléchargements attendent leur tour (file d'attente). 4 convient à une connexion maison.", h("div", null, num("tx_slots", "Transferts en même temps sur le serveur", "max", 1, 20))),
     fsec("Stockage des envois", "L'envoi se met en pause tout seul si une limite est atteinte.", h("div", null, num("quota_gb", "Place max pour les voitures en attente", "Go", 1, 500), num("min_free_gb", "Espace libre minimum à garder sur le disque", "Go", 1, 500)), gauge)];
   else if (A.tab === "maint") {
     const msg = h("textarea", { maxlength: 300, rows: 3, placeholder: "Ex : mise à jour du serveur, retour vers 22h" }); msg.value = se.maintenance_msg || "";

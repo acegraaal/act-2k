@@ -56,6 +56,57 @@ impl Limiter {
     }
 }
 
+/// Envois et telechargements simultanes par defaut ; les suivants attendent leur tour.
+const TX_SLOTS: i64 = 4;
+#[derive(Default)]
+struct Slots {
+    /// transfert -> (derniere activite, requetes en cours)
+    active: HashMap<i64, (Instant, u32)>,
+    /// file d'attente dans l'ordre d'arrivee : (transfert, dernier passage)
+    waiting: Vec<(i64, Instant)>,
+}
+impl Slots {
+    fn clean(&mut self) {
+        self.active.retain(|_, (t, busy)| *busy > 0 || t.elapsed() < Duration::from_secs(25));
+        self.waiting.retain(|(_, t)| t.elapsed() < Duration::from_secs(20));
+    }
+    /// Ok si le transfert peut avancer, sinon sa place dans la file (1 = le prochain).
+    fn take(&mut self, id: i64, max: usize) -> Result<(), usize> {
+        self.clean();
+        if let Some(a) = self.active.get_mut(&id) {
+            a.0 = Instant::now();
+            a.1 += 1;
+            return Ok(());
+        }
+        let pos = match self.waiting.iter().position(|(x, _)| *x == id) {
+            Some(p) => {
+                self.waiting[p].1 = Instant::now();
+                p
+            }
+            None => {
+                self.waiting.push((id, Instant::now()));
+                self.waiting.len() - 1
+            }
+        };
+        if self.active.len() < max && pos == 0 {
+            self.waiting.remove(0);
+            self.active.insert(id, (Instant::now(), 1));
+            return Ok(());
+        }
+        Err(pos + 1)
+    }
+    fn done_req(&mut self, id: i64) {
+        if let Some(a) = self.active.get_mut(&id) {
+            a.0 = Instant::now();
+            a.1 = a.1.saturating_sub(1);
+        }
+    }
+    fn release(&mut self, id: i64) {
+        self.active.remove(&id);
+        self.waiting.retain(|(x, _)| *x != id);
+    }
+}
+
 struct App {
     db: Mutex<Connection>,
     lim: Mutex<Limiter>,
@@ -64,6 +115,7 @@ struct App {
     ev: Mutex<HashMap<i64, u64>>,
     /// identifiant de ce lancement : l'app verifie que l'adresse rapide mene bien ici
     sid: String,
+    slots: Mutex<Slots>,
     cv: std::sync::Condvar,
 }
 /// Adresse du tunnel rapide Cloudflare (cloudflared, service act-tunnel), lue sur son port local.
@@ -72,7 +124,7 @@ fn fast_url() -> Option<String> {
     static C: Mutex<Option<(Instant, Option<String>)>> = Mutex::new(None);
     let mut g = C.lock().unwrap();
     if let Some((t, v)) = g.as_ref() {
-        if t.elapsed() < Duration::from_secs(20) {
+        if t.elapsed() < Duration::from_secs(if v.is_some() { 20 } else { 3 }) {
             return v.clone();
         }
     }
@@ -127,6 +179,12 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
     let mut out: Vec<i64> = match path {
         "/v1/messages/send" | "/v1/proposals/add" => uid(s(b, "to")).into_iter().collect(),
         "/v1/proposals/ask" => uid(s(b, "from")).into_iter().collect(),
+        "/v1/messages/clear" => uid(s(b, "with")).into_iter().collect(),
+        "/v1/messages/delete" => c
+            .query_row("SELECT recipient FROM messages WHERE id=?1 AND sender=?2", params![b.get("id").and_then(|v| v.as_i64()).unwrap_or(0), me], |r| r.get(0))
+            .ok()
+            .into_iter()
+            .collect(),
         "/v1/friends/request" => {
             if !s(b, "code").trim().is_empty() {
                 let code = norm_code(s(b, "code"));
@@ -476,6 +534,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             let t = now();
             c.execute("UPDATE transfers SET status='ready', expires=?2, updated=?3 WHERE id=?1 AND status='uploading'", params![tid, t + 86400, t]).map_err(db_err)?;
         }
+        app.slots.lock().unwrap().release(tid);
         bump(app, &[row.2]);
         return Ok(json!({"ok": true}));
     }
@@ -617,6 +676,11 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
                 }
                 authed(app, &c, me, method, path, b)
             })();
+            if res.is_ok() && matches!(path, "/v1/transfer/done" | "/v1/transfer/cancel" | "/v1/transfer/refuse") {
+                if let Some(id) = b.get("id").and_then(|v| v.as_i64()) {
+                    app.slots.lock().unwrap().release(id);
+                }
+            }
             if res.is_ok() && !aff.is_empty() && !matches!(path, "/v1/transfers" | "/v1/proposals" | "/v1/groups" | "/v1/sync" | "/v1/search" | "/v1/friends/collection" | "/v1/friends/profile") {
                 drop(c);
                 bump(app, &aff);
@@ -904,14 +968,9 @@ fn authed(app: &App, c: &Connection, me: i64, method: &Method, path: &str, b: &V
                     }
                     t
                 }
-                "preset" => {
-                    let p = b.get("preset").cloned().unwrap_or(Value::Null);
-                    let txt = p.to_string();
-                    if !p.is_object() || txt.len() > 300_000 {
-                        return bad(400, "preset invalide ou trop gros");
-                    }
-                    txt
-                }
+                "preset" => object_body(b, "preset", 300_000)?,
+                // serveur de jeu partage (voitures, map, presets)
+                "server" => object_body(b, "server", 120_000)?,
                 // demande a voir la liste de voitures et de maps (une seule par heure)
                 "askcol" => {
                     let recent: i64 = c
@@ -924,10 +983,17 @@ fn authed(app: &App, c: &Connection, me: i64, method: &Method, path: &str, b: &V
                 }
                 _ => return bad(400, "type de message inconnu"),
             };
+            // les presets et serveurs partages ne comptent pas dans la limite de messages
+            // (seul un garde-fou anti-inondation tres large reste : 300 par minute)
+            let shared = kind == "preset" || kind == "server";
             let sent_last_min: i64 = c
-                .query_row("SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2", params![me, now() - 60], |r| r.get(0))
+                .query_row(
+                    if shared { "SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2 AND kind IN ('preset','server')" } else { "SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2 AND kind NOT IN ('preset','server')" },
+                    params![me, now() - 60],
+                    |r| r.get(0),
+                )
                 .map_err(db_err)?;
-            if sent_last_min >= setting(c, "msg_per_min", 30) && !is_admin(c, me)? {
+            if sent_last_min >= if shared { 300 } else { setting(c, "msg_per_min", 30) } && !is_admin(c, me)? {
                 return bad(429, "trop de messages, attends un peu");
             }
             c.execute("INSERT INTO messages(sender,recipient,kind,body,created) VALUES(?1,?2,?3,?4,?5)", params![me, other, kind, body, now()]).map_err(db_err)?;
@@ -942,22 +1008,51 @@ fn authed(app: &App, c: &Connection, me: i64, method: &Method, path: &str, b: &V
             let mut st = c
                 .prepare(
                     "SELECT id, sender, kind, body, created FROM messages
-                     WHERE id>?3 AND ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1))
+                     WHERE id>?3 AND kind<>'deleted' AND ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1))
                      ORDER BY id DESC LIMIT 200",
                 )
                 .map_err(db_err)?;
             let mut out: Vec<Value> = st
                 .query_map(params![me, other, after], |r| {
                     let (id, from, kind, body, t): (i64, i64, String, String, i64) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?);
-                    let content = if kind == "preset" { serde_json::from_str::<Value>(&body).unwrap_or(Value::Null) } else { Value::String(body) };
-                    Ok(json!({"id": id, "mine": from == me, "kind": kind, "content": content, "time": t}))
+                    Ok(json!({"id": id, "mine": from == me, "content": msg_content(&kind, body), "kind": kind, "time": t}))
                 })
                 .map_err(db_err)?
                 .filter_map(|x| x.ok())
                 .collect();
             out.reverse();
             c.execute("UPDATE messages SET seen=1 WHERE sender=?2 AND recipient=?1 AND seen=0", params![me, other]).map_err(db_err)?;
-            Ok(json!({"messages": out}))
+            // messages supprimes recemment : l'app les retire de l'affichage
+            let gone: Vec<i64> = c
+                .prepare_cached("SELECT id FROM messages WHERE kind='deleted' AND ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1)) ORDER BY id DESC LIMIT 200")
+                .map_err(db_err)?
+                .query_map(params![me, other], |r| r.get(0))
+                .map_err(db_err)?
+                .filter_map(|x| x.ok())
+                .collect();
+            Ok(json!({"messages": out, "gone": gone}))
+        }
+        (Method::Post, "/v1/messages/clear") => {
+            // vider toute la discussion privee (pour les deux)
+            let other = user_id(c, s(b, "with"))?;
+            if !are_friends(c, me, other)? {
+                return bad(403, "ce joueur n'est pas dans tes amis");
+            }
+            c.execute(
+                "UPDATE messages SET kind='deleted', body='', seen=1 WHERE kind<>'deleted' AND ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1))",
+                params![me, other],
+            )
+            .map_err(db_err)?;
+            Ok(json!({"ok": true}))
+        }
+        (Method::Post, "/v1/messages/delete") => {
+            // supprimer un de ses propres messages (texte, preset, serveur), pour les deux
+            let id = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+            let n = c.execute("UPDATE messages SET kind='deleted', body='', seen=1 WHERE id=?1 AND sender=?2 AND kind<>'deleted'", params![id, me]).map_err(db_err)?;
+            if n == 0 {
+                return bad(404, "message introuvable");
+            }
+            Ok(json!({"ok": true}))
         }
         _ => bad(404, "route inconnue"),
     }
@@ -1043,8 +1138,10 @@ fn storage(app: &App, c: &Connection) -> Value {
 fn transfer_json(c: &Connection, me: i64, row: (i64, i64, i64, String, String, i64, String, String, i64, i64), app: &App) -> R<Value> {
     let (id, snd, rcp, car_id, car_name, size, sha, status, created, expires) = row;
     let have = std::fs::metadata(tfile(app, id)).map(|m| m.len() as i64).unwrap_or(0);
+    // place dans la file d'attente du serveur (0 = en cours ou pas concerne)
+    let queue = app.slots.lock().unwrap().waiting.iter().position(|(x, _)| *x == id).map(|p| p + 1).unwrap_or(0);
     Ok(json!({"id": id, "from": user_name(c, snd)?, "to": user_name(c, rcp)?, "mine": snd == me, "car_id": car_id, "car_name": car_name,
-              "size": size, "sha": sha, "status": status, "created": created, "expires": expires, "uploaded": have}))
+              "size": size, "sha": sha, "status": status, "created": created, "expires": expires, "uploaded": have, "queue": queue}))
 }
 type TRow = (i64, i64, i64, String, String, i64, String, String, i64, i64);
 fn transfer_row(c: &Connection, id: i64) -> R<TRow> {
@@ -1169,10 +1266,7 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
                 .collect();
             let mut out = vec![];
             for r in rows {
-                // le destinataire ne voit pas les envois en cours de televersement
-                if r.2 == me && r.1 != me && r.7 == "uploading" {
-                    continue;
-                }
+                // le destinataire voit aussi l'envoi en cours (progression), sans pouvoir le telecharger
                 out.push(transfer_json(c, me, r, app)?);
             }
             Ok(json!({"transfers": out, "storage": {"available": storage(app, c)["available"], "reason": storage(app, c)["reason"]}}))
@@ -1201,6 +1295,13 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
 //  Propositions (voitures et presets a demander) et groupes
 // --------------------------------------------------------------------------- //
 fn preview(kind: &str, body: &str) -> String {
+    if kind == "deleted" {
+        return "Message supprimé".into();
+    }
+    if kind == "server" {
+        let name = serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("name").and_then(|n| n.as_str()).map(|n| n.to_string())).unwrap_or_default();
+        return format!("Serveur « {name} »");
+    }
     if kind == "askcol" {
         return "Demande à voir la liste de voitures".into();
     }
@@ -1211,6 +1312,19 @@ fn preview(kind: &str, body: &str) -> String {
     let t: String = body.chars().take(80).collect();
     t.replace('\n', " ")
 }
+/// Contenu d'un message preset ou serveur : objet JSON de taille raisonnable.
+fn object_body(b: &Value, key: &str, max: usize) -> R<String> {
+    let p = b.get(key).cloned().unwrap_or(Value::Null);
+    let txt = p.to_string();
+    if !p.is_object() || txt.len() > max {
+        return bad(400, if key == "server" { "serveur invalide ou trop gros" } else { "preset invalide ou trop gros" });
+    }
+    Ok(txt)
+}
+fn msg_content(kind: &str, body: String) -> Value {
+    if kind == "preset" || kind == "server" { serde_json::from_str::<Value>(&body).unwrap_or(Value::Null) } else { Value::String(body) }
+}
+
 fn friends_json(c: &Connection, me: i64) -> R<Value> {
     let mut st = c
         .prepare(
@@ -1385,10 +1499,13 @@ fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
             if !are_friends(c, me, owner)? {
                 return bad(403, "ce joueur n'est pas dans tes amis");
             }
-            gate(c, me, "transfers")?;
+            let kind = if s(b, "kind") == "preset" { "preset" } else { "car" };
+            if kind == "car" {
+                gate(c, me, "transfers")?;
+            }
             let (item, name) = (clean_text(s(b, "item"), 120), clean_text(s(b, "name"), 120));
             if item.is_empty() {
-                return bad(400, "voiture invalide");
+                return bad(400, "élément invalide");
             }
             let open: i64 = c
                 .query_row("SELECT COUNT(*) FROM proposals WHERE sender=?1 AND recipient=?2 AND status IN ('proposed','requested','asked')", params![owner, me], |r| r.get(0))
@@ -1397,7 +1514,7 @@ fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
                 return bad(429, "trop de demandes en attente pour ce joueur");
             }
             let dup: Option<(i64, String)> = c
-                .query_row("SELECT id,status FROM proposals WHERE sender=?1 AND recipient=?2 AND kind='car' AND item=?3 AND status IN ('proposed','requested','asked')", params![owner, me, item], |r| Ok((r.get(0)?, r.get(1)?)))
+                .query_row("SELECT id,status FROM proposals WHERE sender=?1 AND recipient=?2 AND kind=?4 AND item=?3 AND status IN ('proposed','requested','asked')", params![owner, me, item, kind], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()
                 .map_err(db_err)?;
             if let Some((id, st)) = dup {
@@ -1407,8 +1524,8 @@ fn proposals_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
                 return Ok(json!({"ok": true, "id": id}));
             }
             c.execute(
-                "INSERT INTO proposals(sender,recipient,kind,item,name,status,created,updated) VALUES(?1,?2,'car',?3,?4,'asked',?5,?5)",
-                params![owner, me, item, if name.is_empty() { item.clone() } else { name }, t],
+                "INSERT INTO proposals(sender,recipient,kind,item,name,status,created,updated) VALUES(?1,?2,?6,?3,?4,'asked',?5,?5)",
+                params![owner, me, item, if name.is_empty() { item.clone() } else { name }, t, kind],
             )
             .map_err(db_err)?;
             Ok(json!({"ok": true, "id": c.last_insert_rowid()}))
@@ -1548,13 +1665,12 @@ fn groups_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
             need_member(g)?;
             let after = b.get("after").and_then(|v| v.as_i64()).unwrap_or(0);
             let mut st = c
-                .prepare("SELECT x.id, u.name, x.sender, x.kind, x.body, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 AND x.id>?2 ORDER BY x.id DESC LIMIT 200")
+                .prepare("SELECT x.id, u.name, x.sender, x.kind, x.body, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 AND x.id>?2 AND x.kind<>'deleted' ORDER BY x.id DESC LIMIT 200")
                 .map_err(db_err)?;
             let mut out: Vec<Value> = st
                 .query_map(params![g, after], |r| {
                     let (id, from, sid, kind, body, tm): (i64, String, i64, String, String, i64) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?);
-                    let content = if kind == "preset" { serde_json::from_str::<Value>(&body).unwrap_or(Value::Null) } else { Value::String(body) };
-                    Ok(json!({"id": id, "from": from, "mine": sid == me, "kind": kind, "content": content, "time": tm}))
+                    Ok(json!({"id": id, "from": from, "mine": sid == me, "content": msg_content(&kind, body), "kind": kind, "time": tm}))
                 })
                 .map_err(db_err)?
                 .filter_map(|x| x.ok())
@@ -1563,7 +1679,32 @@ fn groups_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
             if let Some(last) = out.last().and_then(|m| m["id"].as_i64()) {
                 c.execute("UPDATE gmembers SET last_read=MAX(last_read, ?3) WHERE grp=?1 AND user=?2", params![g, me, last]).map_err(db_err)?;
             }
-            Ok(json!({"messages": out}))
+            let gone: Vec<i64> = c
+                .prepare_cached("SELECT id FROM gmessages WHERE grp=?1 AND kind='deleted' ORDER BY id DESC LIMIT 200")
+                .map_err(db_err)?
+                .query_map([g], |r| r.get(0))
+                .map_err(db_err)?
+                .filter_map(|x| x.ok())
+                .collect();
+            Ok(json!({"messages": out, "gone": gone}))
+        }
+        "/v1/groups/clear" => {
+            // vider l'historique du groupe : reserve au createur
+            let owner: i64 = c.query_row("SELECT owner FROM groups WHERE id=?1", [g], |r| r.get(0)).map_err(|_| (404, "groupe introuvable".to_string()))?;
+            if owner != me {
+                return bad(403, "seul le créateur du groupe peut vider l'historique");
+            }
+            c.execute("UPDATE gmessages SET kind='deleted', body='' WHERE grp=?1 AND kind<>'deleted'", [g]).map_err(db_err)?;
+            Ok(json!({"ok": true}))
+        }
+        "/v1/groups/msgdelete" => {
+            need_member(g)?;
+            let mid = b.get("msg").and_then(|v| v.as_i64()).unwrap_or(0);
+            let n = c.execute("UPDATE gmessages SET kind='deleted', body='' WHERE id=?1 AND grp=?2 AND sender=?3 AND kind<>'deleted'", params![mid, g, me]).map_err(db_err)?;
+            if n == 0 {
+                return bad(404, "message introuvable");
+            }
+            Ok(json!({"ok": true}))
         }
         "/v1/groups/send" => {
             need_member(g)?;
@@ -1577,20 +1718,20 @@ fn groups_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
                     }
                     tx
                 }
-                "preset" => {
-                    let p = b.get("preset").cloned().unwrap_or(Value::Null);
-                    let txt = p.to_string();
-                    if !p.is_object() || txt.len() > 300_000 {
-                        return bad(400, "preset invalide ou trop gros");
-                    }
-                    txt
-                }
+                "preset" => object_body(b, "preset", 300_000)?,
+                "server" => object_body(b, "server", 120_000)?,
                 _ => return bad(400, "type de message inconnu"),
             };
+            let shared = kind == "preset" || kind == "server";
+            let filt = if shared { "kind IN ('preset','server')" } else { "kind NOT IN ('preset','server')" };
             let n: i64 = c
-                .query_row("SELECT (SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2) + (SELECT COUNT(*) FROM gmessages WHERE sender=?1 AND created>?2)", params![me, t - 60], |r| r.get(0))
+                .query_row(
+                    &format!("SELECT (SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2 AND {filt}) + (SELECT COUNT(*) FROM gmessages WHERE sender=?1 AND created>?2 AND {filt})"),
+                    params![me, t - 60],
+                    |r| r.get(0),
+                )
                 .map_err(db_err)?;
-            if n >= setting(c, "msg_per_min", 30) && !is_admin(c, me)? {
+            if n >= if shared { 300 } else { setting(c, "msg_per_min", 30) } && !is_admin(c, me)? {
                 return bad(429, "trop de messages, attends un peu");
             }
             c.execute("INSERT INTO gmessages(grp,sender,kind,body,created) VALUES(?1,?2,?3,?4,?5)", params![g, me, kind, body, t]).map_err(db_err)?;
@@ -1607,7 +1748,7 @@ fn admin_settings(c: &Connection) -> Value {
            "transfers_enabled": setting(c, "transfers_enabled", 1) == 1, "chat_on": setting(c, "chat_on", 1) == 1,
            "groups_on": setting(c, "groups_on", 1) == 1, "friendreq_on": setting(c, "friendreq_on", 1) == 1,
            "quota_gb": setting(c, "quota_gb", 15), "min_free_gb": setting(c, "min_free_gb", 5), "msg_per_min": setting(c, "msg_per_min", 30),
-           "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20)})
+           "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20), "tx_slots": setting(c, "tx_slots", TX_SLOTS)})
 }
 
 fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
@@ -1698,7 +1839,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
                     set_setting(c, k, v as i64)?;
                 }
             }
-            for (k, lo, hi) in [("quota_gb", 1, 500), ("min_free_gb", 1, 500), ("msg_per_min", 1, 600), ("transfer_cooldown_min", 0, 1440), ("friendreq_per_hour", 1, 500)] {
+            for (k, lo, hi) in [("quota_gb", 1, 500), ("min_free_gb", 1, 500), ("msg_per_min", 1, 600), ("transfer_cooldown_min", 0, 1440), ("friendreq_per_hour", 1, 500), ("tx_slots", 1, 20)] {
                 if let Some(v) = b.get(k).and_then(|v| v.as_i64()) {
                     set_setting(c, k, v.clamp(lo, hi))?;
                 }
@@ -1805,12 +1946,29 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
             Err((code, m)) => return fail(req, code, &m),
         };
         match transfer_row(&c, id) {
-            Ok(r) => (me, r),
+            Ok(r) => (me, r, setting(&c, "tx_slots", TX_SLOTS).clamp(1, 20) as usize),
             Err((code, m)) => return fail(req, code, &m),
         }
     };
-    let (me, r) = row;
+    let (me, r, max) = row;
     let f = tfile(app, id);
+    // file d'attente : pas plus de `max` envois/telechargements a la fois sur le serveur
+    let ok_state = (path == "/v1/transfer/chunk" && r.1 == me && r.7 == "uploading") || (path == "/v1/transfer/download" && r.2 == me && r.7 == "accepted");
+    if ok_state {
+        if let Err(pos) = app.slots.lock().unwrap().take(id, max) {
+            let _ = req.respond(json_resp(429, json!({"error": format!("file d'attente : {pos}e"), "queued": true, "pos": pos})));
+            return;
+        }
+    }
+    struct Busy<'a>(&'a App, i64, bool);
+    impl Drop for Busy<'_> {
+        fn drop(&mut self) {
+            if self.2 {
+                self.0.slots.lock().unwrap().done_req(self.1);
+            }
+        }
+    }
+    let _busy = Busy(app, id, ok_state);
     let have = std::fs::metadata(&f).map(|m| m.len() as i64).unwrap_or(-1);
     if path == "/v1/transfer/chunk" {
         if *req.method() != Method::Post || r.1 != me || r.7 != "uploading" || have < 0 {
@@ -1829,9 +1987,15 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
         if !ok {
             return fail(req, 500, "écriture impossible sur le serveur");
         }
-        let c = app.db.lock().unwrap();
-        let _ = c.execute("UPDATE transfers SET updated=?2 WHERE id=?1", params![id, now()]);
+        {
+            let c = app.db.lock().unwrap();
+            let _ = c.execute("UPDATE transfers SET updated=?2 WHERE id=?1", params![id, now()]);
+        }
         let _ = req.respond(json_resp(200, json!({"offset": have + n as i64})));
+        // le destinataire suit la progression (tous les 5 %)
+        if r.5 > 0 && (have * 20 / r.5) != ((have + n as i64) * 20 / r.5) {
+            bump(app, &[r.2]);
+        }
     } else {
         if *req.method() != Method::Get || r.2 != me || r.7 != "accepted" || have != r.5 {
             return fail(req, 404, "envoi introuvable ou pas encore accepté");
@@ -1996,7 +2160,7 @@ fn main() {
         println!("Note-les maintenant : ils ne seront plus affiches.");
         return;
     }
-    let app = Arc::new(App { db: Mutex::new(db), lim: Mutex::new(Limiter { hits: HashMap::new() }), dir, ev: Mutex::new(HashMap::new()), cv: std::sync::Condvar::new(), sid: hex::encode(rand::random::<[u8; 8]>()) });
+    let app = Arc::new(App { db: Mutex::new(db), lim: Mutex::new(Limiter { hits: HashMap::new() }), dir, ev: Mutex::new(HashMap::new()), cv: std::sync::Condvar::new(), sid: hex::encode(rand::random::<[u8; 8]>()), slots: Mutex::new(Slots::default()) });
     let server = Arc::new(Server::http(("127.0.0.1", port)).expect("port deja utilise"));
     println!("act-server {VERSION} : http://127.0.0.1:{port}");
     {

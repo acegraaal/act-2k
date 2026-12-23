@@ -58,6 +58,10 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/friends/block"),
     ("POST", "/v1/friends/collection"),
     ("POST", "/v1/messages/send"),
+    ("POST", "/v1/messages/delete"),
+    ("POST", "/v1/messages/clear"),
+    ("POST", "/v1/groups/msgdelete"),
+    ("POST", "/v1/groups/clear"),
     ("POST", "/v1/messages/list"),
     ("POST", "/v1/logout_all"),
     ("POST", "/v1/password"),
@@ -380,6 +384,65 @@ pub fn sync_collection(root: &Path, coll: &Value) -> Value {
 }
 
 /// Maps installees : dossier et nom affiche (ui_track.json, ou celui du premier layout).
+/// Serveurs Assetto Corsa trouves sur le PC : presets de Content Manager (server/presets/*)
+/// et config du serveur (server/cfg), dans le dossier du jeu et dans le dossier serveur choisi.
+pub fn ac_servers(ac: &Path, extra: Option<&Path>) -> Vec<Value> {
+    let mut cfgs: Vec<PathBuf> = vec![];
+    let mut roots = vec![ac.join("server")];
+    if let Some(x) = extra {
+        roots.push(x.to_path_buf());
+    }
+    for r in roots {
+        cfgs.push(r.join("cfg").join("server_cfg.ini"));
+        if let Ok(rd) = std::fs::read_dir(r.join("presets")) {
+            for e in rd.flatten().take(200) {
+                cfgs.push(e.path().join("server_cfg.ini"));
+            }
+        }
+    }
+    let mut out = vec![];
+    let mut seen = std::collections::HashSet::new();
+    for f in cfgs {
+        let Ok(b) = std::fs::read(&f) else { continue };
+        if b.len() > 200_000 {
+            continue;
+        }
+        let txt = String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string();
+        let (mut sec, mut name, mut cars, mut track, mut layout) = (String::new(), String::new(), String::new(), String::new(), String::new());
+        for line in txt.lines() {
+            let l = line.trim();
+            if l.starts_with('[') && l.ends_with(']') {
+                sec = l[1..l.len() - 1].trim().to_uppercase();
+                continue;
+            }
+            if sec != "SERVER" {
+                continue;
+            }
+            let Some((k, v)) = l.split_once('=') else { continue };
+            let v = v.split(';').collect::<Vec<_>>().join(";");
+            match k.trim().to_uppercase().as_str() {
+                "NAME" => name = v.trim().to_string(),
+                "CARS" => cars = v.trim().to_string(),
+                "TRACK" => track = v.trim().to_string(),
+                "CONFIG_TRACK" => layout = v.trim().to_string(),
+                _ => {}
+            }
+        }
+        let list: Vec<String> = cars.split(';').map(|c| c.trim().to_string()).filter(|c| !c.is_empty() && c.len() < 120).take(150).collect();
+        if list.is_empty() && track.is_empty() {
+            continue;
+        }
+        let key = format!("{name}|{cars}|{track}|{layout}");
+        if !seen.insert(key) {
+            continue;
+        }
+        let folder = f.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        out.push(json!({"name": if name.is_empty() { folder.clone() } else { name.chars().take(80).collect() }, "folder": folder,
+                        "cars": list, "track": track.chars().take(120).collect::<String>(), "layout": layout.chars().take(120).collect::<String>()}));
+    }
+    out
+}
+
 pub fn tracks(ac: &Path) -> Vec<Value> {
     let mut out = vec![];
     let Ok(rd) = std::fs::read_dir(ac.join("content").join("tracks")) else { return out };
@@ -496,6 +559,30 @@ fn job_set(key: &str, v: Value) {
     }
 }
 /// Avancement + vitesse lissee et temps restant estime.
+/// Corps d'un morceau d'envoi qui met a jour la progression au fur et a mesure.
+struct Counted<'a> {
+    data: &'a [u8],
+    pos: usize,
+    key: &'a str,
+    base: u64,
+    total: u64,
+}
+impl std::io::Read for Counted<'_> {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        if is_cancelled(self.key) {
+            return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, CANCEL));
+        }
+        let n = (self.data.len() - self.pos).min(out.len()).min(64 * 1024);
+        out[..n].copy_from_slice(&self.data[self.pos..self.pos + n]);
+        self.pos += n;
+        progress(self.key, self.base + self.pos as u64, self.total);
+        Ok(n)
+    }
+}
+fn job_phase(key: &str) -> String {
+    jobs().lock().unwrap().get(key).and_then(|j| j["phase"].as_str().map(|s| s.to_string())).unwrap_or_default()
+}
+
 fn progress(key: &str, done: u64, total: u64) {
     let mut j = jobs().lock().unwrap();
     let Some(e) = j.get_mut(key) else { return };
@@ -589,9 +676,23 @@ fn sha_file(p: &Path) -> std::io::Result<String> {
 }
 
 /// Zip d'une voiture : dossier <id>/ avec seulement les fichiers d'une voiture AC.
-fn zip_car(dir: &Path, id: &str, out: &Path, key: &str) -> Result<u64, String> {
+/// Zippe la voiture D'ORIGINE : si tes reglages sont appliques, on remet a leur place le data.acd
+/// et le dossier data d'origine (mis de cote par l'app), jamais la version tunee.
+fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u64, String> {
     use std::io::Write;
-    let mut files = vec![];
+    let backups = root.join("backups");
+    let marked = dir.join("data").join(crate::car::MARKER).is_file();
+    let parked = dir.join(crate::car::PARKED);
+    let live = dir.join("data.acd");
+    let orig_acd = if parked.is_file() && (marked || !live.is_file()) {
+        Some(parked.clone())
+    } else if live.is_file() && !marked {
+        Some(live.clone())
+    } else {
+        let b = backups.join(id).join("original_data.acd");
+        b.is_file().then_some(b)
+    };
+    let mut files: Vec<(String, PathBuf)> = vec![];
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
         for e in std::fs::read_dir(&d).map_err(|e| e.to_string())?.flatten() {
@@ -599,15 +700,50 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str) -> Result<u64, String> {
             if ft.is_symlink() {
                 continue;
             }
+            let p = e.path();
+            let rel = p.strip_prefix(dir).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
+            let top = rel.split('/').next().unwrap_or("").to_lowercase();
+            // fichiers de l'app et version tunee : jamais envoyes
+            if top == "data.acd.accartuner" || top == "data.__tmp" || top == "data.acd" || (marked && top == "data") {
+                continue;
+            }
             if ft.is_dir() {
-                stack.push(e.path());
-            } else if ext_ok(&e.path()) {
-                files.push(e.path());
+                stack.push(p);
+            } else if ext_ok(&p) {
+                files.push((rel, p));
             }
         }
     }
+    if let Some(a) = orig_acd {
+        files.push(("data.acd".into(), a));
+    }
+    if marked {
+        let od = backups.join(id).join("orig_data");
+        let st: Value = std::fs::read(root.join("state").join(format!("{id}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+        let had = st.get("had_data_dir").and_then(|v| v.as_bool()).unwrap_or(od.is_dir());
+        if had && od.is_dir() {
+            let mut stack = vec![od.clone()];
+            while let Some(d) = stack.pop() {
+                for e in std::fs::read_dir(&d).map_err(|e| e.to_string())?.flatten() {
+                    let ft = e.file_type().map_err(|e| e.to_string())?;
+                    if ft.is_symlink() {
+                        continue;
+                    }
+                    if ft.is_dir() {
+                        stack.push(e.path());
+                    } else {
+                        let rel = e.path().strip_prefix(&od).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
+                        files.push((format!("data/{rel}"), e.path()));
+                    }
+                }
+            }
+        }
+    }
+    if !files.iter().any(|(r, _)| r == "data.acd" || r.starts_with("data/")) {
+        return Err("données d'origine de la voiture introuvables : remets-la d'origine avant de l'envoyer".into());
+    }
     files.sort();
-    let total: u64 = files.iter().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
+    let total: u64 = files.iter().filter_map(|(_, f)| f.metadata().ok()).map(|m| m.len()).sum();
     if total > MAX_ZIP {
         return Err("voiture trop lourde (2 Go maximum)".into());
     }
@@ -615,9 +751,8 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str) -> Result<u64, String> {
     let mut z = zip::ZipWriter::new(std::io::BufWriter::new(f));
     let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
     let mut done = 0u64;
-    for p in &files {
-        let rel = p.strip_prefix(dir).map_err(|e| e.to_string())?;
-        let name = format!("{id}/{}", rel.to_string_lossy().replace('\\', "/"));
+    for (rel, p) in &files {
+        let name = format!("{id}/{rel}");
         z.start_file(name, opt).map_err(|e| e.to_string())?;
         let mut src = std::fs::File::open(p).map_err(|e| e.to_string())?;
         let n = std::io::copy(&mut src, &mut z).map_err(|e| e.to_string())?;
@@ -674,7 +809,7 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
         let zp = tmp_file("send");
         let mut sid: Option<i64> = None;
         let res = (|| -> Result<(), String> {
-            let size = zip_car(&dir, &car_id, &zp, &k2)?;
+            let size = zip_car(&dir, &car_id, &zp, &k2, &root)?;
             let sha = sha_file(&zp).map_err(|e| e.to_string())?;
             let r: Value = agent(30)
                 .post(&format!("{base}/v1/transfer/start"))
@@ -692,7 +827,7 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
             let mut f = std::fs::File::open(&zp).map_err(|e| e.to_string())?;
             let mut buf = vec![0u8; CHUNK];
             let mut tries = 0;
-            job_set(&k2, json!({"phase": "upload"}));
+            job_set(&k2, json!({"phase": "upload", "since": now_s()}));
             while off < size {
                 if is_cancelled(&k2) {
                     return Err(CANCEL.into());
@@ -700,16 +835,36 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
                 use std::io::{Read as _, Seek, SeekFrom};
                 f.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
                 let n = f.read(&mut buf).map_err(|e| e.to_string())?;
-                let res = agent(120)
+                // progression mise a jour pendant l'envoi du morceau (pas seulement a la fin)
+                let body = Counted { data: &buf[..n], pos: 0, key: &k2, base: off, total: size };
+                let res = agent(60)
                     .post(&format!("{base}/v1/transfer/chunk?id={id}&offset={off}"))
                     .set("Authorization", &format!("Bearer {tok}"))
                     .set("Content-Type", "application/octet-stream")
-                    .send_bytes(&buf[..n]);
+                    .set("Content-Length", &n.to_string())
+                    .send(body);
                 match res {
                     Ok(r) => {
                         let v: Value = r.into_json().map_err(|e| e.to_string())?;
                         off = v["offset"].as_u64().ok_or("réponse invalide du serveur")?;
                         tries = 0;
+                        if job_phase(&k2) != "upload" {
+                            job_set(&k2, json!({"phase": "upload", "since": now_s(), "pos": 0}));
+                        }
+                    }
+                    Err(ureq::Error::Status(429, r)) => {
+                        let v: Value = r.into_json().unwrap_or(Value::Null);
+                        if v["queued"].as_bool() != Some(true) {
+                            std::thread::sleep(Duration::from_secs(5));
+                            continue;
+                        }
+                        // serveur occupe : on attend notre tour sans compter d'erreur
+                        if job_phase(&k2) != "queue" {
+                            job_set(&k2, json!({"phase": "queue", "since": now_s()}));
+                        }
+                        job_set(&k2, json!({"pos": v["pos"].as_u64().unwrap_or(1)}));
+                        std::thread::sleep(Duration::from_secs(3));
+                        continue;
                     }
                     Err(ureq::Error::Status(409, r)) => {
                         // le serveur indique ou reprendre
@@ -728,7 +883,7 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
                 }
                 progress(&k2, off, size);
             }
-            job_set(&k2, json!({"phase": "verify"}));
+            job_set(&k2, json!({"phase": "verify", "since": now_s()}));
             agent(180)
                 .post(&format!("{base}/v1/transfer/finish"))
                 .set("Authorization", &format!("Bearer {tok}"))
@@ -801,7 +956,16 @@ fn extract(path: &Path, dest_cars: &Path) -> Result<(), String> {
 }
 
 /// Reception : telechargement (reprise possible), verification, puis installation ou copie du zip.
-pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) -> Value {
+/// Ou mettre une voiture recue.
+pub enum Dest {
+    /// directement dans content/cars
+    Install,
+    /// zip copie dans ce dossier
+    Folder(PathBuf),
+    /// on telecharge d'abord, puis l'app demande
+    Ask,
+}
+pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
     let id = t["id"].as_i64().unwrap_or(0);
     let car_id = t["car_id"].as_str().unwrap_or("").to_string();
     let car_name = t["car_name"].as_str().unwrap_or(&car_id).to_string();
@@ -812,14 +976,14 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) 
     if !ok_id {
         return json!({"error": "nom de voiture invalide"});
     }
-    if dest.is_none() && ac.join("content").join("cars").join(&car_id).exists() {
+    if matches!(dest, Dest::Install) && ac.join("content").join("cars").join(&car_id).exists() {
         return json!({"error": "tu as déjà une voiture avec ce dossier : enregistre plutôt le zip"});
     }
     if jobs().lock().unwrap().get(&key).map_or(false, |j| !matches!(j["phase"].as_str(), Some("done") | Some("error") | Some("cancelled"))) {
         return json!({"key": key, "already": true});
     }
     jobs().lock().unwrap().remove(&key);
-    job_set(&key, json!({"key": key, "kind": "recv", "id": id, "from": from, "car": car_name, "car_id": car_id, "phase": "download", "done": 0, "total": size, "at": now_s()}));
+    job_set(&key, json!({"key": key, "kind": "recv", "id": id, "from": from, "car": car_name, "car_id": car_id, "phase": "download", "done": 0, "total": size, "at": now_s(), "since": now_s()}));
     let k2 = key.clone();
     std::thread::spawn(move || {
         let st = load(&root);
@@ -837,9 +1001,24 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) 
                 if is_cancelled(&k2) {
                     return Err(CANCEL.into());
                 }
-                let r = agent(120).get(&format!("{base}/v1/transfer/download?id={id}&offset={have}")).set("Authorization", &format!("Bearer {tok}")).call();
+                // lecture limitee a 30 s sans donnees : une connexion figee est relancee au lieu de bloquer
+                let r = agent(30).get(&format!("{base}/v1/transfer/download?id={id}&offset={have}")).set("Authorization", &format!("Bearer {tok}")).call();
                 match r {
+                    Err(ureq::Error::Status(429, resp)) => {
+                        let v: Value = resp.into_json().unwrap_or(Value::Null);
+                        if v["queued"].as_bool() == Some(true) {
+                            if job_phase(&k2) != "queue" {
+                                job_set(&k2, json!({"phase": "queue", "since": now_s()}));
+                            }
+                            job_set(&k2, json!({"pos": v["pos"].as_u64().unwrap_or(1)}));
+                        }
+                        std::thread::sleep(Duration::from_secs(3));
+                        continue;
+                    }
                     Ok(resp) => {
+                        if job_phase(&k2) != "download" {
+                            job_set(&k2, json!({"phase": "download", "since": now_s()}));
+                        }
                         let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&zp).map_err(|e| e.to_string())?;
                         let mut rd = resp.into_reader().take(size - have);
                         let mut buf = vec![0u8; 256 * 1024];
@@ -879,9 +1058,15 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) 
                 return Err("fichier reçu abîmé : redemande l'envoi".into());
             }
             check_zip(&zp, &car_id)?;
-            job_set(&k2, json!({"phase": "install"}));
+            if matches!(dest, Dest::Ask) {
+                // l'app demande ou la mettre ; le zip attend dans le dossier temporaire
+                std::fs::rename(&zp, ready_zip(id)).or_else(|_| std::fs::copy(&zp, ready_zip(id)).map(|_| ())).map_err(|e| e.to_string())?;
+                job_set(&k2, json!({"phase": "choose", "since": now_s(), "done": size, "total": size, "exists": ac.join("content").join("cars").join(&car_id).exists()}));
+                return Ok(CHOOSE.into());
+            }
+            job_set(&k2, json!({"phase": "install", "since": now_s()}));
             let place = match &dest {
-                Some(folder) => {
+                Dest::Folder(folder) => {
                     let mut out = folder.join(format!("{car_id}.zip"));
                     let mut n = 2;
                     while out.exists() {
@@ -891,7 +1076,7 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) 
                     std::fs::copy(&zp, &out).map_err(|e| format!("copie impossible : {e}"))?;
                     out
                 }
-                None => {
+                _ => {
                     let cars = ac.join("content").join("cars");
                     if cars.join(&car_id).exists() {
                         return Err("une voiture avec ce dossier existe déjà".into());
@@ -904,11 +1089,100 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Option<PathBuf>) 
             Ok(place.to_string_lossy().to_string())
         })();
         let _ = std::fs::remove_file(&zp);
+        if matches!(&res, Ok(m) if m == CHOOSE) {
+            return;
+        }
         if matches!(&res, Err(m) if m == CANCEL) {
             // annule : le serveur le garde encore 1 h, l'envoyeur le voit comme refuse
             let _ = agent(20).post(&format!("{base}/v1/transfer/refuse")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
         }
-        finish(&root, &k2, res.map(|place| json!({"place": place, "installed": dest.is_none()})));
+        finish(&root, &k2, res.map(|place| json!({"place": place, "installed": matches!(dest, Dest::Install)})));
     });
     json!({"key": key})
+}
+const CHOOSE: &str = "__choisir__";
+fn ready_zip(id: i64) -> PathBuf {
+    std::env::temp_dir().join(format!("actuner-ready-{id}.zip"))
+}
+/// Range une voiture deja telechargee (phase « choose ») : installee dans AC, ou zip copie dans un dossier.
+pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>) -> Result<Value, String> {
+    let j = jobs().lock().unwrap().get(key).cloned().ok_or("transfert introuvable")?;
+    if j["phase"].as_str() != Some("choose") {
+        return Err("cette voiture n'attend pas de choix".into());
+    }
+    let id = j["id"].as_i64().unwrap_or(0);
+    let car_id = j["car_id"].as_str().unwrap_or("").to_string();
+    let zp = ready_zip(id);
+    if !zp.exists() {
+        finish(root, key, Err("fichier temporaire perdu : redemande l'envoi".into()));
+        return Err("fichier temporaire perdu : redemande l'envoi".into());
+    }
+    job_set(key, json!({"phase": "install", "since": now_s()}));
+    let installed = folder.is_none();
+    let res = (|| -> Result<String, String> {
+        let place = match &folder {
+            Some(dir) => {
+                let mut out = dir.join(format!("{car_id}.zip"));
+                let mut n = 2;
+                while out.exists() {
+                    out = dir.join(format!("{car_id} ({n}).zip"));
+                    n += 1;
+                }
+                std::fs::copy(&zp, &out).map_err(|e| format!("copie impossible : {e}"))?;
+                out
+            }
+            None => {
+                let cars = ac.join("content").join("cars");
+                if cars.join(&car_id).exists() {
+                    return Err("tu as déjà une voiture avec ce dossier : enregistre plutôt le zip".into());
+                }
+                extract(&zp, &cars)?;
+                cars.join(&car_id)
+            }
+        };
+        Ok(place.to_string_lossy().to_string())
+    })();
+    if let Err(e) = &res {
+        // on laisse choisir autre chose
+        job_set(key, json!({"phase": "choose", "error_hint": e}));
+        return Err(e.clone());
+    }
+    let _ = std::fs::remove_file(&zp);
+    let st = load(root);
+    if let Some(tok) = st.get("token").and_then(|t| t.as_str()) {
+        let _ = agent(30).post(&format!("{}/v1/transfer/done", base_url(&st))).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
+    }
+    let place = res.unwrap();
+    finish(root, key, Ok(json!({"place": place, "installed": installed})));
+    Ok(json!({"ok": true, "place": place, "installed": installed}))
+}
+
+#[cfg(test)]
+mod zip_tests {
+    use super::*;
+    #[test]
+    fn sends_original_not_tuned() {
+        let t = std::env::temp_dir().join(format!("actz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let car = t.join("cars").join("ks_test");
+        let root = t.join("app");
+        std::fs::create_dir_all(car.join("data")).unwrap();
+        std::fs::create_dir_all(car.join("ui")).unwrap();
+        std::fs::write(car.join("ui").join("ui_car.json"), "{}").unwrap();
+        std::fs::write(car.join("data").join(crate::car::MARKER), "acd=1\n").unwrap();
+        std::fs::write(car.join("data").join("engine.ini"), "TUNED").unwrap();
+        std::fs::write(car.join("data.acd"), "TUNEDACD").unwrap();
+        std::fs::write(car.join(crate::car::PARKED), "ORIGACD").unwrap();
+        let z = t.join("out.zip");
+        zip_car(&car, "ks_test", &z, "k", &root).unwrap();
+        let mut a = zip::ZipArchive::new(std::fs::File::open(&z).unwrap()).unwrap();
+        let names: Vec<String> = (0..a.len()).map(|i| a.by_index(i).unwrap().name().unwrap().to_string()).collect();
+        assert!(names.contains(&"ks_test/data.acd".to_string()), "{names:?}");
+        assert!(!names.iter().any(|n| n.contains("engine.ini") || n.contains("accartuner")), "{names:?}");
+        let mut s = String::new();
+        use std::io::Read;
+        a.by_name("ks_test/data.acd").unwrap().read_to_string(&mut s).unwrap();
+        assert_eq!(s, "ORIGACD");
+        let _ = std::fs::remove_dir_all(&t);
+    }
 }
