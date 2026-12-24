@@ -91,6 +91,62 @@ fn part_of(name: &str) -> Option<usize> {
     }
 }
 
+const LOCKED: &str = "modèle 3D protégé";
+
+/// Modele crypte (CSP) : le .kn5 ne contient que des textures vides, le reste est brouille. Lit seulement les en-tetes.
+pub fn locked(path: &Path) -> bool {
+    let scan = || -> R<bool> {
+        let f = fs::File::open(path).map_err(|e| e.to_string())?;
+        let len = f.metadata().map_err(|e| e.to_string())?.len();
+        let mut r = Rd { f: std::io::BufReader::new(f), len, pos: 0 };
+        if &r.arr::<6>()? != b"sc6969" {
+            return Ok(true);
+        }
+        if r.i32()? > 5 {
+            r.i32()?;
+        }
+        let (mut n, mut empty) = (0, 0);
+        for _ in 0..r.count(4000)? {
+            if r.i32()? == 0 {
+                continue;
+            }
+            r.string()?;
+            let size = r.count(i32::MAX - 1)?;
+            n += 1;
+            empty += (size < 128) as usize;
+            r.skip(size as u64)?;
+        }
+        Ok(n > 3 && empty * 10 >= n * 9)
+    };
+    scan().unwrap_or(true)
+}
+
+/// Un vrai modele a ses normales alignees sur ses faces ; un modele brouille, non.
+fn aligned(vb: &[u8], ib: &[u8], nv: usize) -> (usize, usize) {
+    let (mut ok, mut all) = (0, 0);
+    let step = (ib.len() / 6 / 400).max(1) * 6;
+    for t in ib.chunks_exact(6).step_by(step / 6) {
+        let ix = |o: usize| u16::from_le_bytes([t[o], t[o + 1]]) as usize;
+        let (a, b, c) = (ix(0), ix(2), ix(4));
+        if a >= nv || b >= nv || c >= nv {
+            all += 1;
+            continue;
+        }
+        let v3 = |i: usize, o: usize| -> [f32; 3] { std::array::from_fn(|k| { let p = i * 44 + o + k * 4; f32::from_le_bytes(vb[p..p + 4].try_into().unwrap()) }) };
+        let (p, q, r, n) = (v3(a, 0), v3(b, 0), v3(c, 0), v3(a, 12));
+        let (u, w): ([f32; 3], [f32; 3]) = (std::array::from_fn(|k| q[k] - p[k]), std::array::from_fn(|k| r[k] - p[k]));
+        let f = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        let len = |x: &[f32; 3]| (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt();
+        let l = len(&f) * len(&n);
+        if l < 1e-14 {
+            continue;
+        }
+        all += 1;
+        ok += ((f[0] * n[0] + f[1] * n[1] + f[2] * n[2]).abs() / l > 0.7) as usize;
+    }
+    (ok, all)
+}
+
 pub fn load(path: &Path) -> R<Model> {
     let f = fs::File::open(path).map_err(|_| "Modèle 3D introuvable.".to_string())?;
     let len = f.metadata().map_err(|e| e.to_string())?.len();
@@ -140,6 +196,7 @@ pub fn load(path: &Path) -> R<Model> {
     let mut groups: BTreeMap<(usize, usize), Grp> = BTreeMap::new();
     let mut pivots: [Option<[f32; 3]>; 5] = [None; 5];
     let mut tris = 0usize;
+    let (mut good, mut seen) = (0usize, 0usize);
     // pile explicite : (enfants restants, matrice, partie mobile, cache)
     let mut stack: Vec<(usize, M4, usize, bool)> = vec![(1, ID, 0, false)];
     while let Some(top) = stack.last_mut() {
@@ -204,6 +261,9 @@ pub fn load(path: &Path) -> R<Model> {
                 }
                 // les pieces articulees (ceintures, pilote) ne servent pas ici
                 if !hid && vis && show && ty == 2 && mat >= 0 && (mat as usize) < mats.len() && nv > 0 {
+                    let (a, b) = aligned(&vb, &ib, nv);
+                    good += a;
+                    seen += b;
                     let g = groups.entry((ppart, mat as usize)).or_default();
                     let first = g.n;
                     g.v.reserve(nv * 24);
@@ -242,7 +302,10 @@ pub fn load(path: &Path) -> R<Model> {
         }
     }
     if tris < 200 {
-        return Err("Ce mod protège son modèle 3D : pas d'aperçu possible.".into());
+        return Err(LOCKED.into());
+    }
+    if good * 100 < seen * 75 {
+        return Err(LOCKED.into());
     }
     let (mut vo, mut io) = (0usize, 0usize);
     let mut list = vec![];

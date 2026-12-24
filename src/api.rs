@@ -339,8 +339,9 @@ impl Service {
                     let mut j = json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur});
                     if let Some(l) = lim {
                         j["lim"] = json!([l.min, l.lo, l.hi, l.max]);
-                        j["low"] = json!(crate::limits::effect(&f.key, false));
-                        j["high"] = json!(crate::limits::effect(&f.key, true));
+                        let k = if f.sec == "AWD" && f.key == "FRONT_SHARE" { "AWD_SHARE" } else { &f.key };
+                        j["low"] = json!(crate::limits::effect(k, false));
+                        j["high"] = json!(crate::limits::effect(k, true));
                     }
                     let tw = tyre_twins(&base, f);
                     if !tw.is_empty() {
@@ -369,10 +370,10 @@ impl Service {
         // chauffe des pneus en glisse, pour chaque gomme
         let heat: Vec<Value> = resolve(&base, "tyres.ini").map(|tf| ["THERMAL_FRONT", "THERMAL_REAR"].iter().flat_map(|k| compounds(&base, k, "FRICTION_K")).filter(|(_, v)| num(v).map_or(false, |x| x > 0.0)).map(|(s, v)| json!({"file": tf, "sec": s, "base": v})).collect()).unwrap_or_default();
         o.insert("heat".into(), json!(heat));
-        // pour le schema de la voiture et le choix de la gomme
+        // pour le choix de la gomme
         let gv = |f: &str, sc: &str, k: &str| get_value(&base, f, sc, k).and_then(|v| num(&v)).unwrap_or(0.0);
-        o.insert("geo".into(), json!({"wb": gv("suspensions.ini", "BASIC", "WHEELBASE"), "tf": gv("suspensions.ini", "FRONT", "TRACK"), "tr": gv("suspensions.ini", "REAR", "TRACK"),
-            "cg": gv("suspensions.ini", "BASIC", "CG_LOCATION"), "gears": gv("drivetrain.ini", "GEARS", "COUNT")}));
+        o.insert("no3d".into(), json!(self.studio_paths(&s(b, "id")).map_or(true, |(_, p)| crate::kn5::locked(&p))));
+        o.insert("guided".into(), guided_ranges(&base));
         let comp: Vec<Value> = std::iter::once(String::new()).chain((1..=9).map(|n| format!("_{n}"))).filter_map(|sx| get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "RADIUS").map(|_|
             json!({"name": get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "NAME").unwrap_or_default().trim(), "short": get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "SHORT_NAME").unwrap_or_default().trim(),
                 "fr": gv("tyres.ini", &format!("FRONT{sx}"), "RADIUS"), "rr": gv("tyres.ini", &format!("REAR{sx}"), "RADIUS"), "fw": gv("tyres.ini", &format!("FRONT{sx}"), "WIDTH"), "rw": gv("tyres.ini", &format!("REAR{sx}"), "WIDTH"),
@@ -574,7 +575,7 @@ impl Service {
         };
         let r = apply_guided(&base, &cur, &s(b, "preset"), &lvl).map_err(ApiError)?;
         let w = warnings(&base, &r.edits)?;
-        Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "warnings": w}))
+        Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "limited": r.limited, "warnings": w}))
     }
 
     pub fn api_drive(&mut self, b: &Value) -> AR {

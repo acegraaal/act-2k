@@ -945,13 +945,16 @@ pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir
                 }
                 progress(&k2, off, size);
             }
+            // annule pendant le dernier morceau ou la verification : l'envoi ne doit pas partir
+            let stop = || if is_cancelled(&k2) { Err(CANCEL.to_string()) } else { Ok(()) };
+            stop()?;
             job_set(&k2, json!({"phase": "verify", "since": now_s()}));
             agent(180)
                 .post(&format!("{base}/v1/transfer/finish"))
                 .set("Authorization", &format!("Bearer {tok}"))
                 .send_json(json!({"id": id}))
                 .map_err(err_of)?;
-            Ok(())
+            stop()
         })();
         let _ = std::fs::remove_file(&zp);
         if matches!(&res, Err(m) if m == CANCEL) {

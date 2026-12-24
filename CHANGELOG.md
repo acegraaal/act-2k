@@ -4,6 +4,15 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.1]
+! Mise à jour obligatoire
++ Thème de Noël : couleurs, lumières et neige.
++ Chaque « ? » explique le réglage : ce qui change si tu montes ou si tu baisses, un conseil, et les valeurs conseillées pour ta voiture.
++ Objectifs : l'intensité conseillée pour ta voiture est affichée, et un réglage ne dépasse plus ses limites.
+- Interface allégée. Duel, bannière et schéma retirés.
+- Studio 3D masqué sur les voitures protégées.
+- Annuler un envoi de voiture à la toute fin marche maintenant.
+
 ## [2.11.0]
 ! Mise à jour obligatoire
 + Nouvelle interface, avec une ambiance de Noël.

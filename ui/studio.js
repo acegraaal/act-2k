@@ -137,7 +137,7 @@ class Studio3D {
       const mt = m.mats[g.mat]; mt.tris = (mt.tris || 0) + g.in / 3; if (g.part !== "body") mt.wheel = (mt.wheel || 0) + g.in / 3;
     }
     gl.bindVertexArray(null); this.wb = wb; const ws = Object.values(wb); this.y0 = ws.length ? Math.min(...ws.map(w => w[1])) : bb[1];
-    if (bb[3] - bb[0] > 40 || bb[5] - bb[2] > 40 || bb[5] - bb[2] < .5) throw new Error("Ce mod protège son modèle 3D : pas d'aperçu possible.");
+    if (bb[3] - bb[0] > 40 || bb[5] - bb[2] > 40 || bb[5] - bb[2] < .5) throw new Error("protégé");
     // boite de la caisse sans les pieces perdues au loin
     this.bb = bb; for (const w of ws) for (let c = 0; c < 3; c++) { bb[c] = Math.min(bb[c], w[c]); bb[c + 3] = Math.max(bb[c + 3], w[c + 3]); }
     const len = bb[5] - bb[2]; this.center = [0, this.y0 + (bb[4] - this.y0) * .42, (bb[2] + bb[5]) / 2]; this.len = len; this.goal.t = this.center.slice(); this.goal.d = len * 1.28; this.cam = { a: 2.2, e: .04, d: len * .82, t: V3.add(this.center, [0, -.12, 0]) }; this.t0 = null;
@@ -285,8 +285,9 @@ function buildStudio(pane) {
   // meme voiture : la scene 3D est reprise telle quelle, sans tout recharger
   if (S.st && !S.st.dead && S.st.el && S.st.id === S.cur.id) { pane.append(S.st.el); pane.classList.add("nopad"); return S.st.sync(); }
   closeStudio(); const id = S.cur.id, cv = h("canvas", { class: "s3", "aria-label": "Voiture en 3D : glisse pour tourner, molette pour zoomer" }), bar_ = h("i"), info = h("div", { class: "s3i" }, h("span", null, "Ouverture du modèle…"), h("div", { class: "pb" }, bar_)), side = h("div", { class: "s3p" }), tools = h("div", { class: "s3t" }), tip = h("div", { class: "s3h" });
+  const leave = () => { (S.no3d ||= {})[id] = true; setTimeout(() => { if (S.cur?.id === id && S.tab === "studio") renderMain(); }); };
   const stage = h("div", { class: "s3w" }, cv, tip, tools, info); const root = h("div", { class: "std" }, stage, side); pane.append(root); pane.classList.add("nopad");
-  let e; try { e = S.st = new Studio3D(cv); } catch (x) { info.replaceChildren(h("span", null, x.message)); return; }
+  let e; try { e = S.st = new Studio3D(cv); } catch (x) { return leave(); }
   const D = { skins: [], shop: null, base: "", edit: null, name: "", col: {}, fin: "gloss", decals: [], sel: null, place: false, tab: "liv", ready: false };
   let frame = 0, last = 0, dirtyF = true, idle = false; const wake = () => { dirtyF = true; };
   const tick = now => {
@@ -387,16 +388,15 @@ function buildStudio(pane) {
   // ---- panneau
   const seg = (opts, cur, on) => h("div", { class: "seg" }, opts.map(([v, l]) => h("button", { class: cur === v ? "on" : "", onclick: () => on(v) }, l)));
   const draw = () => {
-    if (e.dead) return; tip.textContent = D.tab === "paint" && D.sel && D.place ? "Clique ou glisse sur la carrosserie pour placer l'élément" : ""; cv.classList.toggle("aim", !!tip.textContent);
+    if (e.dead) return; tip.textContent = D.tab === "paint" && D.sel && D.place ? "Clique sur la carrosserie pour placer" : ""; cv.classList.toggle("aim", !!tip.textContent);
     const tabs = h("div", { class: "s3tabs" }, [["liv", "Livrées"], ["paint", "Peinture"], ["tyre", "Pneus"], ["pos", "Posture"]].map(([k, l]) => h("button", { class: D.tab === k ? "on" : "", "data-t": k, onclick: () => { D.tab = k; draw(); } }, l))), box = h("div", { class: "s3b" });
     if (D.tab === "liv") {
       const pick = PREFS.skin?.[id];
       box.append(h("button", { class: "btn primary", id: "newLiv", disabled: !e.paint, onclick: () => { D.edit = null; D.name = ""; D.tab = "paint"; draw(); } }, "Créer ma livrée"),
         D.skins.length ? h("div", { class: "s3g" }, D.skins.map(s => h("div", { class: "s3k" + (pick === s.id ? " on" : ""), role: "button", tabindex: 0, title: s.name, onclick: () => choose(s), onkeydown: ev => { if (ev.key === "Enter") choose(s); } }, s.preview ? h("img", { src: skinImg(id, s.id, "preview.jpg") + (s.mine ? "?" + (s.recipe?.recipe ? JSON.stringify(s.recipe.recipe.col || {}).length + (s.recipe.recipe.decals?.length || 0) : 0) : ""), loading: "lazy", alt: "" }) : h("div", { class: "noimg" }), h("span", null, s.name),
-          s.mine ? h("div", { class: "s3a" }, h("button", { class: "chipb", onclick: ev => { ev.stopPropagation(); editSkin(s); } }, "Modifier"), h("button", { class: "chipb", onclick: async ev => { ev.stopPropagation(); if (!await confirmBox("Supprimer la livrée", `« ${s.name} » est supprimée du jeu. Les livrées du mod ne bougent pas.`, "Supprimer")) return; try { D.skins = (await api("livery_delete", { id, skin: s.id })).skins; if (PREFS.skin?.[id] === s.id) { const m = { ...PREFS.skin }; delete m[id]; PREFS.skin = m; savePrefs(); } if (D.edit === s.id) D.edit = null; draw(); toast("Livrée supprimée"); } catch (x) { toast(x.message, true); } } }, "Supprimer")) : null))) : h("p", { class: "note" }, "Ce mod n'a aucune livrée."),
-        h("p", { class: "note" }, "Dans le jeu, choisis la livrée dans Content Manager, sur la page de la voiture."));
+          s.mine ? h("div", { class: "s3a" }, h("button", { class: "chipb", onclick: ev => { ev.stopPropagation(); editSkin(s); } }, "Modifier"), h("button", { class: "chipb", onclick: async ev => { ev.stopPropagation(); if (!await confirmBox("Supprimer la livrée", `« ${s.name} » est supprimée du jeu. Les livrées du mod ne bougent pas.`, "Supprimer")) return; try { D.skins = (await api("livery_delete", { id, skin: s.id })).skins; if (PREFS.skin?.[id] === s.id) { const m = { ...PREFS.skin }; delete m[id]; PREFS.skin = m; savePrefs(); } if (D.edit === s.id) D.edit = null; draw(); toast("Livrée supprimée"); } catch (x) { toast(x.message, true); } } }, "Supprimer")) : null))) : h("p", { class: "note" }, "Ce mod n'a aucune livrée."), h("p", { class: "note" }, "Pour rouler avec une livrée, choisis-la dans Content Manager, sur la page de la voiture."));
     } else if (D.tab === "paint") {
-      if (!e.paint) box.append(h("p", { class: "note" }, D.ready ? "Ce mod n'a pas de peinture modifiable : sa carrosserie n'utilise aucune texture remplaçable." : "Lecture de la peinture…"));
+      if (!e.paint) box.append(h("p", { class: "note" }, D.ready ? "Peinture non modifiable sur ce mod." : "Lecture de la peinture…"));
       else {
         const ch = r => (n, v) => { D.col[n] = v; r(); };
         for (const [l, n] of parts) { const inp = h("input", { type: "color", value: D.col[n] || "#8b9096", title: "Autre couleur", onchange: ev => { D.col[n] = ev.target.value; draw(); apply(); } }); box.append(h("div", { class: "s3r" }, h("b", null, l), D.col[n] ? h("button", { class: "secr", onclick: () => { delete D.col[n]; draw(); apply(); } }, "↺ Origine") : null), h("div", { class: "s3c" }, PAINTS.map(c => h("button", { class: D.col[n] === c ? "on" : "", style: "background:" + c, "aria-label": "Couleur " + c, onclick: () => { D.col[n] = c; draw(); apply(); } })), inp)); }
@@ -409,15 +409,15 @@ function buildStudio(pane) {
               h("label", null, "Taille", h("input", { type: "range", min: 0, max: 100, value: Math.round(Math.log(d.size / .08) / Math.log(60) * 100), oninput: ev => { d.size = .08 * 60 ** (ev.target.value / 100); if (d.type === "stripes") { d.long = (e.len + .3) / (d.size * 4); d.ratio = 4 * d.long; } apply(true); } })), d.type !== "stripes" ? h("label", null, "Rotation", h("input", { type: "range", min: -180, max: 180, step: 1, value: d.rot, oninput: ev => { d.rot = +ev.target.value; apply(true); } })) : null,
               d.type !== "stripes" ? h("label", { class: "ck" }, h("input", { type: "checkbox", checked: d.mirror, onchange: ev => { d.mirror = ev.target.checked; apply(true); } }), "Des deux côtés") : null) : null); })));
         const nameI = h("input", { type: "text", maxlength: 60, placeholder: "Nom de la livrée", value: D.name, oninput: ev => D.name = ev.target.value }), sb = h("button", { class: "btn primary", id: "livSave", onclick: () => save(sb, nameI.value) }, "Enregistrer la livrée");
-        box.append(h("div", { class: "s3s" }, nameI, sb), h("p", { class: "note" }, (D.edit ? "Remplace ta livrée. " : "Crée une nouvelle livrée : celles du mod ne sont jamais modifiées. ") + "Tes potes la voient seulement s'ils ont le même dossier."));
+        box.append(h("div", { class: "s3s" }, nameI, sb), h("p", { class: "note" }, "Tu crées une nouvelle livrée : celles du mod ne bougent pas. Tes potes la voient seulement s'ils ont le même dossier."));
       }
     } else if (D.tab === "tyre") {
       fieldInputs.clear(); const i = cIdx();
-      if (cmp.list.length > 1 && cmp.index !== null && cmp.index !== undefined) box.append(h("div", { class: "s3r" }, h("b", null, "Gomme au départ")), h("div", { class: "s3y" }, cmp.list.map((c, k) => h("button", { class: k === i ? "on" : "", onclick: () => { if (k === cIdx() || e.pit) return; const set = () => { const b = nm(cmp.index); if (k === b) delIni(cmp.file, "COMPOUND_DEFAULT", "INDEX"); else setIni(cmp.file, "COMPOUND_DEFAULT", "INDEX", String(k)); pose(); renderFooter(); }; if (e.m) e.pitStop(() => { set(); draw(); }); else { set(); draw(); } wake(); } }, h("i", { class: "ty" }), h("span", null, h("b", null, c.name || "Gomme " + (k + 1)), h("small", null, `${Math.round(c.rw * 1000)} mm · grip ${c.grip.toFixed(2).replace(".", ",")}`))))), h("p", { class: "note" }, "C'est la gomme montée en entrant en piste. Tu peux toujours en changer dans le jeu."));
+      if (cmp.list.length > 1 && cmp.index !== null && cmp.index !== undefined) box.append(h("div", { class: "s3r" }, h("b", null, "Gomme au départ"), helpIcon("La gomme montée quand tu entres en piste.\nPlus tendre : plus de grip, mais elle s'use plus vite. Plus dure : l'inverse.\nTu peux toujours en changer dans le jeu, au stand.")), h("div", { class: "s3y" }, cmp.list.map((c, k) => h("button", { class: k === i ? "on" : "", onclick: () => { if (k === cIdx() || e.pit) return; const set = () => { const b = nm(cmp.index); if (k === b) delIni(cmp.file, "COMPOUND_DEFAULT", "INDEX"); else setIni(cmp.file, "COMPOUND_DEFAULT", "INDEX", String(k)); pose(); renderFooter(); }; if (e.m) e.pitStop(() => { set(); draw(); }); else { set(); draw(); } wake(); } }, h("i", { class: "ty" }), h("span", null, h("b", null, c.name || "Gomme " + (k + 1)), h("small", null, `${Math.round(c.rw * 1000)} mm · grip ${c.grip.toFixed(2).replace(".", ",")}`))))));
       const fs = fields.filter(f => f.file.toLowerCase() === "tyres.ini"); box.append(h("div", { class: "s3r" }, h("b", null, cmp.list.length > 1 ? "Réglages (toutes les gommes)" : "Réglages")), ...fs.map(f => fieldRow(f))); hook(box);
     } else {
       fieldInputs.clear(); const fs = ["ROD_LENGTH", "STATIC_CAMBER", "TOE_OUT", "SPRING_RATE", "DAMP_BUMP", "DAMP_REBOUND"].flatMap(k => ["FRONT", "REAR"].map(a => [F(k, a), a])).filter(x => x[0]);
-      box.append(h("button", { class: "btn", onclick: () => { bump(-1.15); } }, "Appuyer sur la voiture"), h("p", { class: "note" }, "La caisse descend, puis revient avec la raideur et l'amortissement réglés dessous."), ...fs.map(([f, a]) => fieldRow({ ...f, label: /avant|arri/i.test(f.label) ? f.label : f.label + (a === "FRONT" ? " avant" : " arrière") }))); hook(box);
+      box.append(h("button", { class: "btn", onclick: () => { bump(-1.15); } }, "Appuyer sur la voiture"), h("p", { class: "note" }, "La caisse s'enfonce puis remonte, selon les ressorts et les amortisseurs réglés dessous."), ...fs.map(([f, a]) => fieldRow({ ...f, label: /avant|arri/i.test(f.label) ? f.label : f.label + (a === "FRONT" ? " avant" : " arrière") }))); hook(box);
     }
     const top = side.querySelector(".s3b")?.scrollTop || 0, same = side.dataset.t === D.tab; side.dataset.t = D.tab; side.replaceChildren(tabs, box); if (same) box.scrollTop = top; if (S.online) side.querySelectorAll(".f input").forEach(x => x.disabled = true);
   };
@@ -428,7 +428,7 @@ function buildStudio(pane) {
   (async () => {
     try {
       const [st] = await Promise.all([api("studio", { id }), e.load(id)]); if (e.dead) return; D.skins = st.skins; D.shop = st.shop; findParts(); const want = skinOf(PREFS.skin?.[id]) || D.skins[0]; D.base = want?.id || ""; const s = mkSet(D.base); e.set = s; pose(); Object.assign(e.cur, e.pose); D.ready = true; draw(); info.querySelector("span").textContent = "Peinture et matières…"; info.classList.add("mini"); wake(); await e.loadSet(s, v => { bar_.style.width = v * 100 + "%"; wake(); }); info.style.display = "none"; wake();
-    } catch (x) { if (e.dead) return; info.classList.remove("mini"); info.style.display = ""; info.replaceChildren(h("span", null, x.message)); try { D.skins = (await api("studio", { id })).skins; } catch (y) { } draw(); }
+    } catch (x) { if (e.dead) return; if (!D.ready) return leave(); info.classList.remove("mini"); info.style.display = ""; info.replaceChildren(h("span", null, x.message)); try { D.skins = (await api("studio", { id })).skins; } catch (y) { } draw(); }
   })();
 }
 function renderHomeImg(id) { const im = document.querySelector(`.cc[data-id="${CSS.escape(id)}"] .im img`), c = S.cars.find(x => x.id === id); if (im && c) im.src = carImg(c); }

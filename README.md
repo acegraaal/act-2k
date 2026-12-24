@@ -6,7 +6,6 @@ Application companion d'Assetto Corsa pour régler la physique de tes voitures (
 
 - **Objectifs** : réglages tout faits (rabaisser, plus de grip, carrossage, drift…) avec une jauge d'intensité.
 - **Studio 3D** : la voiture en 3D, ses livrées, ses pneus et sa posture. Création de livrées sans toucher à celles du mod.
-- **Duel** : estimation d'accélération contre l'origine ou une autre voiture.
 - **Atelier** : puissance, poids, moteur, turbo, suspensions, carrossage, pneus, freins, boîte.
 - **Presets** : sauvegarde et partage. Ton pote importe le preset et obtient exactement la même voiture que toi.
 - **Serveur privé** : un code sous chaque voiture permet de vérifier que tout le monde a le même fichier que le serveur.

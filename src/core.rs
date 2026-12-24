@@ -657,55 +657,61 @@ pub fn build_files(base: &Files, edits: &Edits) -> R<(Files, Vec<String>)> {
 // --------------------------------------------------------------------------- //
 //  Aide et schema des reglages rapides
 // --------------------------------------------------------------------------- //
+/// Aides des « ? » : ce que c'est, puis ce qui se passe quand on monte (↑) ou baisse (↓), puis un conseil.
+/// L'app ajoute elle-meme la valeur d'origine et la zone conseillee de la voiture.
 fn help(key: &str) -> &'static str {
     match key {
-        "TOTALMASS" => "Poids de la voiture avec le pilote, sans essence. Moins de kilos : elle freine, tourne et accélère mieux.",
-        "LIMITER" => "Régime maximum avant la coupure. Le monter ne sert que si la courbe de couple va jusque-là.",
-        "MINIMUM" => "Régime de ralenti.",
-        "INERTIA@engine.ini" => "Inertie du moteur : plus elle est haute, plus le moteur prend et perd ses tours lentement.",
-        "DEFAULT_TURBO_ADJUSTMENT" => "Position par défaut du réglage de turbo, si la voiture en a un (1 = pleine pression).",
-        "MAX_BOOST" => "Pression maximale du turbo, en bar. Le couple est multiplié par 1 + la pression. La wastegate plafonne la pression : on monte souvent les deux ensemble.",
-        "WASTEGATE" => "Pression à laquelle la soupape s'ouvre pour limiter le turbo. Plus haut : le turbo peut monter plus haut.",
-        "CG_LOCATION" => "Part du poids sur l'avant (0.5 = 50 %). Plus de poids devant : la voiture a tendance à pousser tout droit.",
-        "ARB" => "Barre antiroulis. Plus raide : la voiture penche moins. Plus raide devant : elle pousse ; plus raide derrière : l'arrière décroche plus vite.",
-        "SPRING_RATE" => "Raideur du ressort. Plus raide : la caisse bouge moins, mais la voiture saute plus sur les bosses.",
-        "DAMP_BUMP" => "Amortisseur en compression, mouvements lents (roulis, plongée).",
-        "DAMP_FAST_BUMP" => "Amortisseur en compression, chocs rapides (vibreurs, bosses sèches).",
-        "DAMP_REBOUND" => "Amortisseur en détente, mouvements lents. En général plus fort que la compression.",
-        "DAMP_FAST_REBOUND" => "Amortisseur en détente, chocs rapides.",
-        "ROD_LENGTH" => "Hauteur de caisse. Plus petit : voiture plus basse, moins de roulis, mais elle peut toucher le sol.",
-        "TOE_OUT" => "Pincement, en mètres. Positif : plus vive en entrée de virage, moins stable en ligne droite.",
-        "STATIC_CAMBER" => "Carrossage de base, en degrés. Négatif : le haut de la roue penche vers l'intérieur. Un peu de négatif donne du grip en virage ; trop en fait perdre au freinage et à l'accélération.",
-        "CAMBER_MIN" => "Carrossage le plus négatif que tu peux choisir dans le menu Réglages du jeu. L'app l'élargit toute seule si ton carrossage de base dépasse.",
-        "CAMBER_MAX" => "Carrossage le plus positif que tu peux choisir dans le menu Réglages du jeu.",
-        "BUMP_STOP_RATE" => "Raideur de la butée en fin de course de suspension.",
-        "DY0" | "DY_REF" => "Grip latéral de la gomme (en virage).",
-        "DX0" | "DX_REF" => "Grip longitudinal de la gomme (accélération et freinage).",
-        "WIDTH" => "Largeur du pneu, en mètres.",
-        "RADIUS" => "Rayon du pneu, en mètres. Plus grand : plus de vitesse pour le même régime.",
-        "RATE" => "Raideur verticale du pneu.",
-        "MAX_TORQUE" => "Force maximale du freinage. Plus haut : freine plus fort, jusqu'au blocage des roues.",
-        "FRONT_SHARE" => "Part du freinage à l'avant (0.6 = 60 %). Plus devant : plus stable, mais l'avant bloque plus vite.",
-        "HANDBRAKE_TORQUE" => "Force du frein à main.",
-        "FINAL" => "Rapport final. Plus haut : accélère plus fort, vitesse max plus basse.",
-        "GEAR" => "Rapport de cette vitesse. Plus haut : vitesse plus courte.",
-        "POWER@DIFFERENTIAL" => "Blocage du différentiel à l'accélération (0 = ouvert, 1 = bloqué). Plus bloqué : meilleure motricité, mais la voiture pousse.",
-        "COAST@DIFFERENTIAL" => "Blocage du différentiel au lever de pied (0 = ouvert, 1 = bloqué). Plus bloqué : plus stable, moins vif en entrée.",
-        "PRELOAD" => "Précharge du différentiel, en Nm.",
+        "TOTALMASS" => "Poids total de la voiture avec le pilote, sans l'essence.\n↑ Plus lourd : elle accélère et freine moins bien, mais bouge moins.\n↓ Plus léger : elle accélère, freine et tourne mieux.\nConseil : si tu enlèves beaucoup de poids, assouplis un peu les ressorts, sinon elle saute sur les bosses.",
+        "LIMITER" => "Régime où le moteur coupe (la zone rouge).\n↑ Plus haut : tu gardes chaque vitesse plus longtemps.\n↓ Plus bas : tu dois passer les vitesses plus tôt.\nConseil : regarde la courbe de puissance. Si elle redescend avant le limiteur, le monter ne sert à rien.",
+        "MINIMUM" => "Régime du moteur au ralenti, sans toucher l'accélérateur.\n↑ Plus haut : le moteur cale moins et repart plus vite.\n↓ Plus bas : ralenti plus calme.\nConseil : ça ne change presque rien en course.",
+        "INERTIA@engine.ini" => "Le poids des pièces qui tournent dans le moteur (volant moteur, vilebrequin).\n↑ Plus haut : le moteur monte et descend lentement en régime, la voiture est plus douce.\n↓ Plus bas : il prend ses tours très vite, comme avec un volant moteur allégé.\nConseil : baisse un peu pour une voiture plus nerveuse, sans aller trop loin.",
+        "DEFAULT_TURBO_ADJUSTMENT" => "Position de départ de la molette de turbo, sur les voitures qui en ont une dans l'habitacle.\n↑ 1 = pleine pression.\n↓ 0 = pression mini.\nConseil : laisse à 1 pour avoir toute la puissance dès le départ.",
+        "MAX_BOOST" => "Pression maximale que le turbo peut donner, en bar. À 1 bar, le moteur a environ deux fois plus de couple que sans turbo.\n↑ Plus haut : plus de puissance, mais les pneus et la boîte souffrent plus.\n↓ Plus bas : moins de puissance, plus facile à conduire.\nConseil : la wastegate limite cette pression. Monte les deux ensemble, ou utilise la carte « Turbo » qui le fait pour toi.",
+        "WASTEGATE" => "La soupape qui s'ouvre pour empêcher le turbo de dépasser une pression, en bar.\n↑ Plus haut : le turbo peut souffler plus fort.\n↓ Plus bas : la pression est coupée plus tôt.\nConseil : si elle est plus basse que la pression max, c'est elle qui décide.",
+        "CG_LOCATION" => "Part du poids posée sur les roues avant : 0,50 = moitié devant, moitié derrière.\n↑ Plus haut (poids devant) : stable, mais la voiture va plus tout droit en virage.\n↓ Plus bas (poids derrière) : elle tourne mieux, mais l'arrière part plus facilement.\nConseil : 0,01 se sent déjà. Bouge doucement.",
+        "ARB" => "Barre qui relie la roue gauche et la roue droite pour empêcher la caisse de pencher.\n↑ Plus raide : la voiture penche moins et répond plus vite.\n↓ Plus souple : elle penche plus, mais les roues accrochent mieux sur les bosses.\nConseil : c'est le meilleur réglage pour l'équilibre. Elle va tout droit en virage : assouplis l'avant ou durcis l'arrière. Elle part en tête-à-queue : fais l'inverse.",
+        "SPRING_RATE" => "Dureté du ressort de chaque roue.\n↑ Plus dur : la caisse bouge moins et réagit vite, mais la voiture saute sur les bosses.\n↓ Plus souple : elle colle mieux sur route bosselée, mais penche et plonge plus.\nConseil : si tu durcis les ressorts, durcis aussi la détente, sinon la voiture rebondit.",
+        "DAMP_BUMP" => "Freine la suspension quand elle s'écrase doucement : au freinage, en virage, à l'accélération.\n↑ Plus dur : la caisse plonge et penche moins vite, la voiture est plus précise.\n↓ Plus souple : mouvements plus lents et plus confortables.\nConseil : change-le avec la détente lente, dans le même sens.",
+        "DAMP_FAST_BUMP" => "Freine la suspension quand elle s'écrase d'un coup : vibreurs, trous, bosses sèches.\n↑ Plus dur : la voiture tape et peut sauter sur les vibreurs.\n↓ Plus souple : elle avale mieux les chocs.\nConseil : baisse-le si la voiture saute sur les vibreurs.",
+        "DAMP_REBOUND" => "Freine la suspension quand elle se détend doucement, après un virage ou un freinage.\n↑ Plus dur : la caisse revient lentement, la voiture est posée.\n↓ Plus souple : elle revient vite et peut se balancer.\nConseil : en général plus fort que la compression. Si la voiture rebondit, monte-le.",
+        "DAMP_FAST_REBOUND" => "Freine la suspension quand elle se détend d'un coup, juste après une bosse.\n↑ Plus dur : la roue met du temps à retoucher le sol après une bosse.\n↓ Plus souple : elle retombe vite et garde le contact.\nConseil : ne le monte pas trop, sinon la voiture se tasse sur les bosses qui se suivent.",
+        "ROD_LENGTH" => "Hauteur de la voiture, en mètres (0,010 = 1 cm).\n↑ Plus haut : elle passe mieux les bosses, mais penche plus.\n↓ Plus bas : elle penche moins et tient mieux la route, jusqu'à ce qu'elle touche le sol.\nConseil : descends de 5 mm en 5 mm. Garde l'avant un peu plus bas que l'arrière.",
+        "TOE_OUT" => "Angle des roues vues de dessus. Au-dessus de 0, elles s'ouvrent vers l'extérieur ; en dessous, elles se referment vers l'intérieur.\n↑ Plus ouvert : la voiture entre plus vite en virage, mais elle est nerveuse en ligne droite.\n↓ Plus fermé : plus stable, surtout à l'arrière.\nConseil : toutes petites valeurs seulement (0,0005). Trop, et les pneus chauffent tout droit.",
+        "STATIC_CAMBER" => "Inclinaison des roues vues de face, en degrés. En négatif, le haut de la roue rentre vers la voiture.\n↑ Vers 0 : meilleur freinage et meilleure accélération.\n↓ Plus négatif : plus de grip en virage, jusqu'à un certain point.\nConseil : souvent entre -1° et -3,5°. Au-delà, le pneu ne touche plus le sol à plat et tu perds du grip.",
+        "CAMBER_MIN" => "Le carrossage le plus négatif que tu pourras choisir dans le menu de réglages, dans le jeu.\nCe n'est pas le carrossage de la voiture, seulement la limite du menu.\nConseil : l'app l'élargit toute seule si ton carrossage dépasse.",
+        "CAMBER_MAX" => "Le carrossage le plus proche de 0 (ou positif) que tu pourras choisir dans le menu de réglages, dans le jeu.\nCe n'est pas le carrossage de la voiture, seulement la limite du menu.",
+        "BUMP_STOP_RATE" => "Dureté du tampon que la suspension touche quand elle est écrasée à fond.\n↑ Plus dur : gros choc quand elle arrive en bout de course.\n↓ Plus souple : choc amorti, mais la caisse descend plus et peut toucher le sol.\nConseil : à toucher surtout si tu as beaucoup baissé la voiture.",
+        "DY0" | "DY_REF" => "Accroche du pneu sur le côté, donc en virage.\n↑ Plus haut : tu passes plus vite en virage et la voiture glisse moins.\n↓ Plus bas : elle glisse plus. Baisse seulement l'arrière pour drifter.\nConseil : 0,05 se sent déjà beaucoup. Garde l'avant et l'arrière proches pour ne pas casser l'équilibre.",
+        "DX0" | "DX_REF" => "Accroche du pneu en ligne droite : accélération et freinage.\n↑ Plus haut : elle patine moins et freine plus court.\n↓ Plus bas : elle patine et bloque plus vite les roues.\nConseil : si tu ajoutes de la puissance et que ça patine, monte un peu les roues motrices.",
+        "WIDTH" => "Largeur du pneu, en mètres (0,245 = 245 mm).\n↑ Plus large : le pneu travaille sur une plus grande surface et supporte mieux la charge.\n↓ Plus étroit : l'inverse.\nConseil : le dessin de la roue dans le jeu ne change pas. Reste proche de l'origine.",
+        "RADIUS" => "Rayon de la roue avec son pneu, en mètres.\n↑ Plus grand : vitesse max plus haute, accélération plus molle.\n↓ Plus petit : elle accélère plus fort, mais plafonne plus tôt.\nConseil : change l'avant et l'arrière pareil. Pour les vitesses, le rapport final est plus propre.",
+        "RATE" => "Dureté du pneu lui-même quand il s'écrase, comme un petit ressort.\n↑ Plus dur : direction plus directe, mais la voiture saute sur les bosses.\n↓ Plus souple : elle absorbe mieux, mais répond moins vite.\nConseil : laisse l'origine si tu n'as pas de problème précis.",
+        "MAX_TORQUE" => "Force totale des freins quand tu appuies à fond.\n↑ Plus fort : elle freine plus court, jusqu'à ce que les roues bloquent.\n↓ Plus doux : plus facile à doser, mais elle s'arrête plus loin.\nConseil : si les roues bloquent tout de suite (ou si l'ABS travaille tout le temps), baisse.",
+        "FRONT_SHARE" => "Part du freinage envoyée aux roues avant : 0,60 = 60 % devant.\n↑ Plus devant : stable au freinage, mais les roues avant bloquent et elle va tout droit.\n↓ Plus derrière : elle tourne mieux en freinant, mais l'arrière peut partir.\nConseil : bouge de 0,01 en 0,01.",
+        "HANDBRAKE_TORQUE" => "Force du frein à main sur les roues arrière.\n↑ Plus fort : l'arrière bloque d'un coup, pratique pour lancer un drift.\n↓ Plus doux : l'arrière glisse progressivement.",
+        "FINAL" => "Rapport qui agit sur toutes les vitesses en même temps.\n↑ Plus haut (plus court) : elle accélère plus fort, mais la vitesse max baisse.\n↓ Plus bas (plus long) : vitesse max plus haute, accélération plus molle.\nConseil : règle-le pour arriver au bout de la dernière vitesse à la fin de la plus longue ligne droite.",
+        "GEAR" => "Longueur de cette vitesse.\n↑ Plus haut (plus court) : elle pousse plus fort, mais tu changes plus tôt.\n↓ Plus bas (plus long) : elle va plus loin avant de changer.\nConseil : chaque vitesse doit rester plus petite que celle d'avant, avec des écarts réguliers.",
+        "POWER@DIFFERENTIAL" => "Le différentiel laisse les deux roues motrices tourner à des vitesses différentes. Ici, son blocage quand tu accélères : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : les deux roues poussent ensemble, elle sort mieux de virage, et l'arrière part plus facilement en propulsion.\n↓ Plus libre : plus doux, mais une roue peut patiner toute seule.\nConseil : 0,2 à 0,5 pour la route et le circuit, 0,8 et plus pour le drift.",
+        "COAST@DIFFERENTIAL" => "Blocage du différentiel quand tu lèves le pied ou que tu freines : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : l'arrière reste stable au freinage, mais la voiture tourne moins en entrée.\n↓ Plus libre : elle entre mieux en virage, mais l'arrière bouge plus.\nConseil : monte-le si l'arrière part quand tu lèves le pied.",
+        "PRELOAD" => "Force de blocage du différentiel toujours présente, même sans accélérer ni freiner, en Nm.\n↑ Plus haut : réactions plus constantes, mais elle tourne moins bien à basse vitesse.\n↓ Plus bas : elle tourne plus librement.",
+        "FRONT_SHARE@AWD" => "Part du couple moteur envoyée aux roues avant, en %.\n↑ Plus devant : elle tire droit et pardonne plus, comme une traction.\n↓ Plus derrière : elle est plus joueuse, comme une propulsion.\nConseil : 30 à 40 % pour une voiture sportive, 50 % pour du neutre.",
+        "CENTRE_DIFF_POWER" | "FRONT_DIFF_POWER" | "REAR_DIFF_POWER" => "Blocage de ce différentiel à l'accélération : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : plus de motricité, mais la voiture tourne moins.\n↓ Plus libre : elle tourne mieux, mais peut patiner.\nCentral : entre l'avant et l'arrière. Avant et arrière : entre la roue gauche et la roue droite.",
+        "CENTRE_DIFF_COAST" | "FRONT_DIFF_COAST" | "REAR_DIFF_COAST" => "Blocage de ce différentiel quand tu lèves le pied : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : plus stable au freinage.\n↓ Plus libre : elle entre mieux en virage.",
+        "CENTRE_DIFF_PRELOAD" | "REAR_DIFF_PRELOAD" => "Force de blocage toujours présente dans ce différentiel, en Nm.\n↑ Plus haut : réactions plus constantes, elle tourne moins à basse vitesse.\n↓ Plus bas : elle tourne plus librement.",
         _ => "",
     }
 }
 
 fn group_help(g: &str) -> &'static str {
     match g {
-        "Poids" => "Le poids joue sur tout : accélération, freinage, tenue de route.",
-        "Moteur" => "Le moteur lui-même. La puissance se règle dans la carte de la courbe de couple.",
-        "Suspensions · général" => "Réglages communs aux deux essieux.",
-        "Suspensions · avant" | "Suspensions · arrière" => "Ressorts et amortisseurs. Plus raide : moins de mouvements de caisse, moins de confort.",
-        "Pneus" => "Les valeurs affichées sont celles de la gomme montée par défaut. Tes changements valent pour toutes les gommes de la voiture.",
-        "Freins" => "Force et répartition du freinage.",
-        "Transmission" => "Rapports de boîte et différentiel. Plus long : vitesse max. Plus court : accélération.",
-        "Géométrie" => "Carrossage et pincement. La plage réglable en jeu suit automatiquement le carrossage choisi.",
+        "Poids" => "Le poids joue sur tout : accélération, freinage et tenue de route.",
+        "Moteur" => "Régimes et réactions du moteur.\nLa puissance se règle dans la carte « Puissance », la pression dans la carte « Turbo ».",
+        "Suspensions · général" => "Ce qui règle l'équilibre entre l'avant et l'arrière.\nLa voiture va tout droit en virage : l'avant est trop raide ou trop chargé. Elle part en tête-à-queue : c'est l'arrière.",
+        "Suspensions · avant" | "Suspensions · arrière" => "Ressorts, amortisseurs et hauteur de cet essieu.\n« Lente » : quand la caisse penche ou plonge. « Rapide » : quand la roue prend un choc.\nCompression : la suspension s'écrase. Détente : elle remonte.\nConseil : change un seul réglage à la fois, puis fais quelques tours.",
+        "Pneus" => "Les valeurs affichées sont celles de la gomme montée au départ. Tes changements valent pour toutes les gommes de la voiture.",
+        "Freins" => "Force des freins et partage entre l'avant et l'arrière.",
+        "Boîte et différentiel" => "Longueur des vitesses et façon dont le couple arrive aux roues.\nPlus court : elle accélère mieux. Plus long : elle va plus vite au bout.",
+        "Géométrie" => "Angle des roues par rapport à la route.\nCarrossage : roues vues de face. Pincement : roues vues de dessus.\nLa plage du menu en jeu suit toute seule le carrossage choisi.",
         _ => "",
     }
 }
@@ -913,7 +919,7 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     for (axle, name) in [("FRONT", "Avant"), ("REAR", "Arrière")] {
         let axle = &format!("{axle}{dc}");
         let mut p = q(&format!("{name} · pression"), "tyres.ini", axle, "PRESSURE_STATIC", "psi");
-        p.help = format!("Pression au départ, pneus froids. Elle monte en roulant : le but est d'arriver près de la pression idéale une fois chaud{}. Trop basse : le pneu s'écrase et chauffe. Trop haute : il touche moins le sol et glisse.\n\nDans le jeu, repars du réglage par défaut, sinon un ancien réglage enregistré garde l'ancienne pression.",
+        p.help = format!("Pression des pneus au départ, encore froids. Elle monte toute seule en roulant.\n↑ Trop haute : le pneu gonfle, touche moins le sol et glisse.\n↓ Trop basse : il s'écrase, chauffe et la voiture devient molle.\nConseil : vise la pression idéale une fois les pneus chauds{}. Dans le jeu, repars du réglage par défaut, sinon un ancien réglage enregistré garde l'ancienne pression.",
             get_value(files, "tyres.ini", axle, "PRESSURE_IDEAL").map(|v| format!(" ({v} psi sur cette voiture)")).unwrap_or_default());
         tyres.push(p);
         // une courbe de grip remplace le chiffre : le regler ici ne ferait rien dans le jeu
@@ -945,11 +951,10 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     gears.push(q("Différentiel · précharge", "drivetrain.ini", "DIFFERENTIAL", "PRELOAD", "Nm"));
     for k in ["FRONT_SHARE", "CENTRE_DIFF_POWER", "CENTRE_DIFF_COAST", "CENTRE_DIFF_PRELOAD", "FRONT_DIFF_POWER", "FRONT_DIFF_COAST", "REAR_DIFF_POWER", "REAR_DIFF_COAST", "REAR_DIFF_PRELOAD"] {
         let l = drive_label("AWD", k).unwrap_or(k);
-        let mut f = q(l, "drivetrain.ini", "AWD", k, if k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "" });
-        f.help = if k == "FRONT_SHARE" { "Part du couple envoyée à l'avant. 30-40 : sportive, tendance propulsion. 50 : neutre. 60 et plus : tendance traction.".into() } else { "Blocage du différentiel (0 = ouvert, 1 = bloqué) ou précharge en Nm.".into() };
+        let f = q(l, "drivetrain.ini", "AWD", k, if k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "" });
         gears.push(f);
     }
-    groups.push(("Transmission", gears));
+    groups.push(("Boîte et différentiel", gears));
     let mut out = vec![];
     for (gname, fields) in groups {
         let mut rows = vec![];
@@ -1192,7 +1197,7 @@ pub fn guided() -> &'static Vec<Guided> {
             Guided {
                 id: "lower", name: "Rabaisser la voiture", tag: "Suspensions",
                 tagline: "Caisse plus basse, moins de roulis en virage.",
-                effects: &["Environ 2 cm plus bas", "Moins de roulis", "Un peu plus ferme sur les bosses"],
+                effects: &["Jusqu'à 2 cm plus bas, selon la place sous cette voiture", "Ressorts et amortisseurs un peu plus durs pour ne pas taper", "Moins de roulis"],
                 note: "Trop bas, la voiture touche le sol sur les bosses. Commence doucement.",
                 ops: cat(vec![both_add(s, "ROD_LENGTH", -0.02), both_scale(s, "SPRING_RATE", 1.20), both_scale(s, "DAMP_BUMP", 1.15),
                     both_scale(s, "DAMP_REBOUND", 1.15), both_scale(s, "DAMP_FAST_BUMP", 1.10), both_scale(s, "DAMP_FAST_REBOUND", 1.10), arb(1.2)]),
@@ -1200,15 +1205,15 @@ pub fn guided() -> &'static Vec<Guided> {
             Guided {
                 id: "antiroll", name: "Moins de roulis", tag: "Suspensions",
                 tagline: "La caisse penche moins en virage, sans changer la hauteur.",
-                effects: &["Penche beaucoup moins", "Direction plus directe", "Un peu moins confortable"],
-                note: "",
+                effects: &["Barres antiroulis et ressorts plus durs", "Direction plus directe", "Un peu moins à l'aise sur les bosses"],
+                note: "Pour une route bosselée, prends plutôt « Plus souple ».",
                 ops: cat(vec![arb(1.5), both_scale(s, "SPRING_RATE", 1.15), both_scale(s, "DAMP_BUMP", 1.10), both_scale(s, "DAMP_REBOUND", 1.15)]),
             },
             Guided {
                 id: "soft", name: "Plus souple", tag: "Suspensions",
                 tagline: "Encaisse mieux les bosses et les vibreurs.",
-                effects: &["Suspension plus souple", "Meilleure adhérence sur sol bosselé", "Plus de roulis"],
-                note: "",
+                effects: &["Ressorts et amortisseurs plus souples", "Caisse 1 cm plus haute", "Meilleure adhérence sur sol bosselé", "La voiture penche plus en virage"],
+                note: "Bien pour les routes de montagne et les vibreurs.",
                 ops: cat(vec![both_scale(s, "SPRING_RATE", 0.80), both_scale(s, "DAMP_BUMP", 0.85), both_scale(s, "DAMP_REBOUND", 0.85),
                     both_scale(s, "DAMP_FAST_BUMP", 0.9), both_scale(s, "DAMP_FAST_REBOUND", 0.9), arb(0.75), both_add(s, "ROD_LENGTH", 0.01)]),
             },
@@ -1229,14 +1234,14 @@ pub fn guided() -> &'static Vec<Guided> {
                 id: "stable", name: "Plus stable", tag: "Équilibre",
                 tagline: "L'arrière décroche moins. Utile si la voiture part en tête-à-queue.",
                 effects: &["Arrière plus planté", "Freinage plus stable", "Un peu plus de sous-virage"],
-                note: "Le résultat dépend de chaque voiture.",
+                note: "Le résultat dépend de chaque voiture. Elle tournera un peu moins : c'est le prix de la stabilité.",
                 ops: vec![scale(s, "ARB", "REAR", 0.80), scale(s, "ARB", "FRONT", 1.10), add("brakes.ini", "DATA", "FRONT_SHARE", 0.02, Some(0.85))],
             },
             Guided {
                 id: "grip", name: "Plus de grip", tag: "Pneus",
                 tagline: "Plus d'adhérence en virage, à l'accélération et au freinage.",
                 effects: &["Plus d'adhérence partout", "Plus facile à conduire"],
-                note: "On s'éloigne de la physique d'origine.",
+                note: "On s'éloigne du comportement d'origine : la voiture devient plus facile qu'en vrai.",
                 ops: cat(vec![both_scale("tyres.ini", "DY0", 1.08), both_scale("tyres.ini", "DX0", 1.08)]),
             },
             Guided {
@@ -1250,14 +1255,14 @@ pub fn guided() -> &'static Vec<Guided> {
                 id: "power", name: "Plus de puissance", tag: "Moteur",
                 tagline: "Le moteur pousse plus fort sur toute la plage.",
                 effects: &["Environ 15 % de puissance en plus"],
-                note: "Moteur atmo : comme une préparation (admission, échappement, arbre à cames), sans turbo. Sur une turbo, c'est la courbe hors turbo qui est multipliée. Pour poser un turbo : onglet Réglages, carte « Suralimentation ».",
+                note: "Pas besoin de turbo : c'est comme une préparation moteur. Pour poser un turbo ou changer sa pression : Atelier › Moteur, carte « Turbo ». Avec beaucoup de puissance en plus, ajoute aussi « Pneus qui chauffent moins ».",
                 ops: vec![Op::ScaleLut { file: None, factor: 1.15 }],
             },
             Guided {
                 id: "light", name: "Plus légère", tag: "Poids",
                 tagline: "Moins de kilos : accélère, freine et tourne mieux.",
                 effects: &["Environ 10 % de poids en moins"],
-                note: "",
+                note: "Si elle se met à sauter sur les bosses, ajoute un peu de « Plus souple ».",
                 ops: vec![scale("car.ini", "BASIC", "TOTALMASS", 0.90)],
             },
             Guided {
@@ -1270,7 +1275,7 @@ pub fn guided() -> &'static Vec<Guided> {
             Guided {
                 id: "drift", name: "Drift", tag: "Drift",
                 tagline: "L'arrière glisse plus facilement, avec un peu plus de puissance.",
-                effects: &["Moins de grip arrière", "Différentiel plus bloqué", "Puissance en hausse"],
+                effects: &["Moins de grip à l'arrière", "Différentiel plus bloqué : les deux roues arrière poussent ensemble", "Environ 20 % de puissance en plus"],
                 note: "À ajuster selon la voiture. Peu d'effet sur une traction.",
                 ops: vec![
                     scale("tyres.ini", "REAR", "DY0", 0.88), scale("tyres.ini", "REAR", "DX0", 0.95), scale(s, "ARB", "REAR", 1.40),
@@ -1300,6 +1305,8 @@ pub struct OpsResult {
     pub edits: Edits,
     pub changes: Vec<Value>,
     pub skipped: Vec<String>,
+    /// reglages arretes a la limite de la voiture (objectifs)
+    pub limited: Vec<String>,
 }
 
 /// stack=false : calcule depuis l'origine (resultat identique si on recommence).
@@ -1392,7 +1399,7 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
         }
     }
     let changes = diff_changes(base, &cur_edits, &new)?;
-    Ok(OpsResult { edits: new, changes, skipped })
+    Ok(OpsResult { edits: new, changes, skipped, limited: vec![] })
 }
 
 fn diff_changes(base: &Files, cur_edits: &Edits, new: &Edits) -> R<Vec<Value>> {
@@ -1523,7 +1530,7 @@ pub fn drive_swap(base: &Files, cur: &Edits, target: &str, front: f64) -> R<OpsR
         }
     }
     let changes = diff_changes(base, cur, &new)?;
-    Ok(OpsResult { edits: new, changes, skipped })
+    Ok(OpsResult { edits: new, changes, skipped, limited: vec![] })
 }
 
 /// Valeurs d'un turbo ajoute sur un moteur atmo (meme format que les voitures Kunos).
@@ -1609,7 +1616,7 @@ pub fn turbo_edit(base: &Files, cur: &Edits, mode: &str, boost: f64, ref_rpm: f6
         _ => return Err("action turbo inconnue".into()),
     }
     let changes = diff_changes(base, cur, &new)?;
-    Ok(OpsResult { edits: new, changes, skipped })
+    Ok(OpsResult { edits: new, changes, skipped, limited: vec![] })
 }
 
 /// Sorties d'echappement lues dans flames.ini (position, direction) : sert a placer la fumee.
@@ -1643,9 +1650,121 @@ pub fn apply_guided(base: &Files, edits: &Edits, id: &str, level: &Value) -> R<O
             m
         }
     };
-    let mut r = apply_ops(base, edits, &expand_tyres(base, &g.ops), mult, false)?;
+    let ops = expand_tyres(base, &g.ops);
+    let mut r = apply_ops(base, edits, &ops, mult, false)?;
+    hold_limits(base, edits, &ops, mult, &mut r)?;
     fit_menu(base, &mut r)?;
     Ok(r)
+}
+
+/// Valeur visee par une operation a une intensite donnee, sans limite
+fn op_target(b: f64, o: &Op, m: f64) -> Option<f64> {
+    let Op::Ini { kind, factor, delta, value, min, max, .. } = o else { return None };
+    let x = match (kind.as_str(), value) {
+        ("scale", _) => b * (1.0 + (factor - 1.0) * m),
+        ("add", _) => b + delta * m,
+        ("set", Some(SetVal::Num(n))) => b + (n - b) * m.clamp(0.0, 1.0),
+        _ => return None,
+    };
+    Some(x.min(max.unwrap_or(f64::MAX)).max(min.unwrap_or(f64::MIN)))
+}
+
+const GRIP_CURVE: (f64, f64, f64, f64) = (0.7, 0.85, 1.15, 1.35);
+
+/// Un objectif ne sort jamais de ce que la voiture supporte : zone conseillee jusqu'a 100 %, limite absolue au-dela.
+fn hold_limits(base: &Files, cur: &Edits, ops: &[Op], mult: f64, r: &mut OpsResult) -> R<()> {
+    let soft = mult.abs() <= 1.0 + 1e-9;
+    let labels = friendly_labels(base);
+    let mut told: Vec<String> = vec![];
+    for o in ops {
+        match o {
+            Op::Ini { kind, file, sec, key, .. } => {
+                let soft = soft && kind != "set"; // valeur voulue (blocage du drift) : seule la limite absolue compte
+                let Some(f) = resolve(base, file) else { continue };
+                let (su, ku) = (sec.to_uppercase(), key.to_uppercase());
+                let Some(v0) = get_value(base, &f, &su, &ku) else { continue };
+                let Some(b) = num(&v0) else { continue };
+                // le menu de carrossage du jeu suit le carrossage pose, pas plus
+                let camber = f.eq_ignore_ascii_case("setup.ini").then(|| match su.as_str() { "CAMBER_LF" | "CAMBER_RF" => Some("FRONT"), "CAMBER_LR" | "CAMBER_RR" => Some("REAR"), _ => None }).flatten();
+                let l = match camber {
+                    Some(ax) => crate::limits::limits(base, ax, "STATIC_CAMBER").zip(get_value(base, "suspensions.ini", ax, "STATIC_CAMBER").and_then(|v| num(&v))).map(|(l, c)| crate::limits::Lim { min: b + l.min - c, lo: b + l.lo - c, hi: b + l.hi - c, max: b + l.max - c }),
+                    None => crate::limits::field_limits(base, &f, &su, &ku),
+                };
+                let (Some(l), Some(x)) = (l, op_target(b, o, mult)) else { continue };
+                let (a, z) = if soft { (l.lo, l.hi) } else { (l.min, l.max) };
+                let n = x.clamp(a.min(b), z.max(b));
+                if (n - x).abs() <= x.abs() * 1e-6 + 1e-9 {
+                    continue;
+                }
+                r.edits.set(&f, &su, &ku, &fmt_scaled(&v0, n));
+                // pneus : une seule ligne par essieu, pas une par gomme
+                let tyre = if f.eq_ignore_ascii_case("tyres.ini") { tyre_kind(&su) } else { None };
+                if let Some(t) = tyre {
+                    let what = match ku.as_str() { "FRICTION_K" => "chauffe", "DX0" | "DX_REF" => "grip en ligne droite", _ => "grip en virage" };
+                    told.push(format!("Pneus {} · {what} : arrêté à {} % de l'origine, plus loin {}", if t.ends_with("FRONT") { "avant" } else { "arrière" }, fmt0(n / b * 100.0), crate::limits::effect(&ku, x > n)));
+                } else if camber.is_none() {
+                    if let Some(name) = labels.get(&(f.clone(), su.clone(), ku.clone())) {
+                        told.push(format!("{name} : arrêté à {}, plus loin {}", fmt_scaled(&v0, n).replace('.', ","), crate::limits::effect(&ku, x > n)));
+                    }
+                }
+            }
+            Op::ScaleLut { file: Some(c), factor } => {
+                let (a, z) = if soft { (GRIP_CURVE.1, GRIP_CURVE.2) } else { (GRIP_CURVE.0, GRIP_CURVE.3) };
+                let x = 1.0 + (factor - 1.0) * mult;
+                if let Some(c) = resolve(base, c).filter(|_| x < a || x > z) {
+                    r.edits.set_scale(&c, x.clamp(a, z));
+                    told.push("Courbe de grip des pneus : arrêtée à la limite".into());
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    told.retain(|t| seen.insert(t.clone()));
+    if !told.is_empty() {
+        r.changes = diff_changes(base, cur, &r.edits)?;
+    }
+    r.limited = told;
+    Ok(())
+}
+
+/// Pour chaque objectif, l'intensite (en %) qui reste dans la zone conseillee de cette voiture. null : rien a regler dessus.
+pub fn guided_ranges(base: &Files) -> Value {
+    let mut out = serde_json::Map::new();
+    for g in guided() {
+        let ops = expand_tyres(base, &g.ops);
+        let mut any = false;
+        let mut tests: Vec<Box<dyn Fn(f64) -> bool>> = vec![];
+        for o in &ops {
+            match o {
+                Op::Ini { kind, file, sec, key, .. } => {
+                    let Some(b) = resolve(base, file).and_then(|f| get_value(base, &f, sec, key)).and_then(|v| num(&v)) else { continue };
+                    if file == "setup.ini" {
+                        continue;
+                    }
+                    // 0 multiplie par ce qu'on veut reste 0
+                    any |= op_target(b, o, 1.0).map_or(false, |x| (x - b).abs() > 1e-12);
+                    if let Some(l) = crate::limits::field_limits(base, file, sec, key).filter(|_| kind != "set") {
+                        let (a, z, o) = (l.lo.min(b), l.hi.max(b), o.clone());
+                        let e = (z - a).abs() * 1e-6;
+                        tests.push(Box::new(move |m| op_target(b, &o, m).map_or(true, |x| x >= a - e && x <= z + e)));
+                    }
+                }
+                Op::ScaleLut { file, factor } => {
+                    if file.as_ref().map_or_else(|| power_file(base), |f| resolve(base, f)).is_none() {
+                        continue;
+                    }
+                    any = true;
+                    let (f, (a, z)) = (*factor, if file.is_some() { (GRIP_CURVE.1, GRIP_CURVE.2) } else { (0.7, 1.3) });
+                    tests.push(Box::new(move |m| (a - 1e-9..=z + 1e-9).contains(&(1.0 + (f - 1.0) * m))));
+                }
+                _ => {}
+            }
+        }
+        let reach = |dir: f64, max: i32| (1..=max / 5).take_while(|k| tests.iter().all(|t| t(dir * *k as f64 * 0.05))).last().unwrap_or(0) * 5;
+        out.insert(g.id.into(), if any { json!([-reach(-1.0, 100), reach(1.0, 300)]) } else { Value::Null });
+    }
+    Value::Object(out)
 }
 
 /// Le menu de reglages du jeu suit les valeurs posees par l'app
@@ -2119,6 +2238,21 @@ pub fn turbo_factor(tb: &[Turbo], rpm: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn objectives_stay_inside_the_car_limits() {
+        let mut f = Files::new();
+        f.insert("suspensions.ini".into(), b"[ARB]\r\nFRONT=20000\r\nREAR=10000\r\n[FRONT]\r\nSPRING_RATE=50000\r\nROD_LENGTH=0.080\r\nPACKER_RANGE=0.05\r\n[REAR]\r\nSPRING_RATE=40000\r\nROD_LENGTH=0.080\r\nPACKER_RANGE=0.05\r\n".to_vec());
+        let v = |r: &OpsResult| num(&r.edits.ini["suspensions.ini"]["FRONT"]["ROD_LENGTH"]).unwrap();
+        let r = apply_guided(&f, &Edits::default(), "lower", &json!(1.0)).unwrap();
+        assert!((v(&r) - 0.0675).abs() < 1e-6 && r.limited.len() == 2, "{:?}", r.limited);
+        let r = apply_guided(&f, &Edits::default(), "lower", &json!(3.0)).unwrap();
+        assert!((v(&r) - 0.0613).abs() < 1e-3, "{}", v(&r));
+        assert!(apply_guided(&f, &Edits::default(), "lower", &json!(0.5)).unwrap().limited.is_empty());
+        let g = guided_ranges(&f);
+        assert_eq!(g["lower"], json!([-100, 60]));
+        assert!(g["heat"].is_null());
+    }
+
     #[test]
     fn ini_roundtrip() {
         let t = "[DATA]\r\nMAX_TORQUE=3000 ; nm\r\nFRONT_SHARE = 0.6\r\n";

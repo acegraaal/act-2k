@@ -71,10 +71,24 @@ pub fn field_limits(files: &Files, file: &str, sec: &str, key: &str) -> Option<L
         return limits(files, sec, key);
     }
     let b = num(&get_value(files, file, sec, key)?)?;
+    let (k, su) = (key.to_uppercase(), sec.to_uppercase());
+    if f == "drivetrain.ini" && matches!(su.as_str(), "DIFFERENTIAL" | "AWD") {
+        // blocages de 0 a 1 (certains mods les ecrivent en %), part avant toujours en %
+        let u = if k == "FRONT_SHARE" || b > 1.5 { 100.0 } else { 1.0 };
+        let span = |a: f64, c: f64, top: f64| Lim { min: 0.0, lo: (((b / u - a).max(0.0) * 1e4).round() / 1e4) * u, hi: (((b / u + c).min(top) * 1e4).round() / 1e4) * u, max: top * u };
+        return match k.as_str() {
+            "FRONT_SHARE" => Some(Lim { max: 95.0_f64.max(b), ..span(0.15, 0.15, 0.95) }),
+            _ if k.ends_with("PRELOAD") => (b > 0.0).then(|| ratio(b, 0.0, 0.4, 2.0, 5.0)),
+            _ if k.ends_with("POWER") || k.ends_with("COAST") => Some(span(0.25, 0.35, 1.0)).filter(|_| (0.0..=u).contains(&b)),
+            _ => None,
+        };
+    }
+    if k == "DEFAULT_TURBO_ADJUSTMENT" {
+        return (0.0..=1.0).contains(&b).then(|| Lim { min: 0.0, lo: (b - 0.5).max(0.0), hi: 1.0, max: 1.0 });
+    }
     if !(b > 0.0) {
         return None;
     }
-    let k = key.to_uppercase();
     let l = match (f.as_str(), k.as_str()) {
         ("car.ini", "TOTALMASS") => ratio(b, 0.6, 0.75, 1.25, 1.6),
         ("engine.ini", "LIMITER") => ratio(b, 0.7, 0.85, 1.15, 1.3),
@@ -102,6 +116,9 @@ pub fn field_limits(files: &Files, file: &str, sec: &str, key: &str) -> Option<L
             l
         }
         ("tyres.ini", "RATE") => ratio(b, 0.6, 0.8, 1.25, 1.6),
+        ("tyres.ini", "FRICTION_K") => ratio(b, 0.4, 0.6, 1.1, 1.3),
+        ("engine.ini", "MAX_BOOST" | "WASTEGATE") => ratio(b, 0.4, 0.7, 1.35, 1.8),
+        ("drivetrain.ini", g) if g.starts_with("GEAR_") => ratio(b, 0.7, 0.85, 1.18, 1.4),
         ("drivetrain.ini", "FINAL") => ratio(b, 0.6, 0.8, 1.3, 1.6),
         _ => return None,
     };
@@ -142,6 +159,24 @@ pub fn effect(key: &str, high: bool) -> &'static str {
         ("WIDTH" | "RADIUS", _) => "la roue ne correspond plus au modèle 3D",
         ("PRESSURE_STATIC", true) => "le pneu touche moins le sol et glisse",
         ("PRESSURE_STATIC", false) => "le pneu s'écrase et chauffe",
+        ("TOTALMASS", false) => "la voiture devient trop légère pour ses suspensions et saute",
+        ("AWD_SHARE", true) => "elle tire tout droit comme une traction",
+        ("AWD_SHARE", false) => "l'arrière part comme sur une propulsion",
+        ("MINIMUM", _) => "le ralenti n'a plus rien de normal",
+        ("INERTIA", true) => "le moteur monte très lentement en régime",
+        ("INERTIA", false) => "le régime s'affole au moindre coup d'accélérateur",
+        ("HANDBRAKE_TORQUE", true) => "l'arrière bloque d'un coup",
+        ("HANDBRAKE_TORQUE", false) => "le frein à main ne sert plus à rien",
+        ("RATE", true) => "le pneu devient dur comme du bois et la voiture saute",
+        ("RATE", false) => "le pneu s'écrase et la voiture flotte",
+        ("FRICTION_K", true) => "les pneus surchauffent tout de suite",
+        ("FRICTION_K", false) => "les pneus restent froids et accrochent moins",
+        ("MAX_BOOST" | "WASTEGATE", true) => "la puissance arrive d'un coup et les pneus ne suivent plus",
+        ("MAX_BOOST" | "WASTEGATE", false) => "le turbo ne pousse presque plus",
+        (g, true) if g.starts_with("GEAR_") => "cette vitesse est trop courte, tu changes tout de suite",
+        (g, false) if g.starts_with("GEAR_") => "cette vitesse est trop longue, le moteur tombe à bas régime",
+        (d, true) if d.ends_with("POWER") || d.ends_with("COAST") || d.ends_with("PRELOAD") => "la voiture tourne beaucoup moins",
+        (d, false) if d.ends_with("POWER") || d.ends_with("COAST") || d.ends_with("PRELOAD") => "une roue peut patiner toute seule",
         ("FINAL", true) => "les vitesses sont trop courtes",
         ("FINAL", false) => "les vitesses sont trop longues, elle n'accélère plus",
         _ => "la voiture devient instable",
@@ -181,8 +216,9 @@ pub fn warnings(base: &Files, files: &Files) -> Vec<String> {
         if (a - b).abs() < 1e-9 {
             continue;
         }
-        let high = a > l.max + 1e-9;
-        if high || a < l.min - 1e-9 {
+        let tol = (l.max - l.min) * 2e-3; // l'arrondi d'ecriture n'est pas un depassement
+        let high = a > l.max + tol;
+        if high || a < l.min - tol {
             out.push(format!("{name} {} : {}. Conseillé pour cette voiture : {} à {}.", if high { "trop haut" } else { "trop bas" }, effect(k, high), fr(l.lo, ""), fr(l.hi, unit)));
         }
     }
