@@ -679,8 +679,8 @@ fn help(key: &str) -> &'static str {
         "CAMBER_MIN" => "Carrossage le plus négatif que tu peux choisir dans le menu Réglages du jeu. L'app l'élargit toute seule si ton carrossage de base dépasse.",
         "CAMBER_MAX" => "Carrossage le plus positif que tu peux choisir dans le menu Réglages du jeu.",
         "BUMP_STOP_RATE" => "Raideur de la butée en fin de course de suspension.",
-        "DY0" => "Grip latéral de la gomme (en virage).",
-        "DX0" => "Grip longitudinal de la gomme (accélération et freinage).",
+        "DY0" | "DY_REF" => "Grip latéral de la gomme (en virage).",
+        "DX0" | "DX_REF" => "Grip longitudinal de la gomme (accélération et freinage).",
         "WIDTH" => "Largeur du pneu, en mètres.",
         "RADIUS" => "Rayon du pneu, en mètres. Plus grand : plus de vitesse pour le même régime.",
         "RATE" => "Raideur verticale du pneu.",
@@ -746,7 +746,7 @@ fn q(label: &str, file: &str, sec: &str, key: &str, unit: &str) -> Field {
 pub fn default_compound(files: &Files) -> String {
     let i = get_value(files, "tyres.ini", "COMPOUND_DEFAULT", "INDEX").and_then(|v| num(&v)).unwrap_or(0.0) as i64;
     let s = format!("_{i}");
-    let has = |a: &str| get_value(files, "tyres.ini", &format!("{a}{s}"), "DY0").is_some();
+    let has = |a: &str| get_value(files, "tyres.ini", &format!("{a}{s}"), "RADIUS").is_some();
     if i > 0 && has("FRONT") && has("REAR") { s } else { String::new() }
 }
 
@@ -761,13 +761,41 @@ fn tyre_kind(sec: &str) -> Option<String> {
     ["FRONT", "REAR", "THERMAL_FRONT", "THERMAL_REAR"].contains(&k).then(|| k.to_string())
 }
 
+/// Cle de grip lue par le jeu. Pneus version 10 : DY_REF / DX_REF, et DY0 / DX0 ne servent plus a rien.
+pub fn grip_key(files: &Files, sec: &str, lateral: bool) -> &'static str {
+    let (r, o) = if lateral { ("DY_REF", "DY0") } else { ("DX_REF", "DX0") };
+    let v = get_value(files, "tyres.ini", "HEADER", "VERSION").and_then(|v| num(&v)).unwrap_or(10.0);
+    let has = |k: &str| get_value(files, "tyres.ini", sec, k).is_some();
+    if has(r) && (v >= 8.0 || !has(o)) { r } else { o }
+}
+
+/// Courbe de grip (DY_CURVE / DX_CURVE) : quand elle existe, le jeu la lit a la place du chiffre
+pub fn grip_curve(files: &Files, sec: &str, lateral: bool) -> Option<String> {
+    let n = get_value(files, "tyres.ini", sec, if lateral { "DY_CURVE" } else { "DX_CURVE" })?;
+    resolve(files, py_strip(&n)).filter(|f| f.to_lowercase().ends_with(".lut"))
+}
+
+/// Les deux ecritures du meme grip : ancienne et actuelle
+fn grip_pair(key: &str) -> Option<(&'static str, bool)> {
+    match key.to_uppercase().as_str() {
+        "DY0" => Some(("DY_REF", true)),
+        "DY_REF" => Some(("DY0", true)),
+        "DX0" => Some(("DX_REF", false)),
+        "DX_REF" => Some(("DX0", false)),
+        _ => None,
+    }
+}
+
 /// Meme reglage sur les autres gommes de la voiture : sinon il ne marche qu'avec une seule gomme
-pub fn tyre_twins(files: &Files, f: &Field) -> Vec<(String, String)> {
+pub fn tyre_twins(files: &Files, f: &Field) -> Vec<(String, String, String)> {
     if !f.file.eq_ignore_ascii_case("tyres.ini") {
         return vec![];
     }
     let Some(k) = tyre_kind(&f.sec) else { return vec![] };
-    compounds(files, &k, &f.key).into_iter().filter(|(s, _)| !s.eq_ignore_ascii_case(&f.sec)).collect()
+    let me = f.key.to_uppercase();
+    std::iter::once(me.clone()).chain(grip_pair(&me).map(|p| p.0.to_string()))
+        .flat_map(|key| compounds(files, &k, &key).into_iter().map(move |(s, v)| (s, v, key.clone())))
+        .filter(|(s, _, key)| !(s.eq_ignore_ascii_case(&f.sec) && *key == me)).collect()
 }
 
 /// Un reglage de pneus ecrit pour FRONT / REAR vaut pour toutes les gommes de la voiture
@@ -775,20 +803,50 @@ pub fn expand_tyres(base: &Files, ops: &[Op]) -> Vec<Op> {
     let sec_of = |o: &Op| match o { Op::Ini { file, sec, key, .. } if file.eq_ignore_ascii_case("tyres.ini") => Some((sec.to_uppercase(), key.to_uppercase())), _ => None };
     let known: Vec<(String, String)> = ops.iter().filter_map(sec_of).collect();
     let mut out = vec![];
+    let mut curves: Vec<(String, String, f64)> = vec![]; // fichier, essieu, facteur
     for o in ops {
-        out.push(o.clone());
-        let Some((s, k)) = sec_of(o) else { continue };
+        let Some((s, k)) = sec_of(o) else { out.push(o.clone()); continue };
         if tyre_kind(&s).as_deref() != Some(s.as_str()) {
+            out.push(o.clone());
             continue;
         }
-        for (s2, _) in compounds(base, &s, &k) {
-            if s2 != s && !known.contains(&(s2.clone(), k.clone())) {
-                let mut n = o.clone();
-                if let Op::Ini { sec, .. } = &mut n {
-                    *sec = s2;
+        let ratio = match o { Op::Ini { kind, factor, .. } if kind == "scale" => Some(*factor), _ => None };
+        let pair = grip_pair(&k).filter(|_| ratio.is_some());
+        // la cle demandee n'existe pas ici mais son equivalent si : rien a signaler comme absent
+        if get_value(base, "tyres.ini", &s, &k).is_some() || pair.map_or(true, |p| get_value(base, "tyres.ini", &s, p.0).is_none()) {
+            out.push(o.clone());
+        }
+        for key in std::iter::once(k.clone()).chain(pair.map(|p| p.0.to_string())) {
+            for (s2, _) in compounds(base, &s, &key) {
+                if (s2 != s || key != k) && !known.contains(&(s2.clone(), key.clone())) {
+                    let mut n = o.clone();
+                    if let Op::Ini { sec, key: kk, .. } = &mut n {
+                        *sec = s2;
+                        *kk = key.clone();
+                    }
+                    out.push(n);
                 }
-                out.push(n);
             }
+        }
+        if let (Some((_, lat)), Some(f)) = (pair, ratio) {
+            for n in std::iter::once(s.clone()).chain((1..=9).map(|n| format!("{s}_{n}"))) {
+                if let Some(c) = grip_curve(base, &n, lat) {
+                    if !curves.iter().any(|x| x.0 == c && x.1 == s) {
+                        curves.push((c, s.clone(), f));
+                    }
+                }
+            }
+        }
+    }
+    // une courbe partagee avant / arriere ne bouge que si les deux essieux demandent la meme chose
+    let shared = |c: &str| ["FRONT", "REAR"].iter().all(|a| std::iter::once(a.to_string()).chain((1..=9).map(|n| format!("{a}_{n}"))).any(|s| [true, false].iter().any(|l| grip_curve(base, &s, *l).as_deref() == Some(c))));
+    let mut done: Vec<String> = vec![];
+    for (c, _, f) in &curves {
+        let same: Vec<f64> = curves.iter().filter(|x| x.0 == *c).map(|x| x.2).collect();
+        let ok = if shared(c) { same.len() > 1 && same.iter().all(|x| x == f) } else { true };
+        if ok && !done.contains(c) {
+            done.push(c.clone());
+            out.push(Op::ScaleLut { file: Some(c.clone()), factor: *f });
         }
     }
     out
@@ -858,8 +916,13 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         p.help = format!("Pression au départ, pneus froids. Elle monte en roulant : le but est d'arriver près de la pression idéale une fois chaud{}. Trop basse : le pneu s'écrase et chauffe. Trop haute : il touche moins le sol et glisse.\n\nDans le jeu, repars du réglage par défaut, sinon un ancien réglage enregistré garde l'ancienne pression.",
             get_value(files, "tyres.ini", axle, "PRESSURE_IDEAL").map(|v| format!(" ({v} psi sur cette voiture)")).unwrap_or_default());
         tyres.push(p);
-        tyres.push(q(&format!("{name} · grip latéral"), "tyres.ini", axle, "DY0", ""));
-        tyres.push(q(&format!("{name} · grip longitudinal"), "tyres.ini", axle, "DX0", ""));
+        // une courbe de grip remplace le chiffre : le regler ici ne ferait rien dans le jeu
+        if grip_curve(files, axle, true).is_none() {
+            tyres.push(q(&format!("{name} · grip latéral"), "tyres.ini", axle, grip_key(files, axle, true), ""));
+        }
+        if grip_curve(files, axle, false).is_none() {
+            tyres.push(q(&format!("{name} · grip longitudinal"), "tyres.ini", axle, grip_key(files, axle, false), ""));
+        }
         tyres.push(q(&format!("{name} · largeur"), "tyres.ini", axle, "WIDTH", "m"));
         tyres.push(q(&format!("{name} · rayon"), "tyres.ini", axle, "RADIUS", "m"));
         tyres.push(q(&format!("{name} · raideur"), "tyres.ini", axle, "RATE", "N/m"));
@@ -916,7 +979,7 @@ fn friendly_labels(files: &Files) -> IndexMap<(String, String, String), String> 
         for (ax, an) in [("FRONT", "Avant"), ("REAR", "Arrière")] {
             for (sec, name) in compounds(files, ax, "NAME") {
                 let pre = if name.trim().is_empty() { String::new() } else { format!("{} · ", cut(name.trim(), 30)) };
-                for (k, l) in [("DY0", "grip latéral"), ("DX0", "grip longitudinal"), ("WIDTH", "largeur"), ("RADIUS", "rayon"), ("RATE", "raideur"), ("PRESSURE_STATIC", "pression"), ("FRICTION_K", "chauffe en glisse")] {
+                for (k, l) in [("DY_REF", "grip latéral"), ("DX_REF", "grip longitudinal"), ("DY0", "grip latéral (ancien format)"), ("DX0", "grip longitudinal (ancien format)"), ("WIDTH", "largeur"), ("RADIUS", "rayon"), ("RATE", "raideur"), ("PRESSURE_STATIC", "pression"), ("FRICTION_K", "chauffe en glisse")] {
                     let s = if k == "FRICTION_K" { format!("THERMAL_{sec}") } else { sec.clone() };
                     out.entry((tf.clone(), s, k.to_string())).or_insert_with(|| format!("Pneus · {pre}{an} · {l}"));
                 }
@@ -1319,7 +1382,7 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
                 };
                 let v0s = v0.clone().unwrap_or_default();
                 let same = py_strip(&v0s) == py_strip(&newv)
-                    || matches!((num(&v0s), num(&newv)), (Some(a), Some(b)) if (a - b).abs() <= 1e-12 + a.abs() * 1e-8);
+                    || matches!((num(&v0s), num(&newv)), (Some(a), Some(b)) if (a - b).abs() <= 1e-12 + a.abs() * 1e-6);
                 if same {
                     new.remove(&fname, &sec.to_uppercase(), &key.to_uppercase());
                 } else {
@@ -1912,8 +1975,8 @@ pub fn warnings(base: &Files, edits: &Edits) -> R<Vec<String>> {
     };
     chk("car.ini", "BASIC", "TOTALMASS", 0.45, 2.2, "Poids très loin de l'original : la voiture risque de devenir instable.", &mut out);
     for ax in ["FRONT", "REAR"] {
-        chk("tyres.ini", ax, "DY0", 0.6, 1.6, "Grip des pneus très loin de l'original : la voiture ne glissera presque plus, ou plus du tout d'adhérence.", &mut out);
-        chk("tyres.ini", ax, "DX0", 0.6, 1.6, "Grip des pneus très loin de l'original.", &mut out);
+        chk("tyres.ini", ax, grip_key(base, ax, true), 0.6, 1.6, "Grip des pneus très loin de l'original : la voiture ne glissera presque plus, ou plus du tout d'adhérence.", &mut out);
+        chk("tyres.ini", ax, grip_key(base, ax, false), 0.6, 1.6, "Grip des pneus très loin de l'original.", &mut out);
     }
     out.extend(crate::limits::warnings(base, &files));
     out.extend(crate::limits::menu_warnings(base, &files, edits));

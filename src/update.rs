@@ -125,7 +125,7 @@ fn releases_full() -> Result<(Vec<Value>, Option<String>), String> {
             "tag": tag,
             "version": format!("{}.{}.{}", v[0], v[1], v[2]),
             "name": r["name"].as_str().unwrap_or(""),
-            "notes": r["body"].as_str().unwrap_or("").chars().take(6000).collect::<String>(),
+            "notes": public_notes(r["body"].as_str().unwrap_or("")),
             "date": r["published_at"].as_str().unwrap_or("").chars().take(10).collect::<String>(),
             "prerelease": r["prerelease"].as_bool().unwrap_or(false),
             "url": url,
@@ -136,6 +136,11 @@ fn releases_full() -> Result<(Vec<Value>, Option<String>), String> {
     }
     out.sort_by(|a, b| vtuple(b["tag"].as_str().unwrap_or("")).cmp(&vtuple(a["tag"].as_str().unwrap_or(""))));
     Ok((out, pending))
+}
+
+/// Ce qui ne concerne que le gestionnaire du serveur ne s'affiche pas chez tout le monde
+fn public_notes(b: &str) -> String {
+    b.lines().filter(|l| { let l = l.to_lowercase(); !["admin", "modérat", "suspend"].iter().any(|w| l.contains(w)) }).collect::<Vec<_>>().join("\n").chars().take(6000).collect()
 }
 
 /// Une version est obligatoire si ses notes ont une ligne « ! Mise à jour obligatoire »

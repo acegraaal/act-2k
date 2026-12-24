@@ -141,7 +141,7 @@ impl Service {
                 out.insert("seenVersion".into(), Value::String(v.clone()));
             }
         }
-        for k in ["confirmApply", "autoUpdate", "v2", "intro", "news", "sideOff", "presetsOthersOpen", "notifs"] {
+        for k in ["confirmApply", "autoUpdate", "v2", "intro", "v3", "xmas", "sideOff", "presetsOthersOpen", "notifs"] {
             if let Some(Value::Bool(b)) = raw.get(k) {
                 out.insert(k.into(), Value::Bool(*b));
             }
@@ -181,9 +181,15 @@ impl Service {
                 out.insert("updTry".into(), Value::String(v.clone()));
             }
         }
-        if let Some(Value::Object(m)) = raw.get("lastPreset") {
+        if let Some(Value::String(v)) = raw.get("lastCar") {
+            if !v.is_empty() && v.len() <= 300 {
+                out.insert("lastCar".into(), Value::String(v.clone()));
+            }
+        }
+        for key in ["lastPreset", "skin"] {
+            let Some(Value::Object(m)) = raw.get(key) else { continue };
             let m: Map<String, Value> = m.iter().filter(|(k, v)| k.len() <= 300 && v.as_str().map_or(false, |s| !s.is_empty() && s.len() <= 300)).take(5000).map(|(k, v)| (k.clone(), v.clone())).collect();
-            out.insert("lastPreset".into(), Value::Object(m));
+            out.insert(key.into(), Value::Object(m));
         }
         if let Some(Value::String(a)) = raw.get("accent") {
             if a.len() == 7 && a.starts_with('#') && a[1..].chars().all(|c| c.is_ascii_hexdigit()) {
@@ -196,7 +202,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "updTry"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }
@@ -240,7 +246,7 @@ impl Service {
             "guided": guided_list(),
             "levels": ["leger", "normal", "fort"],
             "online": is_online(&self.store), "stash": stash(&self.store).len(),
-            "prefs": self.prefs(), "version": crate::VERSION, "news": news(),
+            "prefs": self.prefs(), "version": crate::VERSION,
             "update_repo": crate::update::repo(),
         }))
     }
@@ -363,6 +369,15 @@ impl Service {
         // chauffe des pneus en glisse, pour chaque gomme
         let heat: Vec<Value> = resolve(&base, "tyres.ini").map(|tf| ["THERMAL_FRONT", "THERMAL_REAR"].iter().flat_map(|k| compounds(&base, k, "FRICTION_K")).filter(|(_, v)| num(v).map_or(false, |x| x > 0.0)).map(|(s, v)| json!({"file": tf, "sec": s, "base": v})).collect()).unwrap_or_default();
         o.insert("heat".into(), json!(heat));
+        // pour le schema de la voiture et le choix de la gomme
+        let gv = |f: &str, sc: &str, k: &str| get_value(&base, f, sc, k).and_then(|v| num(&v)).unwrap_or(0.0);
+        o.insert("geo".into(), json!({"wb": gv("suspensions.ini", "BASIC", "WHEELBASE"), "tf": gv("suspensions.ini", "FRONT", "TRACK"), "tr": gv("suspensions.ini", "REAR", "TRACK"),
+            "cg": gv("suspensions.ini", "BASIC", "CG_LOCATION"), "gears": gv("drivetrain.ini", "GEARS", "COUNT")}));
+        let comp: Vec<Value> = std::iter::once(String::new()).chain((1..=9).map(|n| format!("_{n}"))).filter_map(|sx| get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "RADIUS").map(|_|
+            json!({"name": get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "NAME").unwrap_or_default().trim(), "short": get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "SHORT_NAME").unwrap_or_default().trim(),
+                "fr": gv("tyres.ini", &format!("FRONT{sx}"), "RADIUS"), "rr": gv("tyres.ini", &format!("REAR{sx}"), "RADIUS"), "fw": gv("tyres.ini", &format!("FRONT{sx}"), "WIDTH"), "rw": gv("tyres.ini", &format!("REAR{sx}"), "WIDTH"),
+                "grip": gv("tyres.ini", &format!("REAR{sx}"), grip_key(&base, &format!("REAR{sx}"), true))}))).collect();
+        o.insert("compounds".into(), json!({"file": resolve(&base, "tyres.ini"), "list": comp, "index": get_value(&base, "tyres.ini", "COMPOUND_DEFAULT", "INDEX")}));
         o.insert("traction".into(), json!(get_value(&base, "drivetrain.ini", "TRACTION", "TYPE").unwrap_or_default()));
         Ok(head)
     }
@@ -669,6 +684,48 @@ impl Service {
         Ok(json!({"ok": true}))
     }
 
+    /// (dossier de la voiture, son .kn5 principal)
+    pub fn studio_paths(&mut self, id: &str) -> Option<(PathBuf, PathBuf)> {
+        let i = self.idx(id).ok()?;
+        let dir = self.cars[i].path.clone();
+        let lod = if self.cars[i].unreadable { None } else { self.base(i).ok().and_then(|b| get_value(&b, "lods.ini", "LOD_0", "FILE")) };
+        let f = lod.and_then(|n| crate::kn5::find_ci(&dir, n.trim())).or_else(|| crate::kn5::find_ci(&dir, &format!("{}.kn5", self.cars[i].id))).or_else(|| {
+            // sinon le plus gros modele du dossier
+            fs::read_dir(&dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x.eq_ignore_ascii_case("kn5"))).max_by_key(|p| p.metadata().map(|m| m.len()).unwrap_or(0))
+        });
+        Some((dir.clone(), f.unwrap_or_else(|| dir.join("absent.kn5"))))
+    }
+
+    pub fn api_studio(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let dir = self.cars[i].path.clone();
+        // peintures declarees par le mod pour Content Manager (json tolerant : virgules en trop)
+        let shop = fs::read(dir.join("ui").join("cm_paintshop.json")).map(|t| {
+            let t = regex::Regex::new(r",(\s*[}\]])").unwrap().replace_all(&String::from_utf8_lossy(&t), "$1").into_owned();
+            serde_json::from_str::<Value>(&t).unwrap_or(Value::Null)
+        }).unwrap_or(Value::Null);
+        Ok(json!({"skins": crate::kn5::skins(&dir), "shop": shop}))
+    }
+
+    pub fn api_livery_delete(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        crate::kn5::delete(&self.cars[i].path, &s(b, "skin"))?;
+        Ok(json!({"skins": crate::kn5::skins(&self.cars[i].path)}))
+    }
+
+    /// Acceleration estimee : d'origine et avec les reglages donnes (ou ceux deja appliques)
+    pub fn api_perf(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        let base = self.base(i)?;
+        let e = match b.get("edits") {
+            Some(v) if v.is_object() => Service::edits_arg(b, "edits")?,
+            _ => self.saved_edits(i).0.and_then(|v| sanitize_edits(&v).ok()).unwrap_or_default(),
+        };
+        let (files, _) = build_files(&base, &e)?;
+        Ok(json!({"base": crate::sim::run(&base), "cur": crate::sim::run(&files)}))
+    }
+
     pub fn api_diff(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
         let e = Service::edits_arg(b, "edits")?;
@@ -879,34 +936,6 @@ pub fn resolve_ac_path(store: &Store, arg: Option<&Path>) -> PathBuf {
     ac
 }
 
-/// Nouveautes par version, lues dans CHANGELOG.md (compile dans l'exe).
-/// "+ " = ajout (affiche dans la fenetre de nouveautes), "- " = correctif, securite ou optimisation.
-pub fn news() -> Value {
-    const CL: &str = include_str!("../CHANGELOG.md");
-    let mut out: Vec<Value> = vec![];
-    let mut cur: Option<(String, Vec<String>, usize)> = None;
-    let flush = |c: Option<(String, Vec<String>, usize)>, out: &mut Vec<Value>| {
-        if let Some((v, adds, fixes)) = c {
-            out.push(json!({"version": v, "adds": adds, "fixes": fixes}));
-        }
-    };
-    for line in CL.lines() {
-        let l = line.trim();
-        if let Some(rest) = l.strip_prefix("## [") {
-            flush(cur.take(), &mut out);
-            let v: String = rest.chars().take_while(|c| *c != ']').collect();
-            cur = Some((v, vec![], 0));
-        } else if let Some((_, adds, fixes)) = cur.as_mut() {
-            if let Some(t) = l.strip_prefix("+ ") {
-                adds.push(t.trim().to_string());
-            } else if l.starts_with("- ") {
-                *fixes += 1;
-            }
-        }
-    }
-    flush(cur, &mut out);
-    Value::Array(out)
-}
 
 const SMOKE_START: &str = "; --- AC Car Tuner : fumee diesel (ne pas modifier ce bloc) ---";
 const SMOKE_END: &str = "; --- AC Car Tuner : fin fumee diesel ---";

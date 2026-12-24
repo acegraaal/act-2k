@@ -1,8 +1,15 @@
 # Journal des versions
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
-Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
+Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
+
+## [2.11.0]
+! Mise à jour obligatoire
++ Nouvelle interface, avec une ambiance de Noël.
++ Studio 3D : ta voiture, ses livrées, ses pneus et sa posture. Crée tes propres livrées.
++ Duel : ta version contre l'origine ou contre une autre voiture.
+- Corrections et optimisations.
 
 ## [2.10.3]
 ! Mise à jour obligatoire
@@ -29,7 +36,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 
 ## [2.10.1]
 + Bouton « Remettre la puissance d'origine » à côté de la courbe, et « ↺ Origine » sur chaque carte modifiée (Turbo, Transmission, Suspensions…). Le reste de tes réglages est gardé.
-- Admin : si le serveur est trop ancien pour une fonction (« Indisponible », annonce, maintenance programmée), l'app le dit au lieu d'afficher « Enregistré ».
 
 ## [2.10.0]
 + Onglet « Expérimental » à côté de Presets : rupteur (doux, d'origine ou hard cut), boost par rapport et fumée noire pour les diesels.
@@ -50,7 +56,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 + Comparaison avec un ami : « Demander sa version » et « Envoyer ma version » sur les voitures en version différente, « Demander » ou « Envoyer » sur celles que l'un des deux n'a pas.
 + « Remplacer ma version » quand tu reçois une voiture que tu as déjà. Ton ancienne version est gardée de côté dans le dossier de l'app.
 + Serveur partagé : la map est vérifiée (il l'a ou pas), et un bouton « Rejoindre dans Content Manager » apparaît si tu donnes l'adresse du serveur.
-+ Admin : annonce en bandeau chez tous les joueurs, maintenance programmée avec compte à rebours, et choix entre « Maintenance » et « Momentanément indisponible ».
 - « Version différente » plus fiable : la version d'origine et la version avec réglages appliqués sont comparées toutes les deux, donc deux potes avec la même voiture et le même preset ne sont plus vus comme différents.
 
 ## [2.8.1]
@@ -76,14 +81,12 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Envois et réceptions de voitures plus rapides par le même chemin, avec reprise automatique sur l'adresse habituelle en cas de coupure.
 
 ## [2.5.2]
-- Si le système d'amis est en maintenance au moment où tu ouvres « Amis », l'écran de maintenance s'affiche au lieu d'un chargement sans fin, et tout revient tout seul à la fin.
 
 ## [2.5.1]
 + Gestionnaire de presets : tous tes presets rangés par voiture, recherche, export et suppression en lot.
 + Sur chaque voiture, ses presets d'abord. Ceux créés sur d'autres voitures sont rangés à part, et ceux en valeurs exactes n'y apparaissent plus.
 - Les valeurs adaptées d'un preset sont arrondies proprement (7106 tr/min au lieu de 7106.060606).
 - Amis beaucoup plus réactifs : la connexion au serveur reste ouverte au lieu d'être refaite à chaque action.
-- La maintenance et les fonctions coupées par l'admin s'affichent tout de suite chez tous les joueurs, et disparaissent dès la fin.
 
 ## [2.5.0]
 + Tout arrive en direct : messages, demandes d'ami, envois de voitures. Plus besoin d'attendre ou de recharger.
@@ -97,8 +100,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Un mauvais mot de passe ne te déconnecte plus.
 
 ## [2.4.1]
-+ Cliquer sur un joueur trouvé par la recherche ouvre sa fiche avec un bouton « Ajouter en ami ». Même bouton dans la fiche joueur de l'admin.
-- On quitte bien l'admin, les transferts et « Mon compte » : bouton Fermer, onglets Messages/Amis, bouton Amis du haut, ou nouveau clic sur l'icône.
 
 ## [2.4.0]
 + Tu peux changer de pseudo dans « Mon compte » (une fois tous les 7 jours). Tes amis, messages et groupes suivent.
@@ -108,7 +109,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 ## [2.3.0]
 + Amis : nouvel onglet Messages avec toutes tes discussions (privées et groupes) triées par dernier message, avec aperçu et non-lus. L'onglet Amis regroupe l'ajout et les demandes.
 + Bouton « Envoyer à un ami » sur la page de chaque voiture.
-+ Panel admin refait : vue d'ensemble, joueurs avec fiche détaillée, fonctions et limites, maintenance avec aperçu, envois.
 - Un message ou un preset ne peut plus apparaître en double.
 - Connexion et ouverture des Amis bien plus rapides : une seule requête, plus de liste qui bouge après quelques secondes.
 
@@ -117,7 +117,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 + Réception : installer directement dans AC ou enregistrer le zip où tu veux. Le fichier est supprimé du serveur dès qu'il est reçu.
 + Nouvel onglet Transferts : envois et réceptions en cours avec vitesse et temps restant, annulation, envois en attente et historique.
 + Groupes : crée un groupe, invite tes amis (ils doivent accepter), discute et partagez des presets.
-+ Écran de maintenance quand le système d'amis est en pause.
 - Envoi et réception reprennent tout seuls après une coupure de connexion. Le zip est vérifié avant installation.
 
 ## [2.1.0]

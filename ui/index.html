@@ -486,18 +486,7 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 .prow:last-child{border-bottom:0}
 .prow .l{flex:1}
 .prow .l small{display:block;color:var(--muted)}
-.whatsnew{width:520px;max-width:92vw;padding:28px 30px 20px;animation:wnpop .45s var(--ease)}
-.whatsnew .ico{width:58px;height:58px;margin:0 auto 14px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-t);animation:float 3s ease-in-out infinite}
-.whatsnew .ico img{width:40px;height:40px}
-.whatsnew h2{margin:0 0 4px;font-size:20px;font-weight:650;text-align:center}
-.whatsnew .sub{text-align:center;color:var(--text2);margin:0 0 16px}
-.whatsnew ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-height:46vh;overflow:auto}
-.whatsnew li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--panel2);line-height:1.5;opacity:0;animation:wnin .4s var(--ease) forwards}
-.whatsnew li .k{flex:none;font-size:11px;font-weight:650;padding:2px 7px;border-radius:6px;margin-top:2px;background:var(--accent-soft);color:var(--accent-t)}
-.whatsnew li.fix .k{background:var(--panel3);color:var(--text2)}
-.whatsnew .ma{margin-top:16px}
 @keyframes wnpop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
-@keyframes wnin{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
 .intro{width:560px;max-width:92vw;text-align:center;padding:30px 34px 22px}
 .intro .ico{width:64px;height:64px;margin:4px auto 16px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-t);animation:float 3s ease-in-out infinite}
 .intro .ico svg{width:32px;height:32px}
@@ -782,24 +771,222 @@ input[type=checkbox],input[type=radio]{width:auto!important;min-width:0!importan
 @keyframes tout{to{opacity:0;transform:translateX(24px)}}
 .drop{position:fixed;inset:0;z-index:90;background:rgba(5,8,12,.7);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;pointer-events:none}
 .drop div{border:2px dashed var(--accent);border-radius:18px;padding:46px 70px;font-size:18px;font-weight:600;background:var(--panel);color:var(--accent-t);animation:pop .2s var(--ease)}
-:root[data-theme=light] .badge{background:#8e96a3}
+:root[data-theme=light] .badge:has(img){background:#8e96a3}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* ================= habillage 2.11 : graphite, une seule couleur d'accent ================= */
+:root{
+  --bg:#0f1012; --panel:#16181b; --panel2:#1a1c20; --panel3:#22252a; --line:#25282d; --line2:#1e2024; --line3:#363a41;
+  --text:#ecedef; --text2:#c0c4ca; --muted:#8d929a; --dim:#6d727a;
+  --inset:#111315; --bar:#121316; --th:#17191c; --hover:#202327; --tipbg:#1d2024;
+  --banner:#0f1012;
+  --accent:#a9bfd6; --accent-t:#a9bfd6; --accent-soft:rgba(169,191,214,.13); --on-accent:#10151b;
+  --danger:#d9777e; --danger-soft:rgba(217,119,126,.1); --ok:#86b89e; --ok-soft:rgba(134,184,158,.1); --info:#9fb3d1; --info-t:#b9c8de; --warn:#cfaa6c; --warn-t:#dcbd86; --warn-soft:rgba(207,170,108,.1);
+  --c-grid:#212429; --c-text:#6d727a; --c-base:#565b63; --c-hp:#ecedef; --c-tip:#1d2024;
+  --r:12px; --r-s:8px; --rail:76px;
+}
+:root[data-theme=light]{
+  --bg:#f3f3f4; --panel:#ffffff; --panel2:#f8f8f9; --panel3:#ebecee; --line:#e1e2e5; --line2:#eeeff1; --line3:#c8cacf;
+  --text:#17181b; --text2:#3a3d43; --muted:#666b73; --dim:#7d828a;
+  --inset:#f7f7f8; --bar:#ffffff; --th:#f7f7f8; --hover:#ececee; --tipbg:#ffffff; --banner:#f3f3f4;
+  --danger:#b4474f; --danger-soft:rgba(180,71,79,.08); --ok:#3f7d60; --ok-soft:rgba(63,125,96,.09); --info:#4d678f; --info-t:#3b5277; --warn:#96702c; --warn-t:#7d5c20; --warn-soft:rgba(150,112,44,.1);
+  --c-grid:#e8e9eb; --c-text:#7d828a; --c-base:#a0a4ab; --c-hp:#17181b; --c-tip:#ffffff;
+}
+/* rail de navigation */
+header{position:fixed;left:0;top:0;bottom:0;width:var(--rail);height:auto;flex-direction:column;gap:4px;padding:10px 0 8px;border-bottom:0;border-right:1px solid var(--line);z-index:8}
+body{padding-left:var(--rail)}
+main{height:calc(100% - var(--nh,0px));grid-template-columns:292px 1fr}
+.brand{margin:0 0 8px;padding:6px;font-size:0;gap:0;position:relative}
+.brand img{width:34px;height:34px}
+.brand .hat{position:absolute;left:21px;top:-5px;width:25px;height:21px;transform:rotate(18deg);display:none}
+body.xmas .brand .hat{display:block}
+.rb{width:64px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:none;border:0;border-radius:11px;color:var(--muted);font-size:10.5px;font-weight:550;cursor:pointer;position:relative;transition:background .15s,color .15s}
+.rb svg{width:19px;height:19px;flex:none}
+.rb:hover{background:var(--hover);color:var(--text)}
+.rb.on{color:var(--text);background:var(--panel3)}
+.rb.on::before{content:"";position:absolute;left:-6px;top:15px;bottom:15px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+.rb.fbtn .nb{top:3px;right:10px}
+.txpill{min-height:44px;color:var(--accent-t)}
+.txpill span{font-size:10px;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .tswitch{flex-direction:column;width:64px;gap:5px;padding:8px 2px;border-color:transparent;border-radius:11px;font-size:10px;line-height:1.2;text-align:center;color:var(--muted)}
+header .tswitch .n{display:none}
+header .tswitch.off{color:var(--warn-t)}
+.rsm{display:flex;gap:0}.rsm .icobtn{width:31px;height:31px;color:var(--muted)}
+.tswitch .knob{background:var(--ok)}
+/* boutons */
+.btn{background:var(--panel3);border-color:transparent;border-radius:9px}
+.btn:hover{background:var(--line3);border-color:transparent}
+.btn.primary{background:var(--text);color:var(--bg);box-shadow:none;font-weight:600}
+.btn.primary:hover{filter:none;background:color-mix(in srgb,var(--text) 86%,var(--bg));box-shadow:none}
+.btn.ghost{background:transparent}
+input:focus,select:focus,textarea:focus{box-shadow:none}
+/* liste */
+aside{background:var(--bar)}
+.search{padding:14px 12px 8px}.search input{border-color:transparent;background-color:var(--panel3)}.search .icobtn{border-color:transparent}
+.chips{flex-wrap:nowrap;gap:0;margin-top:0}.chip{border-color:transparent;background:transparent;padding:3px 6px;white-space:nowrap;font-size:11px}.chip.on{background:var(--panel3);color:var(--text)}
+.count{text-transform:none;letter-spacing:0;font-size:11.5px}
+.row{padding:6px 8px;border-radius:9px}.row.sel::before{display:none}
+.badge{width:34px;height:34px;border-radius:9px;background:var(--panel3)}
+.tag{background:var(--panel3)}.tag.mod{background:transparent;color:var(--accent-t);padding:1px 2px}.row .tag.mod{font-size:0;width:7px;height:7px;padding:0;border-radius:50%;background:var(--accent)}
+#modbar{border-color:transparent;background:var(--panel3)}
+.verbar{padding:8px 12px;border-top:1px solid var(--line2)}.verchip{background:none;border-color:transparent;padding:6px 4px}.verchip:hover{background:var(--hover);border-color:transparent}
+.verchip i{animation:none}
+/* page voiture */
+#main{container-type:inline-size;container-name:main}
+.banner{height:196px;border-bottom:0}
+.banner img{width:68%;-webkit-mask-image:linear-gradient(to right,transparent,#000 45%),linear-gradient(to top,transparent,#000 45%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to right,transparent,#000 45%),linear-gradient(to top,transparent,#000 45%);mask-composite:intersect}
+.banner .in{padding:18px 26px 12px}
+.banner .brandl{letter-spacing:.02em;text-transform:none;font-size:12.5px;font-weight:550;color:var(--muted)}
+.banner h1{font-size:28px;font-weight:650;letter-spacing:-.02em;text-wrap:balance}
+.stats{gap:0;margin-top:14px;flex-wrap:nowrap;overflow:hidden}
+.stat{background:none;backdrop-filter:none;border:0;border-radius:0;padding:0 16px;min-width:0;border-left:1px solid var(--line3);white-space:nowrap}
+.stat:first-child{padding-left:0;border-left:0}
+.stat small{letter-spacing:0;text-transform:none;font-size:11.5px;font-weight:500}
+.stat b{font-size:17px;font-weight:620}
+.stat.btnlike:hover b{color:var(--accent-t)}.stat.btnlike small::after{content:" ›";color:var(--dim)}
+.tabs{padding:0 20px;gap:2px;background:var(--bg);border-bottom:1px solid var(--line)}
+.tab{padding:11px 13px;font-weight:550}
+.tab::after{background:var(--text)}
+.footer{background:var(--bg)}
+.footer .code{color:var(--muted);font-weight:500}
+.card,.gc,.pc{border-color:transparent}
+:root[data-theme=light] .card,:root[data-theme=light] .gc,:root[data-theme=light] .pc{border-color:var(--line)}
+.card h3{font-size:14px;letter-spacing:0;color:var(--text);padding:14px 18px 8px}.card .body{padding:2px 18px 12px}
+.gc:hover,.pc:hover{box-shadow:none;border-color:var(--line3)}
+.gc .tg{background:none;padding:0;color:var(--muted);font-weight:550;font-size:11.5px}
+.gauge{border-color:transparent}
+.q{background:transparent;border:1px solid var(--line3);color:var(--dim)}
+.seg{border-color:transparent}
+.home{padding:0 24px 30px}
+.cc{border-color:transparent}.cc:hover{transform:none;box-shadow:none}
+.cc .im{background:var(--panel2)}.cc .im .sil{width:62%;color:var(--line3)}
+.cc .bt{border-top:0;padding:10px 12px 12px}
+.cc .tag{background:rgba(15,16,18,.72);color:#ecedef;box-shadow:none;padding:2px 9px}.cc .tag.mod{color:#ecedef;background:rgba(15,16,18,.72)}
+.frl{background:var(--bar)}.frr .hd{background:var(--bg)}.compose{background:var(--bg)}
+.ltabs button{border-color:transparent;border-radius:9px}.ltabs button.on{background:var(--panel3);color:var(--text)}
+.mtools .icobtn{border-color:transparent}.mtools .icobtn.adm .ic{color:var(--muted);font-weight:700}
+.nbar{background:var(--panel2)}
+#notifs{top:16px}
+.md{border-color:var(--line);border-radius:16px}.md .ma{background:none}
+.pulse,.gear{animation:none}
+/* une ligne par reglage : nom, curseur, valeur, unite, retour */
+.f{grid-template-columns:minmax(0,1fr) minmax(60px,170px) 92px 46px 92px;gap:12px;padding:6px 0}
+.f .lim{display:contents}
+.f .lim input{order:0;grid-column:2;grid-row:1;height:3px;width:100%;background:linear-gradient(90deg,var(--line3) var(--a),color-mix(in srgb,var(--accent) 55%,var(--line3)) var(--a),color-mix(in srgb,var(--accent) 55%,var(--line3)) var(--b),var(--line3) var(--b))}
+.f .lim input::-webkit-slider-thumb{width:13px;height:13px;border:3px solid var(--panel);box-sizing:content-box;background:var(--text)}
+.f .lim.l1 input::-webkit-slider-thumb{background:var(--warn)}.f .lim.l2 input::-webkit-slider-thumb{background:var(--danger)}
+.f>.fcell{grid-column:1;grid-row:1}.f>input{grid-column:3;grid-row:1}.f>.u{grid-column:4;grid-row:1}.f>.o{grid-column:5;grid-row:1}
+.limt{display:none}.limt.l1,.limt.l2{display:block;grid-column:1/-1;margin:-3px 0 3px;font-size:12px}
+/* atelier : radiographie a gauche, reglages de la zone a droite */
+.atl{display:grid;grid-template-columns:292px minmax(0,1fr);gap:22px;align-items:start}
+.atl .grid{grid-template-columns:minmax(0,1fr)}
+.xr{position:sticky;top:0;display:grid;gap:10px}
+.xrb{position:relative;overflow:hidden;border-radius:var(--r);background:radial-gradient(90% 60% at 50% 45%,var(--panel2),var(--bg) 100%)}
+.xrb svg{display:block;width:100%;height:clamp(240px,calc(100vh - 606px),440px)}
+.xr .bodyl{fill:none;stroke:var(--dim);stroke-width:1.4}
+.xr .glass{fill:color-mix(in srgb,var(--text) 4%,transparent);stroke:var(--line3);stroke-width:1}
+.xp{cursor:pointer;color:color-mix(in srgb,var(--muted) 80%,var(--bg));transition:color .2s}
+.xp .s{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.xp .a{fill:color-mix(in srgb,currentColor 14%,var(--bg));stroke:currentColor;stroke-width:1.4}
+.xp:hover{color:var(--text2)}
+.xp.mod{color:color-mix(in srgb,var(--accent) 75%,var(--dim))}
+.xp.on{color:var(--accent-t);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--accent) 45%,transparent))}
+.flow{fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linecap:round;stroke-dasharray:1 9;animation:flow .7s linear infinite;pointer-events:none}
+@keyframes flow{to{stroke-dashoffset:-10}}
+.scan{fill:url(#scang);animation:scan 1.1s var(--ease) both;pointer-events:none}
+@keyframes scan{from{transform:translateY(-120px);opacity:1}85%{opacity:1}to{transform:translateY(470px);opacity:0}}
+#main.enter .xr .bodyl{stroke-dasharray:1400;animation:draw 1.1s var(--ease) both}
+@keyframes draw{from{stroke-dashoffset:1400}to{stroke-dashoffset:0}}
+.zn{display:grid;gap:1px}
+.zn button{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--text2);text-align:left}
+.zn button:hover{background:var(--hover)}.zn button.on{background:var(--panel3);color:var(--text);font-weight:600}
+.zn span{margin-left:auto;color:var(--muted);font-weight:450;font-size:12px;white-space:nowrap}
+.zn i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+@container main (max-width:780px){.atl{grid-template-columns:minmax(0,1fr)}.xr{position:static}.xrb{display:none}.zn{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.zn span{display:none}
+  .f{grid-template-columns:minmax(0,1fr) 70px 84px 40px 78px;gap:8px}.stat{padding:0 10px}.stat .was{display:none}.stat b{font-size:14.5px}}
+@container main (max-width:640px){.stat:nth-child(4),.stat:nth-child(5){display:none}}
+/* accueil : la scene */
+.hero{position:relative;height:216px;margin:0 -24px 20px;overflow:hidden;color:#f3f5f8;background:#10151c}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%}
+.hero .ht{position:absolute;left:28px;top:44px;max-width:46%}
+.hero h2{margin:0;font-size:32px;font-weight:680;letter-spacing:-.025em;line-height:1.1}
+.hero p{margin:8px 0 14px;color:#b9c3d0}
+.hero .btn{background:#f3f5f8;color:#10151c}.hero .btn:hover{background:#fff}
+.hero .btn.gl{background:rgba(243,245,248,.13);color:#f3f5f8}.hero .btn.gl:hover{background:rgba(243,245,248,.22)}
+.garl{position:absolute;left:0;top:0;width:100%;height:38px;pointer-events:none}
+.garl path{fill:none;stroke:#33404d;stroke-width:1.4}
+.garl circle{animation:tw 3.2s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:.35}50%{opacity:1}}
+.banner canvas.snow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;-webkit-mask-image:linear-gradient(to right,transparent 35%,#000 60%);mask-image:linear-gradient(to right,transparent 35%,#000 60%)}
+.flk{position:fixed;z-index:70;width:7px;height:7px;border-radius:50%;background:#fff;pointer-events:none;box-shadow:0 0 6px rgba(255,255,255,.6)}
+.toast::before{background:var(--ok)}
+/* duel */
+.duel{display:grid;gap:16px}
+.dset{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.dset select{background:var(--panel3);border:0;border-radius:9px;padding:8px 12px;outline:none;max-width:300px}
+.track{position:relative;border-radius:var(--r);overflow:hidden;background:#10151c;height:clamp(240px,calc(100vh - 560px),380px)}
+.track canvas{position:absolute;inset:0;width:100%;height:100%}
+.dres{display:grid;grid-template-columns:minmax(90px,auto) minmax(0,1fr) minmax(0,1fr) 84px;gap:0 18px;align-items:center}
+.dres>*{padding:9px 0;border-top:1px solid var(--line2);min-width:0}
+.dres>.hd{border-top:0;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dres .v{font-variant-numeric:tabular-nums;font-size:16px;font-weight:600}.dres .v.w{color:var(--accent-t)}
+.dres .bar{height:3px;border-radius:3px;background:var(--line3);margin-top:5px}.dres .bar i{display:block;height:100%;border-radius:3px;background:var(--muted)}.dres .v.w .bar i{background:var(--accent)}
+.dres .dlt{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+body.paddock main{grid-template-columns:0 1fr}body.paddock aside{opacity:0;pointer-events:none;border-right:0}
+body.paddock #sideBtn{visibility:hidden}
+@media (prefers-reduced-motion:reduce){.flow{stroke-dasharray:none}.scan{display:none}}
+:root[data-theme=light] .banner{--text:#ecedef;--text2:#c0c4ca;--muted:#a3a9b2;--dim:#868c95;--line3:#3a3f47;--accent-t:var(--accent);color:var(--text);background:#101215}
+:root[data-theme=light] .banner h1,:root[data-theme=light] .banner .id{text-shadow:none}
+:root[data-theme=light] .stat b.m{color:var(--accent)}
+.tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tab{white-space:nowrap;flex:none}
+@container main (max-width:700px){.tabs{padding:0 10px}.tab{padding:11px 9px;font-size:12.5px}.sendcar{display:none}.hero .ht{max-width:none;right:28px}}
+/* studio 3D */
+#newLiv{justify-content:center}
+#main.stage .banner{height:92px}#main.stage .banner img,#main.stage .banner canvas,#main.stage .banner .brandl,#main.stage .banner .id{display:none}
+#main.stage .banner .in{flex-direction:row;align-items:center;justify-content:space-between;gap:24px;padding:0 24px}#main.stage .banner h1{font-size:21px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#main.stage .stats{margin:0;flex:none}#main.stage .stat:nth-child(3),#main.stage .stat:nth-child(4){display:none}
+.pane.nopad{padding:0;overflow:hidden}
+.std{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%;min-height:0}
+.s3w{position:relative;min-height:0;background:#090a0c;overflow:hidden}
+.s3{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;display:block}.s3:active{cursor:grabbing}.s3.aim{cursor:crosshair}
+.s3t{position:absolute;left:16px;bottom:14px;display:flex;gap:6px;flex-wrap:wrap}
+.s3t .chipb{color:#dfe3e9;border-color:rgba(236,239,245,.16);background:rgba(15,17,20,.6)}.s3t .chipb:hover{border-color:rgba(236,239,245,.45)}.s3t .chipb.on{background:#ecedef;color:#101215;border-color:transparent}
+.s3h{position:absolute;left:50%;top:14px;transform:translateX(-50%);color:#ecedef;font-size:12.5px;background:rgba(15,17,20,.75);padding:6px 14px;border-radius:20px;pointer-events:none}.s3h:empty{display:none}
+.s3i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;gap:12px;justify-items:center;color:#c9ced6;text-align:center;max-width:320px}
+.s3i .pb{width:180px;height:3px;background:rgba(236,239,245,.14)}.s3i .pb i{background:#ecedef;width:0}
+.s3i.mini{top:auto;bottom:18px;left:auto;right:16px;transform:none;font-size:11.5px;gap:6px}.s3i.mini .pb{width:120px}
+.s3p{display:flex;flex-direction:column;min-height:0;background:var(--bg);border-left:1px solid var(--line)}
+.s3tabs{display:flex;padding:10px 12px 0;gap:2px;flex:none}.s3tabs button{flex:1;background:none;border:0;padding:8px 4px;border-radius:8px;color:var(--muted);cursor:pointer;font-weight:550}.s3tabs button:hover{color:var(--text)}.s3tabs button.on{background:var(--panel3);color:var(--text)}
+.s3b{flex:1;overflow:auto;padding:14px 16px 20px;display:flex;flex-direction:column;gap:12px}.s3b>*{flex:none}.s3b .note{margin:0}
+.s3g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.s3k{border-radius:10px;overflow:hidden;background:var(--panel);cursor:pointer;outline-offset:2px;box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .2s}.s3k:hover{box-shadow:inset 0 0 0 1px var(--line3)}.s3k.on{box-shadow:0 0 0 2px var(--accent)}
+.s3k img,.s3k .noimg{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--panel3)}
+.s3k>span{display:block;padding:7px 9px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s3a{display:flex;gap:4px;padding:0 7px 8px}.s3a .chipb{padding:2px 8px;font-size:11px}
+.s3r{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px}
+.s3c{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:5px}.s3c button,.s3c input{width:100%;aspect-ratio:1;border:0;border-radius:50%;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(128,134,144,.4);transition:transform .15s var(--ease)}.s3c button:hover{transform:scale(1.15)}.s3c button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
+.s3c input{appearance:none;background:conic-gradient(#c66,#cc6,#6c6,#6cc,#66c,#c6c,#c66);overflow:hidden}.s3c input::-webkit-color-swatch-wrapper{padding:0}.s3c input::-webkit-color-swatch{opacity:0;border:0}
+.s3d{display:grid;gap:4px}.s3e{border-radius:9px;background:var(--panel);padding:7px 11px}.s3e .s3r{margin:0}.s3n{background:none;border:0;padding:2px 0;cursor:pointer;text-align:left;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.s3e.on .s3n{font-weight:600}
+.s3f{display:grid;gap:8px;padding:9px 0 5px}.s3f label{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:10px;color:var(--muted);font-size:12px}.s3f label.ck{display:flex}.s3f input[type=text]{background:var(--inset);border:1px solid var(--line);border-radius:7px;padding:5px 9px;outline:none;min-width:0}.s3f input[type=range]{accent-color:var(--text);min-width:0;width:100%}.s3f input[type=color]{width:44px;height:26px;padding:0;border:0;background:none}
+.s3s{display:flex;gap:8px;margin-top:8px}.s3s input{flex:1;min-width:0;background:var(--inset);border:1px solid var(--line);border-radius:9px;padding:8px 11px;outline:none}
+.s3y{display:grid;gap:6px}.s3y button{display:flex;align-items:center;gap:12px;background:var(--panel);border:0;border-radius:10px;padding:9px 12px;cursor:pointer;text-align:left}.s3y button:hover{background:var(--hover)}.s3y button.on{box-shadow:0 0 0 2px var(--accent)}.s3y b{display:block;font-weight:550}.s3y small{color:var(--muted)}
+.ty{width:30px;height:30px;border-radius:50%;border:8px solid #2a2d32;box-shadow:inset 0 0 0 2px #9aa1ab,0 0 0 1px var(--line3);flex:none;transition:transform .8s var(--ease)}.s3y button:hover .ty{transform:rotate(180deg) scale(1.06)}
+.s3p .f{grid-template-columns:minmax(0,1fr) 92px 30px;gap:4px 8px}.s3p .f>input{grid-column:2}.s3p .f>.u{grid-column:3}.s3p .f>.o{display:none}.s3p .f .lim input{grid-column:1/-1;grid-row:2;margin:4px 0 5px}.s3p .limt.l1,.s3p .limt.l2{grid-row:3}
+@container main (max-width:860px){.std{grid-template-columns:minmax(0,1fr) 290px}.s3c{grid-template-columns:repeat(7,1fr)}.s3g{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
-  <button class="icobtn" id="sideBtn" title="Masquer / afficher la liste des voitures (Ctrl+B)" aria-label="Masquer ou afficher la liste des voitures"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg></button>
-  <div class="brand" id="homeBtn" title="Accueil : toutes les voitures"><img src="/icon.png" alt="">AC Car Tuner</div>
-  <button class="btn ghost" id="homeBtn2" title="Accueil : toutes les voitures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Accueil</button>
+  <div class="brand" id="homeBtn" title="AC Car Tuner"><img src="/icon.png" alt="AC Car Tuner"><svg class="hat" viewBox="0 0 50 42" aria-hidden="true"><path d="M6 32C8 14 20 3 34 6c7 2 10 8 11 15-5-4-8-5-10-4 3 5 5 10 5 15z" fill="#b8454d"/><rect x="2" y="29" width="41" height="10" rx="5" fill="#f3f5f8"/><circle cx="45" cy="22" r="5" fill="#f3f5f8"/></svg></div>
+  <button class="rb" id="homeBtn2" title="Toutes tes voitures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V9l9-5 9 5v11"/><path d="M7 20v-7h10v7M7 16.5h10"/></svg>Garage</button>
+  <button class="rb fbtn" id="friendsBtn" title="Tes potes : comparer vos voitures, discuter, partager"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Paddock<span class="nb" style="display:none"></span></button>
+  <button class="rb" id="impBtn" title="Importer un preset (fichier ou code). Tu peux aussi glisser le fichier dans la fenêtre."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 12.5V14h10v-1.5"/></svg>Importer</button>
   <div class="spacer"></div>
-  <button class="btn txpill" id="txBtn" style="display:none" title="Transferts en cours"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 4v13m0 0-3-3m3 3 3-3M17 20V7m0 0-3 3m3-3 3 3"/></svg><span></span></button>
-  <button class="btn fbtn" id="friendsBtn" title="Amis : comparer vos voitures, discuter, partager des presets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Amis<span class="nb" style="display:none"></span></button>
-  <button class="btn" id="impBtn" title="Importer un preset (fichier ou code). Tu peux aussi glisser le fichier dans la fenêtre."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 12.5V14h10v-1.5"/></svg>Importer</button>
+  <button class="rb txpill" id="txBtn" style="display:none" title="Transferts en cours"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 4v13m0 0-3-3m3 3 3-3M17 20V7m0 0-3 3m3-3 3 3"/></svg><span></span></button>
   <button class="tswitch" id="onlineBtn"></button>
-  <button class="btn" id="setBtn" title="Paramètres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Paramètres</button>
-  <button class="icobtn" id="helpBtn" title="Aide" aria-label="Aide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3"/><circle cx="8" cy="11.4" r=".4" fill="currentColor"/></svg></button>
-  <button class="icobtn" id="themeBtn" title="Thème clair / sombre" aria-label="Changer de thème"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button>
-  </header>
+  <button class="rb" id="setBtn" title="Paramètres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Paramètres</button>
+  <div class="rsm"><button class="icobtn" id="helpBtn" title="Aide" aria-label="Aide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3"/><circle cx="8" cy="11.4" r=".4" fill="currentColor"/></svg></button><button class="icobtn" id="themeBtn" title="Thème clair / sombre" aria-label="Changer de thème"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button></div>
+  <button class="icobtn" id="sideBtn" title="Masquer / afficher la liste des voitures (Ctrl+B)" aria-label="Masquer ou afficher la liste des voitures"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg></button>
+</header>
 <div id="notice"></div>
 <main>
   <aside>
@@ -950,7 +1137,7 @@ const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base
 function renderList() {
   const q = S.q.trim().toLowerCase();
   const cnt = { all: S.cars.length, fav: S.cars.filter(c => isFav(c.id)).length, mod: S.cars.filter(c => c.status === "modifiee").length, bad: S.cars.filter(c => c.status === "illisible").length };
-  $("#chips").replaceChildren(...[["all", "Toutes"], ["fav", "★ Favorites"], ["mod", "Modifiées"], ["bad", "Illisibles"]].map(([k, l]) =>
+  $("#chips").replaceChildren(...[["all", "Toutes"], ["fav", "★"], ["mod", "Modifiées"], ["bad", "Illisibles"]].map(([k, l]) =>
     h("button", { class: "chip" + (S.filter === k ? " on" : ""), onclick: () => { S.filter = k; renderList(); } }, `${l} ${cnt[k]}`)));
   const ok = c => (S.filter === "all" || (S.filter === "fav" && isFav(c.id)) || (S.filter === "mod" && c.status === "modifiee") || (S.filter === "bad" && c.status === "illisible"))
     && (!q || (c.name + " " + c.id + " " + c.brand).toLowerCase().includes(q));
@@ -975,7 +1162,7 @@ function renderList() {
   }) : [h("div", { class: "empty" }, S.filter === "fav" && S.cars.length ? "Aucune favorite : clique sur ☆ à droite d'une voiture." : S.cars.length ? "Aucune voiture ne correspond." : "Aucune voiture trouvée dans ce dossier.")]));
   updateModeBtn(cnt.mod);
   const mb = $("#modbar");
-  if (mb) mb.replaceChildren(...(cnt.mod ? [h("span", null, `${cnt.mod} voiture${cnt.mod > 1 ? "s" : ""} modifiée${cnt.mod > 1 ? "s" : ""}`),
+  if (mb) mb.replaceChildren(...(cnt.mod ? [h("span", null, `${cnt.mod} modifiée${cnt.mod > 1 ? "s" : ""}`),
     h("button", { class: "btn ghost", onclick: forgetAll, title: "Remettre toutes les voitures modifiées d'origine" }, "Tout remettre d'origine")] : []));
 }
 function updateModeBtn(nMod) {
@@ -998,10 +1185,12 @@ async function openCar(id, force) {
     clearTimeout(slow);
     S.enter = true;
     S.cur = d; S.page = null; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
-    if (!["presets", "guided"].includes(S.tab)) S.tab = "tune";
+      if (!["presets", "guided", "studio"].includes(S.tab)) S.tab = "tune";
+    S.enterX = true; S.perfKey = ""; setTimeout(() => S.enterX = false, 1200);
     S.file = null; S.fileData = null; S.tq = "";
     baseOf.clear();
     for (const g of d.groups || []) for (const f of g.fields) baseOf.set(key3(f.file, f.sec.toUpperCase(), f.key.toUpperCase()), f.base);
+    if (PREFS.lastCar !== id && !d.unreadable) { PREFS.lastCar = id; savePrefs(); }
     renderList(); renderMain();
   } catch (e) { clearTimeout(slow); toast(e.message, true); renderMain(); }
 }
@@ -1027,11 +1216,15 @@ function recomputeCurve() {
 
 function renderMain() {
   $("#main").classList.toggle("enter", !!S.enter); S.enter = false;
+  $("#main").classList.toggle("stage", !!S.cur && !S.cur.unreadable && S.tab === "studio"); if (S.tab !== "studio" || !S.cur) closeStudio();
+  document.body.classList.toggle("paddock", S.page === "friends" && !S.cur);
+  $("#homeBtn2").classList.toggle("on", S.page !== "friends"); $("#friendsBtn").classList.toggle("on", S.page === "friends");
   renderMain0();
+  if (isXmas() && S.cur) { const b = $("#main .banner"); if (b) { const c = h("canvas", { class: "snow" }); b.insertBefore(c, b.querySelector(".in")); snowOn(c, .5); } }
   if (S.cur?.damaged) $("#main").prepend(h("div", { class: "alert" }, h("h3", null, "Fichier d'origine à restaurer"),
     h("p", null, "Une ancienne version de l'app a écrasé le data.acd d'origine de cette voiture. Les valeurs « Origine » ne sont donc pas fiables."),
     h("p", null, "Remets le vrai data.acd (voiture officielle : Steam › Propriétés › Fichiers installés › Vérifier l'intégrité ; mod : réinstalle-le), puis clique sur « Remettre d'origine ».")));
-  if (S.online) $("#main").prepend(h("div", { class: "onbar" }, h("b", null, "Tunes coupés. "), "Tes voitures sont d'origine dans le jeu. Tes réglages sont gardés : réactive-les avec l'interrupteur en haut."));
+  if (S.online) $("#main").prepend(h("div", { class: "onbar" }, h("b", null, "Tunes coupés. "), "Tes voitures sont d'origine dans le jeu. Tes réglages sont gardés : réactive-les avec l'interrupteur à gauche."));
 }
 function renderMain0() {
   const m = $("#main"); const d = S.cur;
@@ -1043,7 +1236,7 @@ function renderMain0() {
     return;
   }
   const banner = h("div", { class: "banner" },
-    d.preview && h("img", { src: `/img/${TOKEN}/preview/${encodeURIComponent(d.id)}`, alt: "" }),
+    d.preview && h("img", { src: carImg(d), alt: "", onerror: e => { const u = `/img/${TOKEN}/preview/${encodeURIComponent(d.id)}`; if (!e.target.src.endsWith(u)) e.target.src = u; } }),
     h("div", { class: "in" },
       h("div", { class: "brandl" }, [d.brand, d.cls, d.year].filter(Boolean).join("  ·  ") || " "),
       h("h1", null, d.name), h("div", { class: "id" }, d.id),
@@ -1056,12 +1249,12 @@ function renderMain0() {
     renderStats(); return;
   }
   const mods = nEdits();
-  const tabs = h("div", { class: "tabs" }, [["guided", "Assistant"], ["tune", "Réglages"], ["adv", "Avancé"], ["presets", "Presets"], ["fx", "Expérimental"]].map(([k, l]) =>
+  const tabs = h("div", { class: "tabs" }, [["studio", "Studio 3D"], ["guided", "Objectifs"], ["tune", "Atelier"], ["duel", "Duel"], ["presets", "Presets"], ["adv", "Fichiers"], ["fx", "Labo"]].map(([k, l]) =>
     h("div", { class: "tab" + (S.tab === k ? " on" : ""), onclick: () => { S.tab = k; renderMain(); } }, l,
       ((k === "adv" && S.cur.files.some(fileChanged)) || (k === "tune" && JSON.stringify(S.edits) !== S.saved)) && h("span", { class: "dot", title: "Réglages modifiés, pas encore appliqués" }))),
     h("div", { style: "margin-left:auto;display:flex;align-items:center" }, h("button", { class: "btn ghost sendcar", title: "Proposer cette voiture à un ami : il la demande, tu acceptes, elle part", onclick: () => sendCarToFriend(S.cur) }, "Envoyer à un ami")));
   const pane = h("div", { class: "pane" + (S.online ? " paused" : ""), id: "pane", style: S.tab === "adv" ? "display:flex;flex-direction:column;padding-bottom:18px" : "" });
-  if (S.tab === "guided") buildGuided(pane); else if (S.tab === "tune") buildTune(pane); else if (S.tab === "adv") buildAdv(pane); else if (S.tab === "fx") buildFx(pane); else buildPresets(pane);
+  if (S.tab === "guided") buildGuided(pane); else if (S.tab === "tune") buildTune(pane); else if (S.tab === "adv") buildAdv(pane); else if (S.tab === "fx") buildFx(pane); else if (S.tab === "duel") buildDuel(pane); else if (S.tab === "studio") buildStudio(pane); else buildPresets(pane);
   const footer = h("div", { class: "footer" },
     h("div", { class: "st", id: "fstatus" }),
     h("div", { id: "fwarn" }),
@@ -1070,7 +1263,7 @@ function renderMain0() {
     h("button", { class: "btn primary", id: "applyBtn", onclick: () => doApply() }, "Appliquer à la voiture"));
   m.replaceChildren(banner, tabs, pane, footer);
   if (S.online) freezePane(pane);
-  renderStats(); renderFooter();
+  renderStats(); renderFooter(); loadPerf();
 }
 function renderHome() {
   const box = $(".home"); if (!box) return;
@@ -1078,15 +1271,22 @@ function renderHome() {
   const filt = { all: "Toutes les voitures", fav: "Favorites", mod: "Voitures modifiées", bad: "Voitures illisibles" }[S.filter] || "Toutes les voitures";
   const grid = h("div", { class: "cgrid" }, cars.slice(0, 600).map(c => {
     const st = STATUS[c.status];
-    const ph = () => c.badge ? h("img", { class: "ph", src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, alt: "" }) : h("img", { class: "ph", src: "/icon.png", alt: "" });
-    const im = h("div", { class: "im" }, h("img", { src: `/img/${TOKEN}/preview/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(ph()) }));
-    return h("div", { class: "cc" + (c.status === "illisible" ? " bad" : ""), title: c.id, onclick: () => openCar(c.id) }, im,
+    const ph = () => c.badge ? h("img", { class: "ph", src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, alt: "" }) : silhouette();
+    const im = h("div", { class: "im" }, h("img", { src: carImg(c), loading: "lazy", alt: "", onerror: e => { const u = `/img/${TOKEN}/preview/${encodeURIComponent(c.id)}`; if (!e.target.src.endsWith(u)) e.target.src = u; else e.target.replaceWith(ph()); } }));
+    return h("div", { "data-id": c.id, class: "cc" + (c.status === "illisible" ? " bad" : ""), title: c.id, onclick: () => openCar(c.id) }, im,
       st && h("span", { class: "tag " + st[1] }, st[0]),
       h("div", { class: "bt" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : null, h("b", null, c.name)));
   }));
-  box.replaceChildren(h("div", { class: "home-h" }, h("div", null, h("h2", null, filt), h("p", null, `${cars.length} voiture${cars.length > 1 ? "s" : ""}${S.q.trim() ? " pour « " + S.q.trim() + " »" : ""} · clique sur une voiture pour la régler`)),
-    h("div", { class: "btnrow" }, h("button", { class: "btn ghost", onclick: () => checksumBox() }, "Checksum failed ?"), h("button", { class: "btn ghost", onclick: showHelp }, "Comment ça marche"))),
-    cars.length ? grid : h("div", { class: "empty" }, "Aucune voiture ne correspond."));
+  const all = S.filter === "all" && !S.q.trim(), last = PREFS.lastCar && S.cars.find(c => c.id === PREFS.lastCar && c.status !== "illisible"), nm_ = S.cars.filter(c => c.status === "modifiee").length;
+  // la scene reste en place quand la recherche change : elle ne repart pas de zero a chaque lettre
+  const old = box.querySelector(".hero"), hero = old || heroScene();
+  hero.querySelector(".ht").replaceChildren(h("h2", null, isXmas() ? (xmasDay() ? "Joyeux Noël" : "Joyeuses fêtes") : "Ton garage"),
+    h("p", null, `${S.cars.length} voiture${S.cars.length > 1 ? "s" : ""}${nm_ ? `, dont ${nm_} modifiée${nm_ > 1 ? "s" : ""}` : ""}`),
+    h("div", { class: "btnrow" }, last ? h("button", { class: "btn", id: "resumeBtn", onclick: () => openCar(last.id) }, "Reprendre " + last.name) : h("button", { class: "btn", onclick: showHelp }, "Comment ça marche"),
+      h("button", { class: "btn gl", onclick: () => checksumBox() }, "Checksum failed ?")));
+  const rest = [!all ? h("div", { class: "home-h" }, h("div", null, h("h2", null, filt), h("p", null, `${cars.length} voiture${cars.length > 1 ? "s" : ""}${S.q.trim() ? " pour « " + S.q.trim() + " »" : ""}`))) : null,
+    cars.length ? grid : h("div", { class: "empty" }, "Aucune voiture ne correspond.")].filter(Boolean);
+  if (old) { [...box.children].forEach(e => { if (e !== old) e.remove(); }); box.append(...rest); } else box.replaceChildren(hero, ...rest);
 }
 async function goHome() {
   if (!S.cur) { if (S.page) { S.page = null; renderMain(); } return; }
@@ -1113,6 +1313,7 @@ function renderStats() {
   const lim = f("engine.ini", "ENGINE_DATA", "LIMITER");
   if (lim) { const o = b("engine.ini", "ENGINE_DATA", "LIMITER"); items.push(["Limiteur", fmt(parseFloat(lim)) + " tr/min", !sameVal(lim, o), o !== undefined ? fmt(parseFloat(o)) + " tr/min" : ""]); }
   if (S.cur.traction) { const o = S.cur.traction.trim().toUpperCase(), n = driveNow(); items.push(["Transmission", n, n !== o.replace(/^AWD.*/, "AWD"), o]); }
+  if (perfOf()) { const p = S.perf, o = p.base?.t100, n = p.cur?.t100; if (n) items.push(["0 à 100", "≈ " + secs(n), o && Math.abs(o - n) >= .05, o ? "≈ " + secs(o) : ""]); }
   const ts = turboState();
   if (ts) { const now = ts.any ? "Turbo " + bar(ts.now) : "Atmo", was = ts.orig ? "Turbo " + bar(ts.origMax) : "Atmo"; items.push(["Moteur", now, now !== was, was]); }
   el.replaceChildren(...items.map(([l, v, mod, was]) => h("div", { class: "stat" + (l === "Transmission" || l === "Moteur" ? " btnlike" : ""), title: l === "Transmission" ? "Changer la transmission (propulsion, traction, 4 roues motrices)" : l === "Moteur" ? "Atmo ou turbo : régler la suralimentation" : "",
@@ -1160,14 +1361,15 @@ function scheduleWarn() {
     if (!S.cur || S.cur.unreadable) return;
     const el = $("#fwarn"); if (!el) return;
     if (!nEdits()) {
-      S.warn = []; el.replaceChildren();
+      S.warn = []; el.replaceChildren(); loadPerf();
       // plus aucun reglage : la courbe revient aux turbos d'origine
-      if (S.cur.curve && JSON.stringify(S.cur.curve.turbos) !== JSON.stringify(S.cur.curve.orig_turbos || [])) { S.cur.curve.turbos = S.cur.curve.orig_turbos || []; recomputeCurve(); drawChart(); renderStats(); if ($("#pinfo") && window.__fillInfo) window.__fillInfo(); const tcd = $("#turboCard"); if (tcd) { const n = turboCard(); if (n) tcd.replaceWith(n); } }
+      if (S.cur.curve && JSON.stringify(S.cur.curve.turbos) !== JSON.stringify(S.cur.curve.orig_turbos || [])) { S.cur.curve.turbos = S.cur.curve.orig_turbos || []; recomputeCurve(); drawChart(); renderStats(); if ($("#pinfo") && window.__fillInfo) window.__fillInfo(); const tcd = $("#turboCard"); if (tcd) { const n = turboCard(); if (n) { tcd.replaceWith(n); showZone(); } } }
       return;
     }
     try {
       const r = await api("diff", { id: S.cur.id, edits: S.edits }); S.warn = r.warnings || [];
-      if (r.curve && S.cur.curve) { S.cur.curve.turbos = r.curve.turbos; recomputeCurve(); drawChart(); renderStats(); const tcd = $("#turboCard"); if (tcd) { const n = turboCard(); if (n) tcd.replaceWith(n); } const pi = $("#pinfo"); if (pi && window.__fillInfo) window.__fillInfo(); }
+      if (r.curve && S.cur.curve) { S.cur.curve.turbos = r.curve.turbos; recomputeCurve(); drawChart(); renderStats(); const tcd = $("#turboCard"); if (tcd) { const n = turboCard(); if (n) { tcd.replaceWith(n); showZone(); } } const pi = $("#pinfo"); if (pi && window.__fillInfo) window.__fillInfo(); }
+      loadPerf();
       const el2 = $("#fwarn"); if (!el2) return; el2.replaceChildren();
       if (S.warn.length) el2.append(h("button", { class: "btn warnc", onclick: () => modal({ title: "À vérifier", body: [warnBox(S.warn), h("p", { class: "note", style: "margin-top:12px" }, "Rien n'est bloqué, c'est juste pour info.")], actions: [{ label: "OK", kind: "primary", value: true }] }) },
         `${S.warn.length} point${S.warn.length > 1 ? "s" : ""} à vérifier`));
@@ -1208,10 +1410,10 @@ function camberLinks(f, v) {
 function tyreLinks(f, v) {
   if (!f.twins) return;
   const b = nm(f.base), x = nm(v); if (x === null || b === null) return;
-  for (const [sec, base] of f.twins) {
+  for (const [sec, base, key = f.key] of f.twins) {
     const tb = nm(base); if (tb === null) continue;
     const n = f.key.toUpperCase() === "PRESSURE_STATIC" ? tb + (x - b) : b ? tb * x / b : tb;
-    if (sameVal(v, f.base) || Math.abs(n - tb) < 1e-9) delIni(f.file, sec, f.key); else setIni(f.file, sec, f.key, String(+n.toPrecision(6)));
+    if (sameVal(v, f.base) || Math.abs(n - tb) < 1e-9) delIni(f.file, sec, key); else setIni(f.file, sec, key, String(+n.toPrecision(6)));
   }
 }
 /* chauffe : part de la glisse transformee en chaleur (FRICTION_K), en % de l'origine */
@@ -1254,10 +1456,12 @@ function limitBar(f, inp) {
     if (document.activeElement !== rng) rng.value = Math.max(0, Math.min(200, (v - mn) / (mx - mn) * 200));
     const e = Math.abs(mx - mn) * 1e-6, same = sameVal(inp.value, f.base);
     const lvl = same ? 0 : v > mx + e || v < mn - e ? 2 : v > hi + e || v < lo - e ? 1 : 0, up = v > hi;
-    msg.className = "limt" + (lvl ? " l" + lvl : "");
+    msg.className = "limt" + (lvl ? " l" + lvl : ""); el.className = "lim" + (lvl ? " l" + lvl : "");
     msg.textContent = lvl === 2 ? `${up ? "Beaucoup trop haut" : "Beaucoup trop bas"} : ${up ? f.high : f.low}. Conseillé ${showNum(lo)} à ${showNum(hi)}` : lvl === 1 ? `${up ? "Un peu haut" : "Un peu bas"}. Conseillé ${showNum(lo)} à ${showNum(hi)}` : `Conseillé ${showNum(lo)} à ${showNum(hi)}`;
   };
-  return { el: h("div", { class: "lim" }, rng, msg), draw };
+  const el = h("div", { class: "lim" }, rng, msg);
+  rng.title = `Conseillé pour cette voiture : ${showNum(lo)} à ${showNum(hi)}`;
+  return { el, draw };
 }
 /* menu de reglages du jeu : ses limites viennent du mod et sont parfois demesurees */
 function menuCard() {
@@ -1312,13 +1516,13 @@ function fieldRow(f) {
 }
 const setIniAny = (f, v) => setIni(f.file, f.sec, f.key, v);
 const delIniAny = f => delIni(f.file, f.sec, f.key);
-function renderTabsDot() { /* le point de l'onglet Avance se met a jour au prochain rendu */ }
+function renderTabsDot() { drawZones(); }
 
 function buildTune(pane) {
   const d = S.cur;
   fieldInputs.clear();
   const tools = h("div", { class: "tools" }, h("input", { type: "text", placeholder: "Filtrer les réglages (ex : ressort, turbo…)", title: "Astuce : ↑ ↓ dans un champ ajuste la valeur, Maj = ×10", value: S.tq,
-    oninput: e => { S.tq = e.target.value; const q = S.tq.trim().toLowerCase(); pane.querySelectorAll(".f").forEach(r => r.style.display = !q || r.dataset.l.includes(q) ? "" : "none"); pane.querySelectorAll(".card[data-g]").forEach(c => c.style.display = [...c.querySelectorAll(".f")].some(r => r.style.display !== "none") ? "" : "none"); } }),
+    oninput: e => { S.tq = e.target.value; showZone(); } }),
     null);
   const grid = h("div", { class: "grid" });
   const dc = driveCard(); if (dc) grid.append(dc);
@@ -1330,10 +1534,11 @@ function buildTune(pane) {
   if (hc) { if (tg) tg.before(hc); else grid.append(hc); }
   const mc = menuCard(), cards = [...grid.querySelectorAll(".card[data-g]")], at = d.groups.findLastIndex(g => g.fields.some(f => f.file.toLowerCase() === "suspensions.ini"));
   if (mc) { if (at >= 0) cards[at].after(mc); else grid.append(mc); }
-  if (!d.groups.length && !d.curve) grid.append(h("div", { class: "empty" }, "Aucun réglage rapide trouvé : utilise l'onglet Avancé."));
-  pane.append(tools, grid);
-  if (S.tq) tools.firstChild.dispatchEvent(new Event("input"));
-  requestAnimationFrame(drawChart);
+  if (!d.groups.length && !d.curve) grid.append(h("div", { class: "empty" }, "Aucun réglage rapide trouvé : utilise l'onglet Fichiers."));
+  [...grid.querySelectorAll(".card[data-g]")].forEach((c, i) => c.dataset.z = ZONE_OF(d.groups[i].name));
+  for (const [e, z] of [[dc, "trans"], [tc, "engine"], [grid.querySelector("#powerCard"), "engine"], [hc, "tyres"], [mc, "susp"]]) if (e) e.dataset.z = z;
+  pane.append(h("div", { class: "atl" }, h("div", { class: "xr" }, h("div", { class: "xrb" }, xray()), h("div", { class: "zn", id: "zn" })), h("div", null, tools, grid)));
+  showZone(pane);
 }
 
 function powerCard() {
@@ -1395,7 +1600,7 @@ function drawChart() {
   const sx = xmax > 9000 ? 2000 : 1000;
   for (let r = 0; r <= xmax; r += sx) { const x = Math.round(X(r)) + .5; g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.strokeStyle = cv_("--c-grid"); g.stroke(); g.fillText(r / 1000 + "k", x, T + ph + 7); }
   const path = (pts, m) => { g.beginPath(); pts.forEach(([r, v], i) => i ? g.lineTo(X(r), Y(v, m)) : g.moveTo(X(r), Y(v, m))); };
-  const acc = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#2dd4bf";
+  const acc = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#a9bfd6";
   g.setLineDash([5, 4]); g.strokeStyle = cv_("--c-base"); g.lineWidth = 1.4; path(base, tmax); g.stroke(); g.setLineDash([]);
   g.beginPath(); cur.forEach(([r, t], i) => i ? g.lineTo(X(r), Y(t, tmax)) : g.moveTo(X(r), Y(t, tmax)));
   g.lineTo(X(cur[cur.length - 1][0]), T + ph); g.lineTo(X(cur[0][0]), T + ph); g.closePath();
@@ -1556,7 +1761,7 @@ function sections() {
     // la plage de carrossage du jeu suit le carrossage de base, a droite comme a gauche
     for (const x of g.fields) {
       const sec = x.sec.toUpperCase();
-      for (const [ts] of x.twins || []) keys.add((x.file + "|" + ts + "|" + x.key).toUpperCase());
+      for (const [ts, , tk = x.key] of x.twins || []) keys.add((x.file + "|" + ts + "|" + tk).toUpperCase());
       if (CAMBER_PAIR[sec]) keys.add((x.file + "|" + CAMBER_PAIR[sec] + "|" + x.key).toUpperCase());
       if (x.key.toUpperCase() === "STATIC_CAMBER") for (const m of ["MIN", "MAX"]) for (const w of sec === "FRONT" ? ["LF", "RF"] : ["LR", "RR"]) keys.add(`SETUP.INI|CAMBER_${w}|${m}`);
     }
@@ -1618,7 +1823,7 @@ function turboCard() {
     return doTurbo(t.orig ? "boost" : "add", p.get(), rr.get());
   };
   const now = !t.any ? "sans turbo" : `turbo ${bar(t.now)}`;
-  return h("div", { class: "card", id: "turboCard" }, h("h3", null, "Turbo", helpIcon("L'app lit le moteur : atmosphérique (sans turbo) ou turbo.\n\nLa pression multiplie le couple : 1 bar ≈ deux fois plus de couple à fond.\n\nUn turbo ajouté sur un atmo charge la boîte, les pneus et les freins d'origine : commence vers 0,5 à 0,8 bar. Sur un serveur, tout le monde doit avoir la même version de la voiture."), secBtn("turbo")),
+  return h("div", { class: "card", "data-z": "engine", id: "turboCard" }, h("h3", null, "Turbo", helpIcon("L'app lit le moteur : atmosphérique (sans turbo) ou turbo.\n\nLa pression multiplie le couple : 1 bar ≈ deux fois plus de couple à fond.\n\nUn turbo ajouté sur un atmo charge la boîte, les pneus et les freins d'origine : commence vers 0,5 à 0,8 bar. Sur un serveur, tout le monde doit avoir la même version de la voiture."), secBtn("turbo")),
     h("div", { class: "body", style: "padding:14px" }, h("div", { class: "note" }, "Actuellement : ", h("b", null, now), t.orig !== t.any || (t.orig && Math.abs(t.now - t.origMax) > 1e-3) ? ` (origine : ${t.orig ? "turbo " + bar(t.origMax) : "sans turbo"})` : ""),
       seg, tunePart, naTip, h("div", { class: "a", style: "margin-top:12px" }, h("button", { class: "btn primary", onclick: go }, "Valider"))));
 }
@@ -1721,11 +1926,13 @@ async function doTurbo(mode, boost, ref_rpm) {
   } catch (e) { toast(e.message, true); }
 }
 function goTurbo() {
-  if (S.tab !== "tune") { S.tab = "tune"; renderMain(); }
+  S.zone = "engine"; S.tq = "";
+  if (S.tab !== "tune") { S.tab = "tune"; renderMain(); } else { const q = $("#pane .tools input"); if (q) q.value = ""; showZone(); }
   requestAnimationFrame(() => { const c = $("#turboCard"); if (!c) return; c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); });
 }
 function goDrive() {
-  if (S.tab !== "tune") { S.tab = "tune"; renderMain(); }
+  S.zone = "trans"; S.tq = "";
+  if (S.tab !== "tune") { S.tab = "tune"; renderMain(); } else { const q = $("#pane .tools input"); if (q) q.value = ""; showZone(); }
   requestAnimationFrame(() => { const c = $("#driveCard"); if (!c) return; c.scrollIntoView({ behavior: "smooth", block: "center" }); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); });
 }
 async function doDrive(target) {
@@ -2096,7 +2303,7 @@ async function importBox() {
 
 /* ---------- actions ---------- */
 async function doApply(skipConfirm) {
-  if (S.online) return toast("Tes tunes sont coupés : réactive-les en haut pour modifier une voiture.", true);
+  if (S.online) return toast("Tes tunes sont coupés : réactive-les à gauche pour modifier une voiture.", true);
   // tout a ete remis d'origine section par section : le vrai fichier d'origine revient
   if (!nEdits()) return S.cars.find(c => c.id === S.cur.id)?.status === "modifiee" ? resetNow() : toast("Aucune modification à appliquer.", true);
   const sep = S.ac_path.includes("\\") ? "\\" : "/", path = [S.ac_path.replace(/[\\/]+$/, ""), "content", "cars", S.cur.id, "data"].join(sep);
@@ -2111,6 +2318,7 @@ async function doApply(skipConfirm) {
     const r = await api("apply", { id: S.cur.id, edits: S.edits });
     S.cur.code = r.code || ""; S.saved = JSON.stringify(S.edits); applyRow(r.row); renderFooter();
     frResync();
+    burst($("#applyBtn"));
     toast("Appliqué sur " + S.cur.name + (r.sync ? " · " + r.sync : ""));
     if (r.skipped.length) await modal({ title: "Réglages ignorés", body: [h("p", null, "Absents de cette voiture, non écrits :"), h("ul", null, r.skipped.slice(0, 30).map(s => h("li", null, s)))], actions: [{ label: "OK", kind: "primary", value: true }] });
     return r.md5 || "";
@@ -2264,13 +2472,14 @@ function showHelp() {
     h("h5", null, "Le principe"),
     h("p", null, "Les réglages d'une voiture sont dans son fichier data.acd. L'app écrit une version modifiée et met l'original de côté, sans jamais le supprimer. « Remettre d'origine » le remet en place. Ferme le jeu avant d'appliquer."),
     h("h5", null, "Les onglets"),
-    h("ul", null, h("li", null, h("b", null, "Assistant"), " : des réglages tout faits avec une jauge d'intensité."),
-      h("li", null, h("b", null, "Réglages"), " : les valeurs principales, avec la courbe de puissance. ↑ ↓ dans un champ ajuste la valeur, Maj pour aller plus vite."),
-      h("li", null, h("b", null, "Avancé"), " : tous les fichiers de la voiture."),
+    h("ul", null, h("li", null, h("b", null, "Objectifs"), " : des réglages tout faits avec une jauge d'intensité."),
+      h("li", null, h("b", null, "Atelier"), " : clique sur une partie de la voiture pour la régler. ↑ ↓ dans un champ ajuste la valeur, Maj pour aller plus vite."),
+      h("li", null, h("b", null, "Duel"), " : ta version contre l'origine, ou contre une autre voiture."),
+      h("li", null, h("b", null, "Fichiers"), " : tous les fichiers de la voiture."),
       h("li", null, h("b", null, "Presets"), " : sauvegarder, partager, importer.")),
     h("h5", null, "Rouler en ligne"),
     h("ul", null, h("li", null, h("b", null, "Serveur privé"), " : exporte ton preset, ton pote l'importe et obtient exactement ton fichier. Le code affiché en bas doit être le même chez vous deux et sur le serveur."),
-      h("li", null, h("b", null, "Serveur public"), " : coupe les tunes avec l'interrupteur en haut. Tes voitures repassent d'origine, tes réglages reviennent en un clic.")),
+      h("li", null, h("b", null, "Serveur public"), " : coupe les tunes avec l'interrupteur à gauche. Tes voitures repassent d'origine, tes réglages reviennent en un clic.")),
     h("h5", null, "Voitures illisibles"),
     h("p", null, "Certains mods sont protégés : ils sont ignorés et jamais modifiés."),
     h("h5", null, "Où est le dossier du jeu ?"), pathHelp(),
@@ -2281,7 +2490,7 @@ function showHelp() {
 }
 
 /* ---------- preferences / parametres ---------- */
-const PREFS = { theme: "auto", tab: "tune", level: "normal", confirmApply: true, zoom: 100, accent: "#2dd4bf", sort: "name", favs: [], serverDir: "", skipUpdate: "", autoUpdate: true };
+const PREFS = { theme: "auto", tab: "tune", level: "normal", confirmApply: true, zoom: 100, accent: "#a9bfd6", sort: "name", favs: [], serverDir: "", skipUpdate: "", autoUpdate: true };
 Object.assign(PREFS, window.__BOOT || {}); if (!Array.isArray(PREFS.favs)) PREFS.favs = [];
 let prefT;
 function savePrefs() {
@@ -2301,7 +2510,7 @@ function applyPrefs() {
   root.style.setProperty("--accent-t", resolvedTheme() === "light" ? shade(c, .4) : c);
   document.querySelectorAll(".sw").forEach(sw => sw.classList.toggle("on", sw.dataset.c === c));
   const tb = $("#themeBtn"); if (tb) tb.title = resolvedTheme() === "dark" ? "Thème clair" : "Thème sombre";
-  root.style.setProperty("--on-accent", lum(c) > .55 ? "#06201c" : "#ffffff");
+  root.style.setProperty("--on-accent", lum(c) > .55 ? "#10151b" : "#ffffff");
   setTimeout(drawChart, 30);
 }
 function lum(hex) { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); return .2126 * r + .7152 * g + .0722 * b; }
@@ -2310,10 +2519,10 @@ function toggleTheme() { PREFS.theme = resolvedTheme() === "dark" ? "light" : "d
 function introIcon(path) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = '<path d="' + path + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'; return s; }
 const INTRO = [
   { img: true, t: "Bienvenue dans AC Car Tuner", p: "L'app companion d'Assetto Corsa pour régler la physique de tes voitures : puissance, poids, suspensions, carrossage, pneus, freins, boîte." },
-  { ic: "M4 6h10M4 12h16M4 18h7M17 4v4M9 10v4M14 16v4", t: "Règle, puis applique", p: "Choisis une voiture à gauche. L'Assistant propose des réglages tout faits, l'onglet Réglages permet d'aller dans le détail. Rien n'est écrit dans le jeu avant « Appliquer »." },
+  { ic: "M4 6h10M4 12h16M4 18h7M17 4v4M9 10v4M14 16v4", t: "Règle, puis applique", p: "Choisis une voiture à gauche. « Objectifs » propose des réglages tout faits, « Atelier » permet d'aller dans le détail. Rien n'est écrit dans le jeu avant « Appliquer »." },
   { ic: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5", t: "Toujours réversible", p: "Le fichier d'origine de chaque voiture est gardé. « Remettre d'origine » annule tout, pour une voiture ou pour toutes d'un coup. Ferme le jeu avant d'appliquer." },
   { ic: "M8 12h8M12 8v8M4 4h16v16H4z", t: "Roule avec tes potes", p: "Presets › Exporter, puis envoie le fichier. Ton pote clique sur « Importer » et obtient exactement ta voiture. Le code sous la voiture doit être le même chez vous et sur le serveur." },
-  { ic: "M5 12h14M13 6l6 6-6 6", t: "Serveur public ?", p: "Coupe les tunes avec l'interrupteur en haut : tes voitures repassent d'origine, tes réglages reviennent en un clic. L'aide reste dispo avec le bouton « ? »." },
+  { ic: "M5 12h14M13 6l6 6-6 6", t: "Serveur public ?", p: "Coupe les tunes avec l'interrupteur à gauche : tes voitures repassent d'origine, tes réglages reviennent en un clic. L'aide reste dispo avec le bouton « ? »." },
 ];
 function showIntro() {
   return new Promise(res => {
@@ -2366,8 +2575,8 @@ async function checkUpdate(manual) {
   if (r.error) { setVerState("Mises à jour"); if (manual) toast("Vérification impossible : " + r.error, true); return; }
   if (!r.available) { setVerState("À jour"); if (manual) toast("Tu as la dernière version (v" + r.current + ")"); return; }
   setVerState("v" + r.release.version + " dispo", true);
-  if (r.required) return forceUpdate(r);
-  if (!manual && (PREFS.skipUpdate === r.release.version || PREFS.autoUpdate === false)) return;
+  // toute mise a jour s'installe seule au demarrage. Exception : on vient de revenir expres a une version plus ancienne
+  if (!manual) return PREFS.skipUpdate === r.release.version && !r.required ? undefined : forceUpdate(r);
   offerUpdate(r);
 }
 function notesBlock(list) {
@@ -2379,9 +2588,9 @@ function notesBlock(list) {
 function forceUpdate(r) {
   const v = r.release.version;
   if (document.querySelector(".ov.force")) return;
-  if (dirty()) { toast("Mise à jour obligatoire v" + v + " : applique ou annule tes changements, elle s'installe juste après.", true); clearTimeout(S.updT); S.updT = setTimeout(() => forceUpdate(r), 20000); return; }
+  if (dirty()) { toast("Mise à jour v" + v + " : applique ou annule tes changements, elle s'installe juste après.", true); clearTimeout(S.updT); S.updT = setTimeout(() => forceUpdate(r), 20000); return; }
   const msg = h("p", { class: "note", style: "margin:0" }), bar = h("div", { class: "skel", style: "height:6px;border-radius:6px;margin:6px 0 12px" }), foot = h("div", { class: "btnrow", style: "margin-top:14px;justify-content:flex-end" });
-  const scr = h("div", { class: "ov force" }, h("div", { class: "md", style: "min-width:min(460px,90vw)", role: "dialog", "aria-modal": "true" }, h("h4", null, "Mise à jour obligatoire · v" + v),
+  const scr = h("div", { class: "ov force" }, h("div", { class: "md", style: "min-width:min(460px,90vw)", role: "dialog", "aria-modal": "true" }, h("h4", null, "Mise à jour · v" + v),
     h("div", { class: "mb" }, bar, msg, foot)));
   const ask = t => {
     bar.style.display = "none"; msg.textContent = t;
@@ -2402,8 +2611,7 @@ async function offerUpdate(r) {
     h("p", null, `v${r.current} → `, h("b", null, "v" + r.release.version)),
     notesBlock(r.missed && r.missed.length ? r.missed : [{ version: r.release.version, date: r.release.date, notes: r.release.notes }]),
     h("p", { class: "note", style: "margin-top:10px" }, "Tes voitures, presets et réglages sont conservés. Ferme le jeu avant.")],
-    actions: [{ label: "Ignorer cette version", kind: "ghost", value: "skip" }, { label: "Plus tard", kind: "ghost", value: false }, { label: "Mettre à jour et redémarrer", kind: "primary", value: "go" }] });
-  if (v === "skip") { PREFS.skipUpdate = r.release.version; savePrefs(); return toast("v" + r.release.version + " ignorée. Elle reste dans le menu de version."); }
+    actions: [{ label: "Plus tard", kind: "ghost", value: false }, { label: "Mettre à jour et redémarrer", kind: "primary", value: "go" }] });
   if (v === "go") installVersion(r.release.tag, r.release.version);
 }
 async function installVersion(tag, version) {
@@ -2425,7 +2633,10 @@ async function showVersions() {
     const c = cmp(x.version, cur);
     return h("div", { class: "rel" }, h("div", { class: "rh" }, h("b", null, "v" + x.version), x.date ? h("span", { class: "tpl" }, x.date) : null,
       x.prerelease ? h("span", { class: "tag open" }, "bêta") : null, c === 0 ? h("span", { class: "tag mod" }, "installée") : null,
-      c !== 0 ? h("button", { class: "btn " + (c > 0 ? "primary" : "ghost"), onclick: () => { document.querySelector(".ov")?.close(null); installVersion(x.tag, x.version); } }, c > 0 ? "Installer" : "Revenir à cette version") : null),
+      c !== 0 ? h("button", { class: "btn " + (c > 0 ? "primary" : "ghost"), onclick: () => {
+        // retour volontaire : la version quittee ne se reinstalle pas toute seule au redemarrage, la suivante oui
+        PREFS.skipUpdate = c < 0 ? r.releases.filter(y => !y.prerelease).map(y => y.version).sort(cmp).pop() || "" : ""; savePrefs();
+        document.querySelector(".ov")?.close(null); setTimeout(() => installVersion(x.tag, x.version), 250); } }, c > 0 ? "Installer" : "Revenir à cette version") : null),
       x.notes ? h("div", { class: "notes" }, x.notes) : null);
   }) : [h("p", null, "Aucune version publiée pour l'instant.")];
   await modal({ title: "Versions", wide: true, scroll: true, body, actions: [{ label: "Fermer", kind: "primary", value: true }] });
@@ -2464,25 +2675,25 @@ async function showSettings() {
   };
   drawList();
   const seg = (opts, cur, on) => h("div", { class: "seg" }, opts.map(([v, l]) => h("button", { class: String(cur) === String(v) ? "on" : "", onclick: e => { on(v); e.target.parentNode.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.target)); } }, l)));
-  const sw = h("div", { class: "swatches2" }, ACCENTS.map(c => h("div", { class: "sw" + (PREFS.accent === c ? " on" : ""), "data-c": c, style: "background:" + c, onclick: () => { PREFS.accent = c; savePrefs(); } })));
+  const sw = h("div", { class: "swatches2" }, ACCENTS.map(c => h("div", { class: "sw" + (PREFS.accent === c ? " on" : ""), "data-c": c, title: ACCENT_N[ACCENTS.indexOf(c)], style: "background:" + c, onclick: () => { PREFS.accent = c; savePrefs(); } })));
   const closeThen = fn => () => { document.querySelector(".ov")?.close(null); fn(); };
   const body = h("div", { class: "set" },
     h("h5", null, "Apparence"),
     h("div", { class: "rw" }, h("span", null, "Thème"), seg([["auto", "Auto"], ["dark", "Sombre"], ["light", "Clair"]], PREFS.theme, v => { PREFS.theme = v; savePrefs(); })),
     h("div", { class: "rw" }, h("span", null, "Couleur"), sw),
     h("div", { class: "rw" }, h("span", null, "Taille"), seg([[90, "Petite"], [100, "Normale"], [115, "Grande"]], PREFS.zoom, v => { PREFS.zoom = v; savePrefs(); })),
-    h("h5", null, "Amis"),
+    xmasSeason() ? h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.xmas !== false, onchange: e => { PREFS.xmas = e.target.checked; savePrefs(); document.body.classList.toggle("xmas", isXmas()); if (!S.cur || !nEdits()) renderMain(); } }), "Ambiance de Noël (neige, guirlande)") : null,
+    h("h5", null, "Paddock"),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.notifs !== false, onchange: e => { PREFS.notifs = e.target.checked; savePrefs(); } }), "Notifications discrètes (messages, voitures, demandes), sans son"),
     h("h5", null, "Voitures reçues d'un ami"),
     recvSetting(),
     h("h5", null, "Comportement"),
-    h("div", { class: "rw" }, h("span", null, "Onglet par défaut"), seg([["guided", "Assistant"], ["tune", "Réglages"]], PREFS.tab, v => { PREFS.tab = v; savePrefs(); })),
-    h("div", { class: "rw" }, h("span", null, "Intensité de l'assistant"), seg([["leger", "Léger"], ["normal", "Normal"], ["fort", "Fort"]], PREFS.level, v => { PREFS.level = v; S.level = v; savePrefs(); })),
+    h("div", { class: "rw" }, h("span", null, "Onglet par défaut"), seg([["guided", "Objectifs"], ["tune", "Atelier"]], PREFS.tab, v => { PREFS.tab = v; savePrefs(); })),
+    h("div", { class: "rw" }, h("span", null, "Intensité des objectifs"), seg([["leger", "Léger"], ["normal", "Normal"], ["fort", "Fort"]], PREFS.level, v => { PREFS.level = v; S.level = v; savePrefs(); })),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.confirmApply, onchange: e => { PREFS.confirmApply = e.target.checked; savePrefs(); } }), "Demander confirmation avant d'appliquer"),
     h("h5", null, "Mises à jour"),
     h("div", { class: "rw" }, h("span", null, "Version installée"), h("b", null, "v" + APPV)),
-    h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.autoUpdate !== false, onchange: e => { PREFS.autoUpdate = e.target.checked; savePrefs(); } }), "Proposer les mises à jour au démarrage (les obligatoires s'installent toujours)"),
-    h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.news !== false, onchange: e => { PREFS.news = e.target.checked; savePrefs(); } }), "Montrer les nouveautés après une mise à jour"),
+    h("p", { class: "note", style: "margin:0 0 8px" }, "L'app se met à jour toute seule au démarrage."),
     h("div", { class: "rw" }, h("button", { class: "btn", onclick: closeThen(() => checkUpdate(true)) }, "Rechercher maintenant"), h("button", { class: "btn ghost", onclick: closeThen(showVersions) }, "Autres versions")),
     h("h5", null, "Serveur privé"),
     h("p", { class: "note", style: "margin:0 0 8px" }, "Si ton serveur est sur ce PC, indique son dossier : l'app y copie le data.acd à chaque « Appliquer »."),
@@ -2510,8 +2721,10 @@ async function showSettings() {
   await modal({ title: "Paramètres", wide: true, scroll: true, body, actions: [{ label: "Fermer", kind: "primary", value: true }] });
 }
 
+/*__SHOW__*/
+/*__STUDIO__*/
 /* ---------- demarrage ---------- */
-const ACCENTS = ["#2dd4bf", "#5b8cff", "#a78bfa", "#f05d6c", "#ff8a1f", "#facc15"];
+const ACCENTS = ["#a9bfd6", "#c9ccd1", "#8fb8a0", "#cf8288", "#cda47c", "#aca8d4"], ACCENT_N = ["Givre", "Argent", "Sapin", "Bordeaux", "Cuivre", "Lavande"];
 const APPV = "__VERSION__";
 /* ---------- amis (serveur facultatif : hors ligne, tout le reste marche) ---------- */
 const FR = { busy: {}, again: {}, ltab: "msgs", counts: { msgs: 0, reqs: 0 }, loaded: false, refreshing: null, st: null, friends: [], sel: null, view: "chat", msgs: {}, last: {}, offline: false, why: "", at: 0, me: null, local: null, cols: {}, profiles: {}, poll: 0, synced: false, groups: [], gsel: null, gmsgs: {}, deals: {}, jobs: [], seenJobs: new Set(), maint: null, admin: {} };
@@ -2814,7 +3027,7 @@ function frListEl() {
       h("button", { class: "btn ghost", onclick: e => { e.stopPropagation(); frAction("/v1/friends/remove", { name: f.name }, "Demande refusée"); } }, "Refuser")) : null);
   const grp = (title, list, fn) => list.length ? [h("h5", null, title + " · " + list.length), list.map(fn)] : null;
   const by = st => FR.friends.filter(f => f.state === st);
-  const tabs = h("div", { class: "ltabs" }, [["msgs", "Messages", FR.counts.msgs], ["friends", "Amis", FR.counts.reqs]].map(([k, l, n]) =>
+  const tabs = h("div", { class: "ltabs" }, [["msgs", "Messages", FR.counts.msgs], ["friends", "Pilotes", FR.counts.reqs]].map(([k, l, n]) =>
     h("button", { class: FR.ltab === k ? "on" : "", onclick: () => { FR.ltab = k; if (["admin", "tx", "account"].includes(FR.view)) { FR.view = null; FR.sel = null; FR.gsel = null; renderMain(); } else frListRefresh(true); } }, l, n ? h("span", { class: "u" }, n > 99 ? "99+" : n) : null)));
   let body;
   if (FR.ltab === "msgs") {
@@ -2826,7 +3039,7 @@ function frListEl() {
     body = [inv.length ? [h("h5", null, "Invitations de groupe · " + inv.length), inv.map(groupItem)] : null,
       h("div", { class: "lrow" }, h("h5", null, "Discussions"), feat("groups") ? h("button", { class: "btn ghost xs", disabled: FR.offline, onclick: frNewGroup, title: "Créer un groupe" }, "+ Groupe") : null),
       conv.length ? conv.map(c => c.g ? convItem(c.g, true) : convItem(c.f, false))
-        : h("div", { class: "empty", style: "padding:24px 10px" }, "Aucune discussion. Ajoute un ami dans l'onglet « Amis » ou crée un groupe.")];
+        : h("div", { class: "empty", style: "padding:24px 10px" }, "Aucune discussion. Ajoute un ami dans « Pilotes » ou crée un groupe.")];
   } else {
     FR.addEl ||= frAddBox();
     body = [FR.addEl, grp("Demandes reçues", by("received"), fItem), grp("Amis", by("friend"), fItem), grp("Demandes envoyées", by("sent"), fItem), grp("Bloqués", by("blocked"), fItem),
@@ -2887,7 +3100,7 @@ function frRight() {
   if (FR.gsel) return frGroupView();
   if (FR.view === "account" || !FR.sel) return FR.view === "account" ? frAccount() : h("div", { class: "frr" }, h("div", { class: "bd" }, h("div", { class: "empty", style: "margin-top:10vh" },
     h("h3", { style: "margin:0 0 8px;color:var(--text)" }, "Tes amis sur AC Car Tuner"),
-    h("p", null, "Choisis une discussion à gauche, ou ajoute un ami dans l'onglet « Amis »."),
+    h("p", null, "Choisis une discussion à gauche, ou ajoute un ami dans « Pilotes »."),
     h("p", { class: "note" }, "Pour envoyer une voiture : ouvre la discussion avec ton pote puis « Partager… », ou utilise « Envoyer à un ami » sur la page de la voiture."))));
   const f = FR.friends.find(x => x.name === FR.sel);
   if (!f && FR.view === "stranger") return frStranger(FR.sel);
@@ -2898,7 +3111,7 @@ function frRight() {
       f.state === "received" && h("button", { class: "btn primary", onclick: () => frAction("/v1/friends/accept", { name: f.name }, `Tu es ami avec ${f.name}`) }, "Accepter"),
       h("button", { class: "btn", onclick: () => frAction("/v1/friends/remove", { name: f.name }) }, f.state === "received" ? "Refuser" : f.state === "sent" ? "Annuler la demande" : "Débloquer"),
       f.state !== "blocked" && h("button", { class: "btn ghost", onclick: () => frAction("/v1/friends/block", { name: f.name }, "Joueur bloqué") }, "Bloquer"))));
-  const tabs = h("div", { class: "tabs", style: "padding:0 12px" }, [["prof", "Profil"], ["chat", "Discussion"], ["col", "Collection"], ["priv", "Confidentialité"]].map(([k, l]) =>
+  const tabs = h("div", { class: "tabs", style: "padding:0 12px" }, [["prof", "Profil"], ["chat", "Discussion"], ["col", "Garage"], ["priv", "Partage"]].map(([k, l]) =>
     h("div", { class: "tab" + (FR.view === k ? " on" : ""), onclick: () => frSelect(f.name, k) }, l)));
   const hd = h("div", { class: "hd" }, avatar(f.name, f.online), h("div", null, h("h2", null, f.name), h("div", { class: "note" }, f.online ? "En ligne" : f.last_seen ? "Vu " + ago(f.last_seen) : "")));
   let body, foot = null;
@@ -3254,7 +3467,7 @@ function frAuthBox() {
     };
     [name, pw, pw2, code].forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
     const sw = (m, label) => h("button", { class: "btn ghost", onclick: () => { mode = m; draw(); } }, label);
-    box.replaceChildren(h("div", null, h("h2", null, { login: "Amis", register: "Créer un compte", recover: "Mot de passe oublié" }[mode]),
+    box.replaceChildren(h("div", null, h("h2", null, { login: "Paddock", register: "Créer un compte", recover: "Mot de passe oublié" }[mode]),
       h("p", { class: "note" }, mode === "recover" ? "Entre ton pseudo, le code de récupération reçu à la création du compte et un nouveau mot de passe."
         : "Facultatif. Compare tes voitures avec tes potes, discute et partagez vos presets. Sans compte, l'app marche exactement pareil."),
       h("label", null, "Pseudo"), name,
@@ -3284,10 +3497,10 @@ setInterval(() => {
   }
 }, 5000);
 async function sendCarToFriend(car) {
-  if (!FR.st?.logged) { FR.st = await api("fr_status").catch(() => null); if (!FR.st?.logged) return toast("Connecte-toi d'abord dans « Amis ».", true); }
+  if (!FR.st?.logged) { FR.st = await api("fr_status").catch(() => null); if (!FR.st?.logged) return toast("Connecte-toi d'abord dans « Paddock ».", true); }
   if (!FR.loaded) await frRefresh();
   const friends = FR.friends.filter(f => f.state === "friend");
-  if (!friends.length) return toast("Ajoute d'abord un ami dans « Amis ».", true);
+  if (!friends.length) return toast("Ajoute d'abord un ami dans « Paddock ».", true);
   if (!feat("transfers")) return toast("L'envoi de voitures est désactivé pour le moment.", true);
   let pick = friends.find(f => f.online)?.name || friends[0].name;
   const list = h("div", { class: "flpick" });
@@ -3407,7 +3620,7 @@ function frTransfers() {
             : t.status === "uploading" ? null
             : h("div", { class: "btnrow" }, h("button", { class: "btn primary", onclick: () => frReceive(t, have && (PREFS.recvMode || "ask") === "install" ? "ask" : undefined).then(frTxLoad) }, "Télécharger"),
               t.status !== "refused" ? h("button", { class: "btn ghost", onclick: async () => { await frCall("POST", "/v1/transfer/refuse", { id: t.id }); frTxLoad(); } }, "Refuser") : null));
-      })) : h("div", { class: "note" }, FR.st?.logged ? "Rien en attente." : "Connecte-toi dans Amis pour voir les envois en attente.")),
+      })) : h("div", { class: "note" }, FR.st?.logged ? "Rien en attente." : "Connecte-toi dans Paddock pour voir les envois en attente.")),
       fsec("Historique", hist.length ? hist.length + " transfert(s)" : null, hist.length ? h("div", null, hist.map(x => h("div", { class: "srow" },
         h("span", { class: "dotc", style: "background:" + (stIcon[x.status] || stIcon.error)[0] }),
         h("div", { class: "l" }, x.car || "?", h("small", null, [(x.kind === "send" ? "Envoyée à " : "Reçue de ") + (x.peer || "?"), x.size ? fmtSize(x.size) : null, (stIcon[x.status] || ["", x.status])[1] + (x.msg ? " : " + x.msg : ""),
@@ -3992,35 +4205,11 @@ function frAdminUserEl(u) {
       try { await frCall("POST", "/v1/admin/ban", { name: u.name, ban: !u.banned }); toast(u.banned ? "Compte réactivé" : "Compte suspendu"); await frAdminUser(u.name); frAdminLoad("users"); } catch (e) { toast(e.message, true); }
     } }, u.banned ? "Réactiver le compte" : "Suspendre le compte")));
 }
-/* ---------- nouveautes apres une mise a jour ---------- */
 function vcmp(a, b) { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; }
-async function showNews(news, from, cur) {
-  const list = (news || []).filter(n => vcmp(n.version, cur) <= 0 && (from ? vcmp(n.version, from) > 0 : vcmp(n.version, cur) === 0));
-  const adds = list.flatMap(n => n.adds), fixes = list.reduce((a, n) => a + n.fixes, 0);
-  if (!adds.length && !fixes) return;
-  const items = adds.map(t => h("li", null, h("span", { class: "k" }, "Nouveau"), h("span", null, t)));
-  if (fixes) items.push(h("li", { class: "fix" }, h("span", { class: "k" }, "Correctif"), h("span", null, "Correctifs, sécurité et optimisation.")));
-  items.forEach((li, i) => li.style.animationDelay = (0.15 + i * 0.08) + "s");
-  await new Promise(res => {
-    const close = () => { ov.classList.add("out"); setTimeout(() => ov.remove(), 150); res(); };
-    const ov = h("div", { class: "ov", onmousedown: e => { if (e.target === ov) close(); } },
-      h("div", { class: "md whatsnew" },
-        h("div", { class: "ico" }, h("img", { src: "/icon.png", alt: "" })),
-        h("h2", null, adds.length ? "Quoi de neuf ?" : "Mise à jour installée"),
-        h("p", { class: "sub" }, "Version " + cur),
-        h("ul", null, items),
-        h("div", { class: "ma", style: "align-items:center" },
-          h("label", { class: "ck", style: "margin-right:auto;display:flex;gap:6px;align-items:center;font-size:13px;color:var(--text2);white-space:nowrap" },
-            h("input", { type: "checkbox", onchange: e => { PREFS.news = !e.target.checked; savePrefs(); } }), "Ne plus afficher"),
-          h("button", { class: "btn ghost", onclick: close }, "Passer"),
-          h("button", { class: "btn ghost", onclick: () => { close(); showVersions(); } }, "Tout le détail"),
-          h("button", { class: "btn primary", onclick: close }, "C'est parti"))));
-    ov.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
-    document.body.append(ov); ov.querySelector(".btn.primary").focus({ preventScroll: true });
-  });
-}
 async function init() {
-  if (PREFS.v2 !== true) { if (!PREFS.accent || PREFS.accent === "#ff8a1f") PREFS.accent = ACCENTS[0]; PREFS.v2 = true; savePrefs(); }
+  // nouvelle palette : les anciennes couleurs vives n'existent plus
+  if (PREFS.v3 !== true) { if (!ACCENTS.includes(PREFS.accent)) PREFS.accent = ACCENTS[0]; PREFS.v3 = PREFS.v2 = true; savePrefs(); }
+  document.body.classList.toggle("xmas", isXmas());
   applyPrefs(); S.level = PREFS.level; S.tab = PREFS.tab;
   $("#setBtn").addEventListener("click", showSettings);
   $("#themeBtn").addEventListener("click", toggleTheme);
@@ -4052,7 +4241,6 @@ async function init() {
   renderMain();
   const firstRun = !PREFS.intro;
   if (firstRun) await showIntro();
-  else if (S.version && PREFS.seenVersion !== S.version && PREFS.news !== false) await showNews(S.news, PREFS.seenVersion, S.version);
   if (S.version && PREFS.seenVersion !== S.version) { PREFS.seenVersion = S.version; savePrefs(); }
   setTimeout(() => checkUpdate(false), 600);
   setTimeout(() => frRefresh(), 1500);
@@ -4061,7 +4249,6 @@ function applyInit(d) {
   S.cars = d.cars; S.presets = d.presets; S.ac_path = d.ac_path; S.guided = d.guided || S.guided; S.detected = d.detected || []; S.found = d.found;
   S.online = !!d.online; S.stash = d.stash || 0;
   if (d.version) { $("#ver").textContent = "v" + d.version; S.version = d.version; }
-  if (d.news) S.news = d.news;
   S.repo = d.update_repo || "";
   renderList();
   if (!d.found) $("#list").replaceChildren(h("div", { class: "empty" }, "Aucune voiture : indique d'abord où est installé le jeu."));

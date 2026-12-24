@@ -7,6 +7,8 @@ mod api;
 mod car;
 mod checksum;
 mod limits;
+mod sim;
+mod kn5;
 mod core;
 mod friends;
 mod platform;
@@ -69,6 +71,23 @@ struct Shared {
     port: Mutex<u16>,
     last_ping: Mutex<Instant>,
     win: Mutex<Option<Box<dyn Fn(platform::WinMsg) + Send + Sync>>>,
+    /// dernier modele 3D lu : (chemin, date, contenu)
+    model: Mutex<Option<(PathBuf, Option<std::time::SystemTime>, Arc<kn5::Model>)>>,
+}
+impl Shared {
+    fn model(&self, p: &std::path::Path) -> Result<Arc<kn5::Model>, String> {
+        let t = std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        let mut c = self.model.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((q, u, m)) = c.as_ref() {
+            if q == p && *u == t {
+                return Ok(m.clone());
+            }
+        }
+        *c = None;
+        let m = Arc::new(kn5::load(p)?);
+        *c = Some((p.to_path_buf(), t, m.clone()));
+        Ok(m)
+    }
 }
 
 fn token() -> String {
@@ -379,6 +398,9 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "menu_fit" => s.api_menu_fit(b),
         "smoke" => s.api_smoke(b),
         "diff" => s.api_diff(b),
+        "perf" => s.api_perf(b),
+        "studio" => s.api_studio(b),
+        "livery_delete" => s.api_livery_delete(b),
         "prefs" => s.api_prefs(b),
         "tuned" => s.api_tuned(b),
         "server_pack" => s.api_server_pack(b),
@@ -398,7 +420,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         match url.as_str() {
             "/" => {
                 let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
-                let html = UI.replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
@@ -426,6 +448,31 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
                 }
             }
         }
+        // studio 3D : le modele, ses textures (celles de la livree d'abord) et les apercus des livrees
+        if parts.len() == 5 && parts[1] == "studio" && parts[2] == sh.token {
+            let a: Vec<String> = parts[4].split('/').map(|x| percent_encoding::percent_decode_str(x).decode_utf8_lossy().to_string()).collect();
+            let car = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).studio_paths(&a[0]);
+            if let Some((dir, kn5)) = car {
+                let got: Result<(Vec<u8>, &str), String> = match (parts[3], a.len()) {
+                    ("model", 1) => sh.model(&kn5).map(|m| (m.blob.clone(), "application/octet-stream")),
+                    ("tex", 3) => {
+                        let skin = if kn5::safe_name(&a[1]) { kn5::find_ci(&dir.join("skins").join(&a[1]), &a[2]) } else { None };
+                        match skin {
+                            Some(p) => std::fs::read(p).map(|b| (b, "application/octet-stream")).map_err(|e| e.to_string()),
+                            None => sh.model(&kn5).and_then(|m| m.textures.get(&a[2].to_lowercase()).and_then(|t| kn5::read_at(&kn5, *t)).map(|b| (b, "application/octet-stream")).ok_or("absente".into())),
+                        }
+                    }
+                    ("skin", 3) if kn5::safe_name(&a[1]) && (a[2] == "preview.jpg" || a[2] == "livery.png") => {
+                        std::fs::read(dir.join("skins").join(&a[1]).join(&a[2])).map(|b| (b, if a[2].ends_with("jpg") { "image/jpeg" } else { "image/png" })).map_err(|e| e.to_string())
+                    }
+                    _ => Err("not found".into()),
+                };
+                return match got {
+                    Ok((b, ct)) => respond(req, 200, b, ct, &[("Cache-Control", "no-store")]),
+                    Err(e) => respond(req, 404, e.into_bytes(), "text/plain; charset=utf-8", &[]),
+                };
+            }
+        }
         return respond(req, 404, b"not found".to_vec(), "text/plain", &[]);
     }
     if *req.method() != tiny_http::Method::Post {
@@ -436,11 +483,19 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
     }
     let name = url.strip_prefix("/api/").unwrap_or("").to_string();
     let n: usize = header(&req, "Content-Length").parse().unwrap_or(0);
-    if n > 20_000_000 {
+    let max = if name == "livery_save" { 180_000_000 } else { 20_000_000 };
+    if n > max {
         return json_resp(req, 400, &json!({"error": "Requête trop grande."}));
     }
     let mut body = Vec::with_capacity(n);
-    let _ = req.as_reader().take(20_000_001).read_to_end(&mut body);
+    let _ = req.as_reader().take(max as u64 + 1).read_to_end(&mut body);
+    if name == "livery_save" {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| livery_save(sh, &body))).unwrap_or_else(|_| Err("Erreur interne.".into()));
+        return match r {
+            Ok(v) => json_resp(req, 200, &v),
+            Err(m) => json_resp(req, 400, &json!({"error": m})),
+        };
+    }
     let b: Value = if body.is_empty() {
         json!({})
     } else {
@@ -457,6 +512,15 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         Ok(Err(api::ApiError(m))) => json_resp(req, 400, &json!({"error": m})),
         Err(_) => json_resp(req, 500, &json!({"error": "Erreur interne (le détail est dans erreur.log)."})),
     }
+}
+
+fn livery_save(sh: &Shared, body: &[u8]) -> Result<Value, String> {
+    let n = body.get(..4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize).ok_or("Requête invalide.")?;
+    let h: Value = serde_json::from_slice(body.get(4..4usize.saturating_add(n)).ok_or("Requête invalide.")?).map_err(|_| "Requête invalide.")?;
+    let (dir, kn5) = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).studio_paths(h["id"].as_str().unwrap_or("")).ok_or("Voiture introuvable.")?;
+    let m = sh.model(&kn5)?;
+    let id = kn5::save(&dir, &m.textures, &h, &body[4 + n..])?;
+    Ok(json!({"id": id, "skins": kn5::skins(&dir)}))
 }
 
 fn log_panics(root: PathBuf) {
@@ -526,6 +590,7 @@ fn main() {
     let server = server.expect("port local indisponible");
     let port = server.server_addr().to_ip().map(|s| s.port()).unwrap_or(0);
     let sh = Arc::new(Shared {
+        model: Mutex::new(None),
         svc: Mutex::new(api::Service::new(car::Store::new(a.data_dir.clone()), ac)),
         token: token(),
         port: Mutex::new(port),
