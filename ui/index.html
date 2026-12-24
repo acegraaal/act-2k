@@ -615,7 +615,7 @@ input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-
 .sl input[type=number]{width:70px;background:var(--inset);border:1px solid var(--line);padding:5px 7px;text-align:right;outline:none;border-radius:6px}
 .sl input[type=number]:focus{border-color:var(--accent)}
 .note{color:var(--muted);font-size:12px}
-.legend{display:flex;gap:16px;color:var(--muted);font-size:11.5px;margin-top:6px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;white-space:nowrap;color:var(--muted);font-size:11.5px;margin-top:6px}
 .legend i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px;border-radius:2px}
 
 /* ---------- avance ---------- */
@@ -841,7 +841,7 @@ aside{background:var(--bar)}
 .count{text-transform:none;letter-spacing:0;font-size:11.5px}
 .row{padding:6px 8px;border-radius:9px}.row.sel::before{display:none}
 .badge{width:34px;height:34px;border-radius:9px;background:var(--panel3)}
-.tag{background:var(--panel3)}.tag.mod{background:transparent;color:var(--accent-t);padding:1px 2px}.row .tag.mod{font-size:0;width:7px;height:7px;padding:0;border-radius:50%;background:var(--accent)}
+.tag{background:var(--panel3)}.tag.mod{background:transparent;color:var(--accent-t);padding:1px 2px}.row .tag.mod{padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-t)}
 #modbar{border-color:transparent;background:var(--panel3)}
 .verbar{padding:8px 12px;border-top:1px solid var(--line2)}.verchip{background:none;border-color:transparent;padding:6px 4px}.verchip:hover{background:var(--hover);border-color:transparent}
 .verchip i{animation:none}
@@ -891,16 +891,35 @@ aside{background:var(--bar)}
 .f .lim.l1 input::-webkit-slider-thumb{background:var(--warn)}.f .lim.l2 input::-webkit-slider-thumb{background:var(--danger)}
 .f>.fcell{grid-column:1;grid-row:1}.f>input{grid-column:3;grid-row:1}.f>.u{grid-column:4;grid-row:1}.f>.o{grid-column:5;grid-row:1}
 .limt{display:none}.limt.l1,.limt.l2{display:block;grid-column:1/-1;margin:-3px 0 3px;font-size:12px}
-/* atelier : zones a gauche, reglages a droite */
-.atl{display:grid;grid-template-columns:190px minmax(0,1fr);gap:22px;align-items:start}
+/* reglages : la voiture et ses parties a gauche, les reglages de la partie a droite */
+.atl{display:grid;grid-template-columns:minmax(300px,42%) minmax(0,1fr);gap:22px;align-items:start}
 .atl .grid{grid-template-columns:minmax(0,1fr)}
 .xr{position:sticky;top:0;display:grid;gap:10px}
-.zn{display:grid;gap:1px}
+.zn{display:grid;grid-template-columns:1fr 1fr;gap:2px 6px}
 .zn button{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--text2);text-align:left}
 .zn button:hover{background:var(--hover)}.zn button.on{background:var(--panel3);color:var(--text);font-weight:600}
 .zn span{margin-left:auto;color:var(--muted);font-weight:450;font-size:12px;white-space:nowrap}
-.zn i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
-@container main (max-width:780px){.atl{grid-template-columns:minmax(0,1fr)}.xr{position:static}.zn{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}.zn span{display:none}
+.zn i{margin-left:auto;font-style:normal;font-size:11px;font-weight:600;color:var(--accent-t)}
+.xv{position:relative;aspect-ratio:16/10.5;border-radius:var(--r);overflow:hidden;background:#090a0c}
+.xv>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .6s}
+.xv .std{position:absolute;inset:0;display:block;opacity:0;transition:opacity .6s}.xv.on .std{opacity:1}.xv.on>img{opacity:0}
+.std.mini .s3p,.std.mini .s3t,.std.mini .s3h,.std.mini .s3i{display:none}.std.mini .s3w{position:absolute;inset:0}
+.sps{position:absolute;inset:0;pointer-events:none}.std:not(.mini) .sps{display:none}
+.sp{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;border:0;border-radius:20px;padding:3px 9px 3px 7px;font-size:11.5px;font-weight:550;white-space:nowrap;cursor:pointer;color:#e6e9ee;background:rgba(15,17,20,.72);box-shadow:inset 0 0 0 1px rgba(236,239,245,.16);transition:background .15s,color .15s}
+.sp::before{content:"";width:6px;height:6px;border-radius:50%;background:#9aa1ab;flex:none}.sp.md::before{background:var(--accent)}
+.sp:hover{background:rgba(40,44,51,.9)}.sp.on{background:#ecedef;color:#101215;box-shadow:none}.sp.on::before{background:#101215}
+.run{display:grid;gap:18px;max-width:980px}
+.rs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rs select{background:var(--panel3);border:0;border-radius:9px;padding:8px 12px;outline:none;max-width:300px}.rs .btn{margin-left:auto}
+.rn{display:grid;gap:12px}.rl{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:center;background:var(--panel);border-radius:var(--r);overflow:hidden;padding-right:20px}
+.rl img{display:block;width:190px;height:106px;object-fit:cover;background:var(--panel3)}
+.rh{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:10px}.rh>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.rv{white-space:nowrap;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.rv b{font-size:24px;font-weight:650;color:var(--text);margin-right:7px}
+.rbar{height:8px;border-radius:8px;background:var(--line3);overflow:hidden}.rbar i{display:block;height:100%;width:0;border-radius:8px;background:var(--muted)}.rl.ok .rbar i{background:var(--ok)}.rl.ok .rv b{color:var(--ok)}
+.rk{display:flex;justify-content:space-between;padding:0 20px 0 208px;color:var(--dim);font-size:11.5px}
+.run .dl.good{color:var(--ok)}.run .dl.bad{color:var(--warn-t)}
+@container main (max-width:700px){.rl{grid-template-columns:110px minmax(0,1fr);gap:12px}.rl img{width:110px;height:78px}.rk{padding-left:122px}}
+@container main (max-width:1180px){.atl .f{grid-template-columns:minmax(0,1fr) 88px 40px 74px;gap:4px 8px}.atl .f>input{grid-column:2}.atl .f>.u{grid-column:3}.atl .f>.o{grid-column:4}.atl .f .lim input{grid-column:1/-1;grid-row:2;margin:3px 0 5px}.atl .limt.l1,.atl .limt.l2{grid-row:3}}
+@container main (max-width:780px){.atl{grid-template-columns:minmax(0,1fr)}.xr{position:static}.xv{aspect-ratio:16/6.8}.zn{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.zn span{display:none}
   .f{grid-template-columns:minmax(0,1fr) 70px 84px 40px 78px;gap:8px}.stat{padding:0 10px}.stat .was{display:none}.stat b{font-size:14.5px}}
 @container main (max-width:640px){.stat:nth-child(4){display:none}}
 .hhead{display:flex;align-items:center;gap:14px;margin:20px 0 20px}.hhead h2{margin:0;font-size:24px;font-weight:680;letter-spacing:-.02em}.hhead span{color:var(--muted);white-space:nowrap}.hhead .btn{min-width:0;overflow:hidden;text-overflow:ellipsis}.hhead .btn{margin-left:auto}
@@ -965,8 +984,8 @@ body.paddock #sideBtn{visibility:hidden}
 <body>
 <header>
   <div class="brand" id="homeBtn" title="AC Car Tuner"><img src="/icon.png" alt="AC Car Tuner"><svg class="hat" viewBox="0 0 50 42" aria-hidden="true"><path d="M6 32C8 14 20 3 34 6c7 2 10 8 11 15-5-4-8-5-10-4 3 5 5 10 5 15z" fill="#b8454d"/><rect x="2" y="29" width="41" height="10" rx="5" fill="#f3f5f8"/><circle cx="45" cy="22" r="5" fill="#f3f5f8"/></svg></div>
-  <button class="rb" id="homeBtn2" title="Toutes tes voitures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V9l9-5 9 5v11"/><path d="M7 20v-7h10v7M7 16.5h10"/></svg>Garage</button>
-  <button class="rb fbtn" id="friendsBtn" title="Tes potes : comparer vos voitures, discuter, partager"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Paddock<span class="nb" style="display:none"></span></button>
+  <button class="rb" id="homeBtn2" title="Toutes tes voitures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V9l9-5 9 5v11"/><path d="M7 20v-7h10v7M7 16.5h10"/></svg>Voitures</button>
+  <button class="rb fbtn" id="friendsBtn" title="Tes potes : comparer vos voitures, discuter, partager"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Social<span class="nb" style="display:none"></span></button>
   <button class="rb" id="impBtn" title="Importer un preset (fichier ou code). Tu peux aussi glisser le fichier dans la fenêtre."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 12.5V14h10v-1.5"/></svg>Importer</button>
   <div class="spacer"></div>
   <button class="rb txpill" id="txBtn" style="display:none" title="Transferts en cours"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 4v13m0 0-3-3m3 3 3-3M17 20V7m0 0-3 3m3-3 3 3"/></svg><span></span></button>
@@ -1122,7 +1141,7 @@ const key3 = (f, s, k) => f + "|" + s + "|" + k;
 const curField = (f, s, k) => getIni(f, s, k) ?? baseOf.get(key3(f, s, k));
 
 /* ---------- liste des voitures ---------- */
-const STATUS = { arepare: ["à réparer", "bad"], modifiee: ["modifiée", "mod"], "data ouvert": ["data ouvert", "open"], illisible: ["illisible", "bad"], origine: null };
+const STATUS = { arepare: ["à réparer", "bad"], modifiee: ["modifié", "mod"], "data ouvert": ["data ouvert", "open"], illisible: ["illisible", "bad"], origine: null };
 const SORTS = [["name", "Nom A → Z"], ["brand", "Marque"], ["mod", "Modifiées d'abord"], ["fav", "Favorites d'abord"]];
 const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
 function renderList() {
@@ -1175,7 +1194,7 @@ async function openCar(id, force) {
     clearTimeout(slow);
     S.enter = true;
     S.cur = d; S.page = null; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
-    if (!["presets", "guided", "studio"].includes(S.tab)) S.tab = "tune";
+    if (!["presets", "guided", "studio", "run"].includes(S.tab)) S.tab = "tune";
     if (S.back3d && S.tab === "tune" && !no3d(d)) { S.tab = "studio"; S.back3d = false; }
     S.perfKey = "";
     S.file = null; S.fileData = null; S.tq = "";
@@ -1210,7 +1229,7 @@ const no3d = d => !!(d.no3d || S.no3d?.[d.id]);
 function renderMain() {
   if (S.cur && S.tab === "studio" && no3d(S.cur)) { S.tab = "tune"; S.back3d = true; }
   $("#main").classList.toggle("enter", !!S.enter); S.enter = false;
-  $("#main").classList.toggle("stage", !!S.cur && !S.cur.unreadable && S.tab === "studio"); if (S.tab !== "studio" || !S.cur) closeStudio();
+  $("#main").classList.toggle("stage", !!S.cur && !S.cur.unreadable && S.tab === "studio"); if (!S.cur || S.cur.unreadable || (S.tab !== "studio" && S.tab !== "tune") || no3d(S.cur)) closeStudio();
   document.body.classList.toggle("paddock", S.page === "friends" && !S.cur);
   $("#homeBtn2").classList.toggle("on", S.page !== "friends"); $("#friendsBtn").classList.toggle("on", S.page === "friends");
   renderMain0();
@@ -1241,12 +1260,12 @@ function renderMain0() {
     renderStats(); return;
   }
   const mods = nEdits();
-  const tabs = h("div", { class: "tabs" }, [no3d(d) ? null : ["studio", "Studio 3D"], ["guided", "Objectifs"], ["tune", "Atelier"], ["presets", "Presets"], ["adv", "Fichiers"], ["fx", "Labo"]].filter(Boolean).map(([k, l]) =>
+  const tabs = h("div", { class: "tabs" }, [no3d(d) ? null : ["studio", "Voiture 3D"], ["guided", "Assistant"], ["tune", "Réglages"], ["run", "Test 400 m"], ["presets", "Presets"], ["adv", "Fichiers"], ["fx", "Extras"]].filter(Boolean).map(([k, l]) =>
     h("div", { class: "tab" + (S.tab === k ? " on" : ""), onclick: () => { S.tab = k; S.back3d = false; renderMain(); } }, l,
       ((k === "adv" && S.cur.files.some(fileChanged)) || (k === "tune" && JSON.stringify(S.edits) !== S.saved)) && h("span", { class: "dot", title: "Réglages modifiés, pas encore appliqués" }))),
     h("div", { style: "margin-left:auto;display:flex;align-items:center" }, h("button", { class: "btn ghost sendcar", title: "Proposer cette voiture à un ami : il la demande, tu acceptes, elle part", onclick: () => sendCarToFriend(S.cur) }, "Envoyer à un ami")));
   const pane = h("div", { class: "pane" + (S.online ? " paused" : ""), id: "pane", style: S.tab === "adv" ? "display:flex;flex-direction:column;padding-bottom:18px" : "" });
-  if (S.tab === "guided") buildGuided(pane); else if (S.tab === "tune") buildTune(pane); else if (S.tab === "adv") buildAdv(pane); else if (S.tab === "fx") buildFx(pane); else if (S.tab === "studio") buildStudio(pane); else buildPresets(pane);
+  if (S.tab === "guided") buildGuided(pane); else if (S.tab === "tune") buildTune(pane); else if (S.tab === "adv") buildAdv(pane); else if (S.tab === "fx") buildFx(pane); else if (S.tab === "studio") buildStudio(pane); else if (S.tab === "run") buildRun(pane); else buildPresets(pane);
   const footer = h("div", { class: "footer" },
     h("div", { class: "st", id: "fstatus" }),
     h("div", { id: "fwarn" }),
@@ -1270,7 +1289,7 @@ function renderHome() {
       h("div", { class: "bt" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : null, h("b", null, c.name)));
   }));
   const all = S.filter === "all" && !S.q.trim(), last = PREFS.lastCar && S.cars.find(c => c.id === PREFS.lastCar && c.status !== "illisible"), nm_ = S.cars.filter(c => c.status === "modifiee").length;
-  const n = cars.length, head = h("div", { class: "hhead" }, h("h2", null, all ? "Garage" : filt), h("span", null, `${n} voiture${n > 1 ? "s" : ""}${all && nm_ ? ` · ${nm_} modifiée${nm_ > 1 ? "s" : ""}` : ""}`),
+  const n = cars.length, head = h("div", { class: "hhead" }, h("h2", null, all ? "Tes voitures" : filt), h("span", null, `${n} voiture${n > 1 ? "s" : ""}${all && nm_ ? ` · ${nm_} modifiée${nm_ > 1 ? "s" : ""}` : ""}`),
     all && last ? h("button", { class: "btn", id: "resumeBtn", onclick: () => openCar(last.id) }, "Reprendre " + last.name) : null);
   box.replaceChildren(head, n ? grid : h("div", { class: "empty" }, "Aucune voiture."));
 }
@@ -1421,7 +1440,7 @@ function heatCard() {
   const set = p => { setHeat(p); draw(); renderFooter(); renderTabsDot(); if (window.__fillInfo) window.__fillInfo(); };
   rng.addEventListener("input", () => set(+rng.value));
   window.__drawHeat = draw; draw();
-  return h("div", { class: "card", id: "heatCard" }, h("h3", null, "Pneus · chauffe", helpIcon("Quand un pneu glisse, il chauffe. Trop chaud, il accroche moins, donc il glisse encore plus. Ce réglage change la chaleur créée par la glisse, sur toutes les gommes.\n↑ Plus haut : les pneus surchauffent vite.\n↓ Plus bas : ils tiennent plus longtemps. Trop bas, ils restent froids et accrochent mal.\nConseil : baisse-le quand tu ajoutes de la puissance. Il n'ajoute pas de grip, il évite d'en perdre."), secBtn("heat")),
+  return h("div", { class: "card", id: "heatCard" }, h("h3", null, "Chauffe des pneus", helpIcon("Quand un pneu glisse, il chauffe. Trop chaud, il accroche moins, donc il glisse encore plus. Ce réglage change la chaleur créée par la glisse, sur toutes les gommes.\n↑ Plus haut : les pneus surchauffent vite.\n↓ Plus bas : ils tiennent plus longtemps. Trop bas, ils restent froids et accrochent mal.\nConseil : baisse-le quand tu ajoutes de la puissance. Il n'ajoute pas de grip, il évite d'en perdre."), secBtn("heat")),
     h("div", { class: "body", style: "padding:14px" }, h("p", { class: "sub" }, "À baisser quand tu ajoutes de la puissance."), h("div", { class: "heatr" }, rng, val), chips, msg));
 }
 /* limites propres a la voiture : [mini, conseille bas, conseille haut, maxi], calculees sur ses fichiers d'origine */
@@ -1503,7 +1522,7 @@ function fieldRow(f) {
 }
 const setIniAny = (f, v) => setIni(f.file, f.sec, f.key, v);
 const delIniAny = f => delIni(f.file, f.sec, f.key);
-function renderTabsDot() { drawZones(); }
+function renderTabsDot() { drawZones(); if (S.st?.mini) S.st.live(); }
 
 function buildTune(pane) {
   const d = S.cur;
@@ -1511,20 +1530,17 @@ function buildTune(pane) {
   const tools = h("div", { class: "tools" }, h("input", { type: "text", placeholder: "Rechercher un réglage", title: "Astuce : ↑ ↓ dans un champ ajuste la valeur, Maj = ×10", value: S.tq,
     oninput: e => { S.tq = e.target.value; showZone(); } }),
     null);
-  const grid = h("div", { class: "grid" });
-  const dc = driveCard(); if (dc) grid.append(dc);
-  const tc = turboCard(); if (tc) grid.append(tc);
-  if (d.curve) grid.append(powerCard());
-  for (const g of d.groups) grid.append(h("div", { class: "card", "data-g": 1 }, h("h3", null, g.name, helpIcon(g.help), secBtn("g" + d.groups.indexOf(g))), h("div", { class: "body" }, g.fields.map(fieldRow))));
-  // juste apres les suspensions
-  const hc = heatCard(), tg = [...grid.querySelectorAll(".card[data-g]")][d.groups.findIndex(g => g.fields.some(f => f.file.toLowerCase() === "tyres.ini"))];
-  if (hc) { if (tg) tg.before(hc); else grid.append(hc); }
-  const mc = menuCard(), cards = [...grid.querySelectorAll(".card[data-g]")], at = d.groups.findLastIndex(g => g.fields.some(f => f.file.toLowerCase() === "suspensions.ini"));
-  if (mc) { if (at >= 0) cards[at].after(mc); else grid.append(mc); }
-  if (!d.groups.length && !d.curve) grid.append(h("div", { class: "empty" }, "Rien ici : utilise l'onglet Fichiers."));
-  [...grid.querySelectorAll(".card[data-g]")].forEach((c, i) => c.dataset.z = ZONE_OF(d.groups[i].name));
-  for (const [e, z] of [[dc, "trans"], [tc, "engine"], [grid.querySelector("#powerCard"), "engine"], [hc, "tyres"], [mc, "susp"]]) if (e) e.dataset.z = z;
-  pane.append(h("div", { class: "atl" }, h("div", { class: "xr" }, h("div", { class: "zn", id: "zn" })), h("div", null, tools, grid)));
+  const grid = h("div", { class: "grid" }), cards = [], put = (z, e) => { if (e) { e.dataset.z = z; cards.push(e); } };
+  // chaque carte appartient a une partie de la voiture ; les cartes completes passent avant le detail
+  if (d.curve) put("engine", powerCard());
+  put("engine", turboCard()); put("trans", driveCard()); put("tyres", heatCard());
+  d.groups.forEach((g, i) => put(g.zone, h("div", { class: "card", "data-g": 1 }, h("h3", null, g.name, helpIcon(g.help), secBtn("g" + i)), h("div", { class: "body" }, g.fields.map(fieldRow)))));
+  put("susp", menuCard());
+  const ord = ZONES.map(z => z[0]); grid.append(...cards.map((c, i) => [c, i]).sort((a, b) => ord.indexOf(a[0].dataset.z) - ord.indexOf(b[0].dataset.z) || a[1] - b[1]).map(x => x[0]));
+  if (!cards.length) grid.append(h("div", { class: "empty" }, "Rien ici : utilise l'onglet Fichiers."));
+  const view = h("div", { class: "xv" });
+  pane.append(h("div", { class: "atl" }, h("div", { class: "xr" }, view, h("div", { class: "zn", id: "zn" })), h("div", null, tools, grid)));
+  carView(view);
   showZone(pane);
 }
 
@@ -1739,7 +1755,7 @@ function sections() {
   if (c) add("turbo", "Turbo", (f, s, k) => isFile(f, "engine.ini") && (/^TURBO_\d+$/.test(s) || (s === "ACT_BOOST_GEAR" && !c.orig_turbo)));
   // changer de transmission adapte aussi le differentiel et les barres : ils repartent avec
   add("drive", "Transmission (roues motrices)", (f, s, k) => (isFile(f, "drivetrain.ini") && ((s === "TRACTION" && k === "TYPE") || s === "AWD" || (type && s === "DIFFERENTIAL"))) || (type && isFile(f, "suspensions.ini") && s === "ARB"));
-   add("heat", "Pneus · chauffe", (f, s, k) => isFile(f, "tyres.ini") && s.startsWith("THERMAL_") && k === "FRICTION_K");
+   add("heat", "Chauffe des pneus", (f, s, k) => isFile(f, "tyres.ini") && s.startsWith("THERMAL_") && k === "FRICTION_K");
   add("menu", "Menu de réglages du jeu", (f, s, k) => isFile(f, "setup.ini") && (k === "MIN" || k === "MAX") && /^(SPRING_RATE|ROD_LENGTH|ARB|DAMP|PACKER|CAMBER|TOE_OUT|BUMP_STOP)/.test(s));
   S.cur.groups.forEach((g, i) => {
     const keys = new Set(g.fields.map(x => (x.file + "|" + x.sec + "|" + x.key).toUpperCase()));
@@ -2454,12 +2470,13 @@ function showHelp() {
       h("li", null, "Ferme le jeu avant d'appliquer."),
       h("li", null, "Chaque « ? » explique le réglage : ce qui se passe si tu montes ou si tu baisses, et les valeurs conseillées pour cette voiture.")),
     h("h5", null, "Les onglets"),
-    h("ul", null, h("li", null, h("b", null, "Studio 3D"), " : la voiture, ses livrées, ses pneus et sa hauteur."),
-      h("li", null, h("b", null, "Objectifs"), " : des réglages tout faits, avec une intensité."),
-      h("li", null, h("b", null, "Atelier"), " : chaque réglage un par un. ↑ ↓ dans une case ajuste la valeur, Maj va plus vite."),
+    h("ul", null, h("li", null, h("b", null, "Voiture 3D"), " : la voiture, ses livrées, ses pneus et sa hauteur."),
+      h("li", null, h("b", null, "Assistant"), " : dis ce que tu veux (plus de grip, drift…), l'app fait les réglages."),
+      h("li", null, h("b", null, "Réglages"), " : clique sur une partie de la voiture, ses réglages s'affichent à côté. ↑ ↓ dans une case ajuste la valeur, Maj va plus vite."),
       h("li", null, h("b", null, "Presets"), " : garder tes réglages et les partager."),
       h("li", null, h("b", null, "Fichiers"), " : tous les fichiers de la voiture, pour les habitués."),
-      h("li", null, h("b", null, "Labo"), " : rupteur, turbo par vitesse, fumée.")),
+      h("li", null, h("b", null, "Test 400 m"), " : l'accélération avec tes réglages, contre l'origine ou une autre voiture."),
+      h("li", null, h("b", null, "Extras"), " : rupteur, turbo par vitesse, fumée.")),
     h("h5", null, "Bon à savoir"),
     h("ul", null,
       h("li", null, "« Remettre d'origine » annule tout : le fichier d'origine est toujours gardé."),
@@ -2505,7 +2522,7 @@ function toggleTheme() { PREFS.theme = resolvedTheme() === "dark" ? "light" : "d
 function introIcon(path) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = '<path d="' + path + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'; return s; }
 const INTRO = [
   { img: true, t: "Bienvenue dans AC Car Tuner", p: "Règle tes voitures Assetto Corsa." },
-  { ic: "M4 6h10M4 12h16M4 18h7M17 4v4M9 10v4M14 16v4", t: "Règle, puis applique", p: "« Objectifs » pour aller vite, « Atelier » pour le détail. Rien ne change dans le jeu avant « Appliquer »." },
+  { ic: "M4 6h10M4 12h16M4 18h7M17 4v4M9 10v4M14 16v4", t: "Règle, puis applique", p: "« Assistant » pour aller vite, « Réglages » pour le détail. Rien ne change dans le jeu avant « Appliquer »." },
   { ic: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5", t: "Toujours réversible", p: "Le fichier d'origine est toujours gardé. Ferme le jeu avant d'appliquer." },
   { ic: "M8 12h8M12 8v8M4 4h16v16H4z", t: "Roule avec tes potes", p: "Exporte ton preset, ton pote l'importe. Même code en bas = même voiture." },
   { ic: "M5 12h14M13 6l6 6-6 6", t: "Serveur public ?", p: "Coupe les tunes à gauche : tout repasse d'origine, et revient en un clic." },
@@ -2652,12 +2669,12 @@ async function showSettings() {
     h("div", { class: "rw" }, h("span", null, "Couleur"), sw),
     h("div", { class: "rw" }, h("span", null, "Taille"), seg([[90, "Petite"], [100, "Normale"], [115, "Grande"]], PREFS.zoom, v => { PREFS.zoom = v; savePrefs(); })),
     xmasSeason() ? h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.xmas !== false, onchange: e => { PREFS.xmas = e.target.checked; savePrefs(); if (!S.cur || !nEdits()) renderMain(); } }), "Ambiance de Noël (couleurs, neige)") : null,
-    h("h5", null, "Paddock"),
+    h("h5", null, "Social"),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.notifs !== false, onchange: e => { PREFS.notifs = e.target.checked; savePrefs(); } }), "Notifications"),
     h("h5", null, "Voitures reçues d'un ami"),
     recvSetting(),
     h("h5", null, "Comportement"),
-    h("div", { class: "rw" }, h("span", null, "Onglet par défaut"), seg([["guided", "Objectifs"], ["tune", "Atelier"]], PREFS.tab, v => { PREFS.tab = v; savePrefs(); })),
+    h("div", { class: "rw" }, h("span", null, "Onglet par défaut"), seg([["guided", "Assistant"], ["tune", "Réglages"]], PREFS.tab, v => { PREFS.tab = v; savePrefs(); })),
     h("div", { class: "rw" }, h("span", null, "Intensité des objectifs"), seg([["leger", "Léger"], ["normal", "Normal"], ["fort", "Fort"]], PREFS.level, v => { PREFS.level = v; S.level = v; savePrefs(); })),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.confirmApply, onchange: e => { PREFS.confirmApply = e.target.checked; savePrefs(); } }), "Demander confirmation avant d'appliquer"),
     h("h5", null, "Mises à jour"),
@@ -2986,7 +3003,7 @@ function frListEl() {
       h("button", { class: "btn ghost", onclick: e => { e.stopPropagation(); frAction("/v1/friends/remove", { name: f.name }, "Demande refusée"); } }, "Refuser")) : null);
   const grp = (title, list, fn) => list.length ? [h("h5", null, title + " · " + list.length), list.map(fn)] : null;
   const by = st => FR.friends.filter(f => f.state === st);
-  const tabs = h("div", { class: "ltabs" }, [["msgs", "Messages", FR.counts.msgs], ["friends", "Pilotes", FR.counts.reqs]].map(([k, l, n]) =>
+  const tabs = h("div", { class: "ltabs" }, [["msgs", "Messages", FR.counts.msgs], ["friends", "Amis", FR.counts.reqs]].map(([k, l, n]) =>
     h("button", { class: FR.ltab === k ? "on" : "", onclick: () => { FR.ltab = k; if (["admin", "tx", "account"].includes(FR.view)) { FR.view = null; FR.sel = null; FR.gsel = null; renderMain(); } else frListRefresh(true); } }, l, n ? h("span", { class: "u" }, n > 99 ? "99+" : n) : null)));
   let body;
   if (FR.ltab === "msgs") {
@@ -3070,7 +3087,7 @@ function frRight() {
       f.state === "received" && h("button", { class: "btn primary", onclick: () => frAction("/v1/friends/accept", { name: f.name }, `Tu es ami avec ${f.name}`) }, "Accepter"),
       h("button", { class: "btn", onclick: () => frAction("/v1/friends/remove", { name: f.name }) }, f.state === "received" ? "Refuser" : f.state === "sent" ? "Annuler la demande" : "Débloquer"),
       f.state !== "blocked" && h("button", { class: "btn ghost", onclick: () => frAction("/v1/friends/block", { name: f.name }, "Joueur bloqué") }, "Bloquer"))));
-  const tabs = h("div", { class: "tabs", style: "padding:0 12px" }, [["prof", "Profil"], ["chat", "Discussion"], ["col", "Garage"], ["priv", "Partage"]].map(([k, l]) =>
+  const tabs = h("div", { class: "tabs", style: "padding:0 12px" }, [["prof", "Profil"], ["chat", "Discussion"], ["col", "Voitures"], ["priv", "Partage"]].map(([k, l]) =>
     h("div", { class: "tab" + (FR.view === k ? " on" : ""), onclick: () => frSelect(f.name, k) }, l)));
   const hd = h("div", { class: "hd" }, avatar(f.name, f.online), h("div", null, h("h2", null, f.name), h("div", { class: "note" }, f.online ? "En ligne" : f.last_seen ? "Vu " + ago(f.last_seen) : "")));
   let body, foot = null;
@@ -3426,7 +3443,7 @@ function frAuthBox() {
     };
     [name, pw, pw2, code].forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") go(); }));
     const sw = (m, label) => h("button", { class: "btn ghost", onclick: () => { mode = m; draw(); } }, label);
-    box.replaceChildren(h("div", null, h("h2", null, { login: "Paddock", register: "Créer un compte", recover: "Mot de passe oublié" }[mode]),
+    box.replaceChildren(h("div", null, h("h2", null, { login: "Social", register: "Créer un compte", recover: "Mot de passe oublié" }[mode]),
       h("p", { class: "note" }, mode === "recover" ? "Entre ton pseudo, le code de récupération reçu à la création du compte et un nouveau mot de passe."
         : "Facultatif. Discute, compare et partage avec tes potes."),
       h("label", null, "Pseudo"), name,
@@ -3456,10 +3473,10 @@ setInterval(() => {
   }
 }, 5000);
 async function sendCarToFriend(car) {
-  if (!FR.st?.logged) { FR.st = await api("fr_status").catch(() => null); if (!FR.st?.logged) return toast("Connecte-toi d'abord dans « Paddock ».", true); }
+  if (!FR.st?.logged) { FR.st = await api("fr_status").catch(() => null); if (!FR.st?.logged) return toast("Connecte-toi d'abord dans « Social ».", true); }
   if (!FR.loaded) await frRefresh();
   const friends = FR.friends.filter(f => f.state === "friend");
-  if (!friends.length) return toast("Ajoute d'abord un ami dans « Paddock ».", true);
+  if (!friends.length) return toast("Ajoute d'abord un ami dans « Social ».", true);
   if (!feat("transfers")) return toast("L'envoi de voitures est désactivé pour le moment.", true);
   let pick = friends.find(f => f.online)?.name || friends[0].name;
   const list = h("div", { class: "flpick" });
@@ -3579,7 +3596,7 @@ function frTransfers() {
             : t.status === "uploading" ? null
             : h("div", { class: "btnrow" }, h("button", { class: "btn primary", onclick: () => frReceive(t, have && (PREFS.recvMode || "ask") === "install" ? "ask" : undefined).then(frTxLoad) }, "Télécharger"),
               t.status !== "refused" ? h("button", { class: "btn ghost", onclick: async () => { await frCall("POST", "/v1/transfer/refuse", { id: t.id }); frTxLoad(); } }, "Refuser") : null));
-      })) : h("div", { class: "note" }, FR.st?.logged ? "Rien en attente." : "Connecte-toi dans Paddock pour voir les envois en attente.")),
+      })) : h("div", { class: "note" }, FR.st?.logged ? "Rien en attente." : "Connecte-toi dans Social pour voir les envois en attente.")),
       fsec("Historique", hist.length ? hist.length + " transfert(s)" : null, hist.length ? h("div", null, hist.map(x => h("div", { class: "srow" },
         h("span", { class: "dotc", style: "background:" + (stIcon[x.status] || stIcon.error)[0] }),
         h("div", { class: "l" }, x.car || "?", h("small", null, [(x.kind === "send" ? "Envoyée à " : "Reçue de ") + (x.peer || "?"), x.size ? fmtSize(x.size) : null, (stIcon[x.status] || ["", x.status])[1] + (x.msg ? " : " + x.msg : ""),

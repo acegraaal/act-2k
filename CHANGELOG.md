@@ -4,6 +4,14 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.2]
+! Mise à jour obligatoire
++ Réglages : clique sur une partie de ta voiture (moteur, suspensions, pneus, freins…), ses réglages s'affichent à côté.
++ Test 400 m avec les photos de tes voitures et la liste de ce que tu as changé.
++ Les voitures modifiées sont marquées « modifié » dans la liste.
+- Réglages rangés par partie de la voiture.
+- Noms plus simples : Réglages, Assistant, Social.
+
 ## [2.11.1]
 ! Mise à jour obligatoire
 + Thème de Noël : couleurs, lumières et neige.

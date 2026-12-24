@@ -333,7 +333,7 @@ impl Service {
         let groups: Vec<Value> = quick_schema(&base)
             .into_iter()
             .map(|g| {
-                json!({"name": g.name, "help": g.help, "fields": g.fields.iter().map(|(f, v)| {
+                json!({"name": g.name, "zone": g.zone, "help": g.help, "fields": g.fields.iter().map(|(f, v)| {
                     let cur = get_value(&files, &f.file, &f.sec, &f.key).filter(|x| !x.is_empty()).unwrap_or_else(|| v.clone());
                     let lim = crate::limits::field_limits(&base, &f.file, &f.sec, &f.key);
                     let mut j = json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur});
@@ -374,6 +374,10 @@ impl Service {
         let gv = |f: &str, sc: &str, k: &str| get_value(&base, f, sc, k).and_then(|v| num(&v)).unwrap_or(0.0);
         o.insert("no3d".into(), json!(self.studio_paths(&s(b, "id")).map_or(true, |(_, p)| crate::kn5::locked(&p))));
         o.insert("guided".into(), guided_ranges(&base));
+        // moteur derriere : peu de poids devant et des roues arriere motrices
+        let cg = gv("suspensions.ini", "BASIC", "CG_LOCATION");
+        let fwd = get_value(&base, "drivetrain.ini", "TRACTION", "TYPE").map_or(false, |t| t.trim().to_uppercase().starts_with("FWD"));
+        o.insert("rear_engine".into(), json!(cg > 0.0 && cg < 0.465 && !fwd));
         let comp: Vec<Value> = std::iter::once(String::new()).chain((1..=9).map(|n| format!("_{n}"))).filter_map(|sx| get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "RADIUS").map(|_|
             json!({"name": get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "NAME").unwrap_or_default().trim(), "short": get_value(&base, "tyres.ini", &format!("FRONT{sx}"), "SHORT_NAME").unwrap_or_default().trim(),
                 "fr": gv("tyres.ini", &format!("FRONT{sx}"), "RADIUS"), "rr": gv("tyres.ini", &format!("REAR{sx}"), "RADIUS"), "fw": gv("tyres.ini", &format!("FRONT{sx}"), "WIDTH"), "rw": gv("tyres.ini", &format!("REAR{sx}"), "WIDTH"),

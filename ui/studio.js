@@ -281,30 +281,65 @@ const FINISH = { gloss: ["Brillant", { g: 1, r: 1, f: 0 }], metal: ["Métallisé
 const skinImg = (id, skin, f) => `/studio/${TOKEN}/skin/${encodeURIComponent(id)}/${encodeURIComponent(skin)}/${f}`;
 const carImg = c => PREFS.skin?.[c.id] ? skinImg(c.id, PREFS.skin[c.id], "preview.jpg") : `/img/${TOKEN}/preview/${encodeURIComponent(c.id)}`;
 function closeStudio() { if (S.st) { S.st.free(); S.st = null; } }
-function buildStudio(pane) {
+/* onglet Reglages : la vraie voiture, avec ses parties a cliquer. La photo reste si le modele est protege */
+function carView(box) {
+  const d = S.cur; box.append(h("img", { src: carImg(d), alt: "", onerror: e => { const u = `/img/${TOKEN}/preview/${encodeURIComponent(d.id)}`; if (!e.target.src.endsWith(u)) e.target.src = u; else e.target.style.visibility = "hidden"; if (e.target.style.visibility && no3d(d)) box.remove(); } }));
+  if (no3d(d) || S.slow3d) return;
+  const go = () => { if (box.isConnected && S.cur === d && S.tab === "tune" && !no3d(d)) buildStudio(box, true); };
+  // on laisse passer les voitures survolees vite : le modele ne se charge que si on reste dessus
+  if (S.st && !S.st.dead && S.st.id === d.id) queueMicrotask(go); else setTimeout(go, 350);
+}
+const SPOT_VIEW = { all: [.72, .16, 1.28], engine: [.5, .34, 1.02], trans: [1.35, .1, 1.1], susp: [.95, .08, 1.0], geo: [2.3, .08, 1.05], tyres: [1.9, .06, 1.05], brakes: [1.2, .06, 1.0], mass: [1.25, .3, 1.25] };
+function buildStudio(pane, mini) {
   // meme voiture : la scene 3D est reprise telle quelle, sans tout recharger
-  if (S.st && !S.st.dead && S.st.el && S.st.id === S.cur.id) { pane.append(S.st.el); pane.classList.add("nopad"); return S.st.sync(); }
+  if (S.st && !S.st.dead && S.st.el && S.st.id === S.cur.id) { pane.append(S.st.el); if (!mini) pane.classList.add("nopad"); return S.st.sync(mini); }
   closeStudio(); const id = S.cur.id, cv = h("canvas", { class: "s3", "aria-label": "Voiture en 3D : glisse pour tourner, molette pour zoomer" }), bar_ = h("i"), info = h("div", { class: "s3i" }, h("span", null, "Ouverture du modèle…"), h("div", { class: "pb" }, bar_)), side = h("div", { class: "s3p" }), tools = h("div", { class: "s3t" }), tip = h("div", { class: "s3h" });
-  const leave = () => { (S.no3d ||= {})[id] = true; setTimeout(() => { if (S.cur?.id === id && S.tab === "studio") renderMain(); }); };
-  const stage = h("div", { class: "s3w" }, cv, tip, tools, info); const root = h("div", { class: "std" }, stage, side); pane.append(root); pane.classList.add("nopad");
-  let e; try { e = S.st = new Studio3D(cv); } catch (x) { return leave(); }
+  const leave = () => { (S.no3d ||= {})[id] = true; setTimeout(() => { if (S.cur?.id === id && S.tab === "studio") renderMain(); else if (S.st?.mini) closeStudio(); }); };
+  const spots = h("div", { class: "sps" }), stage = h("div", { class: "s3w" }, cv, tip, tools, info, spots); const root = h("div", { class: "std" + (mini ? " mini" : "") }, stage, side); pane.append(root); if (!mini) pane.classList.add("nopad");
+  let e; try { e = S.st = new Studio3D(cv); } catch (x) { root.remove(); return leave(); }
+  e.mini = !!mini;
   const D = { skins: [], shop: null, base: "", edit: null, name: "", col: {}, fin: "gloss", decals: [], sel: null, place: false, tab: "liv", ready: false };
   let frame = 0, last = 0, dirtyF = true, idle = false; const wake = () => { dirtyF = true; };
+  // PC sans carte graphique : si la voiture saccade, la photo la remplace et les reglages restent fluides
+  const gaps = [], slow = () => { gaps.sort((a, b) => a - b); S.slow3d = gaps[7] > 140; if (S.slow3d) { root.parentElement?.classList.remove("on"); root.remove(); closeStudio(); } };
   const tick = now => {
     if (e.dead) return; if (!cv.isConnected) { if (frame++ > 5) { if (S.st === e) S.st = null; e.free(); return; } return requestAnimationFrame(tick); } frame = 0;
-    const dt = Math.min(.05, last ? (now - last) / 1000 : 0), dpr = Math.min(1.75, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), hh = Math.round(cv.clientHeight * dpr); last = now;
+    const dt = Math.min(.05, last ? (now - last) / 1000 : 0), prev = last, dpr = Math.min(1.75, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), hh = Math.round(cv.clientHeight * dpr); last = now;
     // immobile, seule la neige bouge : 30 images par seconde suffisent
-    if (!document.hidden && w && hh && e.m && (dirtyF || e.busy() || (idle = !idle))) { if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; wake(); } if (dirtyF || e.busy() || (isXmas() && !calm())) { e.step(dt); dirtyF = false; e.draw(w, hh); } }
+    if (!document.hidden && w && hh && e.m && (dirtyF || e.busy() || (idle = !idle))) { if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; wake(); } if (dirtyF || e.busy() || (isXmas() && !calm() && !e.mini)) { e.step(dt); dirtyF = false; e.draw(w, hh, { clean: e.mini }); if (e.mini) { placeSpots(); if (e.shown && S.slow3d === undefined && (gaps.push(now - prev), gaps.length > 14)) slow(); } } }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
   cv.addEventListener("webglcontextlost", ev => { ev.preventDefault(); if (!e.dead) { info.style.display = ""; info.replaceChildren(h("span", null, "La carte graphique a coupé la 3D."), h("button", { class: "btn", onclick: () => renderMain() }, "Relancer")); } });
   // souris
   let dr = null, moved = 0;
+  // ---- parties a cliquer, accrochees au modele
+  const spotEl = {};
+  for (const [k, l] of ZONES.slice(1)) spots.append(spotEl[k] = h("button", { class: "sp", "data-z": k, onclick: () => pickZone(k) }, l));
+  const anchor = k => {
+    const B = e.bb, p = e.m.pivots, y0 = e.y0, H = B[4] - y0, sd = Math.sin(e.cam.a) >= 0 ? 1 : -1, w = (a, b, z) => p[sd > 0 ? a : b] || [sd * B[3] * .85, y0 + .32, z], f = w("lf", "rf", B[5] - .85), r = w("lr", "rr", B[2] + .8), x = Math.max(Math.abs(B[0]), Math.abs(B[3])) * sd * .92, rad = v => v[1] - y0;
+    // les cotes gauche et droit du modele peuvent etre inverses : on garde la roue du cote visible
+    const near = v => [Math.abs(v[0]) * sd, v[1], v[2]];
+    return { engine: S.cur?.rear_engine ? [0, y0 + H * .8, r[2] + .25] : [0, y0 + H * .68, f[2] + .1], trans: [x, y0 + H * .2, (f[2] + r[2]) / 2], susp: near([f[0], y0 + rad(f) * 2.25, f[2]]), brakes: near(f), geo: near([r[0], y0 + rad(r) * 2.25, r[2]]), tyres: near([r[0], y0 + rad(r) * .55, r[2]]), mass: [0, B[4], (f[2] + r[2]) / 2 - .2] }[k];
+  };
+  const placeSpots = () => {
+    if (!e.VP || !e.m) return; const W = cv.clientWidth, H_ = cv.clientHeight, M = e.VP, L = [];
+    for (const k in spotEl) { const a = anchor(k), q = M[3] * a[0] + M[7] * a[1] + M[11] * a[2] + M[15], X = (M[0] * a[0] + M[4] * a[1] + M[8] * a[2] + M[12]) / q, Y = (M[1] * a[0] + M[5] * a[1] + M[9] * a[2] + M[13]) / q, el = spotEl[k], w = el.offsetWidth, hh = el.offsetHeight; L.push({ el, w, h: hh, x: (X * .5 + .5) * W - w / 2, y: (.5 - Y * .5) * H_ - hh / 2 }); }
+    // deux etiquettes ne se couvrent jamais
+    L.sort((a, b) => a.y - b.y); for (let n = 0; n < 4; n++) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + 4, oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + 3; if (ox > 0 && oy > 0) { const up = a.y <= b.y ? 1 : -1; a.y -= up * oy / 2; b.y += up * oy / 2; } }
+    for (const q of L) q.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - q.w - 4, q.x)))}px,${Math.round(Math.max(4, Math.min(H_ - q.h - 4, q.y)))}px)`;
+  };
+  e.spots = m => { for (const k in spotEl) { spotEl[k].classList.toggle("on", S.zone === k && !S.tq.trim()); spotEl[k].classList.toggle("md", !!m[k]); } };
+  e.look = z => { if (!e.m) return; let [a, el, k] = SPOT_VIEW[z] || SPOT_VIEW.all; if (z === "engine" && S.cur?.rear_engine) a = 2.55; e.auto = false; e.goal.a = a + Math.round((e.goal.a - a) / 6.28319) * 6.28319; e.goal.e = el; e.goal.d = e.len * k; wake(); };
+  e.live = () => { pose(); if (S.zone === "susp") bump(-.3); wake(); };
   cv.addEventListener("pointerdown", ev => { dr = [ev.offsetX, ev.offsetY]; moved = 0; cv.setPointerCapture(ev.pointerId); if (D.sel && D.place) { const q = e.m && e.pick(ev.offsetX, ev.offsetY); if (q) { dr = "decal"; place(q); } } });
   cv.addEventListener("pointermove", ev => { if (!dr) return; if (dr === "decal") { const q = e.pick(ev.offsetX, ev.offsetY); if (q) place(q); return; } const dx = ev.offsetX - dr[0], dy = ev.offsetY - dr[1]; dr = [ev.offsetX, ev.offsetY]; moved += Math.abs(dx) + Math.abs(dy); e.auto = false; drawTools(); e.goal.a -= dx * .008; e.goal.e = Math.max(-.02, Math.min(1.35, e.goal.e + dy * .006)); wake(); });
-  cv.addEventListener("pointerup", () => { if (dr === "decal") apply(true); dr = null; });
-  cv.addEventListener("wheel", ev => { ev.preventDefault(); e.goal.d = Math.max((e.len || 4) * .5, Math.min((e.len || 4) * 2.4, e.goal.d * Math.exp(ev.deltaY * .0011))); wake(); }, { passive: false });
+  cv.addEventListener("pointerup", ev => {
+    if (dr === "decal") apply(true); else if (dr && e.mini && moved < 6) { // un clic sur la voiture choisit la partie la plus proche
+      let best = null, bd = 90; const b = cv.getBoundingClientRect(); for (const k in spotEl) { const r = spotEl[k].getBoundingClientRect(), q = Math.hypot(r.left + r.width / 2 - ev.clientX, r.top + r.height / 2 - ev.clientY) * cv.clientWidth / (b.width || 1); if (q < bd) { bd = q; best = k; } } if (best) pickZone(best);
+    } dr = null;
+  });
+  cv.addEventListener("wheel", ev => { if (e.mini) return; ev.preventDefault(); e.goal.d = Math.max((e.len || 4) * .5, Math.min((e.len || 4) * 2.4, e.goal.d * Math.exp(ev.deltaY * .0011))); wake(); }, { passive: false });
   const views = [["Avant", .55, .1], ["Côté", 1.5708, .07], ["Arrière", 2.55, .12], ["Dessus", .0001, 1.3]];
   const drawTools = () => tools.replaceChildren(...views.map(([l, a, el]) => h("button", { class: "chipb", onclick: () => { e.auto = false; e.goal.a = a + Math.round((e.goal.a - a) / 6.28319) * 6.28319; e.goal.e = el; e.goal.d = e.len * (l === "Dessus" ? 1.5 : 1.28); drawTools(); wake(); } }, l)),
     h("button", { class: "chipb" + (e.auto ? " on" : ""), onclick: () => { e.auto = !e.auto; drawTools(); } }, "Tourner"), h("button", { class: "chipb" + (e.rolling ? " on" : ""), onclick: () => { e.rolling = !e.rolling; drawTools(); } }, "Rouler"));
@@ -388,7 +423,7 @@ function buildStudio(pane) {
   // ---- panneau
   const seg = (opts, cur, on) => h("div", { class: "seg" }, opts.map(([v, l]) => h("button", { class: cur === v ? "on" : "", onclick: () => on(v) }, l)));
   const draw = () => {
-    if (e.dead) return; tip.textContent = D.tab === "paint" && D.sel && D.place ? "Clique sur la carrosserie pour placer" : ""; cv.classList.toggle("aim", !!tip.textContent);
+    if (e.dead || e.mini) return; tip.textContent = D.tab === "paint" && D.sel && D.place ? "Clique sur la carrosserie pour placer" : ""; cv.classList.toggle("aim", !!tip.textContent);
     const tabs = h("div", { class: "s3tabs" }, [["liv", "Livrées"], ["paint", "Peinture"], ["tyre", "Pneus"], ["pos", "Posture"]].map(([k, l]) => h("button", { class: D.tab === k ? "on" : "", "data-t": k, onclick: () => { D.tab = k; draw(); } }, l))), box = h("div", { class: "s3b" });
     if (D.tab === "liv") {
       const pick = PREFS.skin?.[id];
@@ -414,7 +449,7 @@ function buildStudio(pane) {
     } else if (D.tab === "tyre") {
       fieldInputs.clear(); const i = cIdx();
       if (cmp.list.length > 1 && cmp.index !== null && cmp.index !== undefined) box.append(h("div", { class: "s3r" }, h("b", null, "Gomme au départ"), helpIcon("La gomme montée quand tu entres en piste.\nPlus tendre : plus de grip, mais elle s'use plus vite. Plus dure : l'inverse.\nTu peux toujours en changer dans le jeu, au stand.")), h("div", { class: "s3y" }, cmp.list.map((c, k) => h("button", { class: k === i ? "on" : "", onclick: () => { if (k === cIdx() || e.pit) return; const set = () => { const b = nm(cmp.index); if (k === b) delIni(cmp.file, "COMPOUND_DEFAULT", "INDEX"); else setIni(cmp.file, "COMPOUND_DEFAULT", "INDEX", String(k)); pose(); renderFooter(); }; if (e.m) e.pitStop(() => { set(); draw(); }); else { set(); draw(); } wake(); } }, h("i", { class: "ty" }), h("span", null, h("b", null, c.name || "Gomme " + (k + 1)), h("small", null, `${Math.round(c.rw * 1000)} mm · grip ${c.grip.toFixed(2).replace(".", ",")}`))))));
-      const fs = fields.filter(f => f.file.toLowerCase() === "tyres.ini"); box.append(h("div", { class: "s3r" }, h("b", null, cmp.list.length > 1 ? "Réglages (toutes les gommes)" : "Réglages")), ...fs.map(f => fieldRow(f))); hook(box);
+      const fs = (S.cur.groups || []).filter(g => g.zone === "tyres").flatMap(g => g.fields.map(f => ({ ...f, label: f.label + (g.name.includes("avant") ? " avant" : " arrière") }))); box.append(h("div", { class: "s3r" }, h("b", null, cmp.list.length > 1 ? "Réglages (toutes les gommes)" : "Réglages")), ...fs.map(f => fieldRow(f))); hook(box);
     } else {
       fieldInputs.clear(); const fs = ["ROD_LENGTH", "STATIC_CAMBER", "TOE_OUT", "SPRING_RATE", "DAMP_BUMP", "DAMP_REBOUND"].flatMap(k => ["FRONT", "REAR"].map(a => [F(k, a), a])).filter(x => x[0]);
       box.append(h("button", { class: "btn", onclick: () => { bump(-1.15); } }, "Appuyer sur la voiture"), h("p", { class: "note" }, "La caisse s'enfonce puis remonte, selon les ressorts et les amortisseurs réglés dessous."), ...fs.map(([f, a]) => fieldRow({ ...f, label: /avant|arri/i.test(f.label) ? f.label : f.label + (a === "FRONT" ? " avant" : " arrière") }))); hook(box);
@@ -422,12 +457,16 @@ function buildStudio(pane) {
     const top = side.querySelector(".s3b")?.scrollTop || 0, same = side.dataset.t === D.tab; side.dataset.t = D.tab; side.replaceChildren(tabs, box); if (same) box.scrollTop = top; if (S.online) side.querySelectorAll(".f input").forEach(x => x.disabled = true);
   };
   const hook = box => box.addEventListener("input", () => { pose(); if (D.tab === "pos") bump(-.35); });
-  e.el = root; e.id = id; e.sync = () => { pose(); bump(-.3); draw(); drawTools(); };
+  e.el = root; e.id = id; e.sync = m => {
+    e.mini = !!m; root.classList.toggle("mini", e.mini); if (!e.m) return void (e.mini || draw()); pose(); if (e.mini) { e.rolling = e.auto = false; D.sel = null; ready(); e.look(S.zone); } else { e.goal.d = e.len * 1.28; e.goal.e = .16; bump(-.3); draw(); drawTools(); } wake();
+  };
+  // la photo laisse la place au modele une fois ses matieres chargees
+  const ready = () => { if (!e.mini) return; root.parentElement?.classList.add("on"); e.shown = true; drawZones(); placeSpots(); };
   window.__studio = { D, e, apply, choose, addDecal, draw };
   draw(); drawTools();
   (async () => {
     try {
-      const [st] = await Promise.all([api("studio", { id }), e.load(id)]); if (e.dead) return; D.skins = st.skins; D.shop = st.shop; findParts(); const want = skinOf(PREFS.skin?.[id]) || D.skins[0]; D.base = want?.id || ""; const s = mkSet(D.base); e.set = s; pose(); Object.assign(e.cur, e.pose); D.ready = true; draw(); info.querySelector("span").textContent = "Peinture et matières…"; info.classList.add("mini"); wake(); await e.loadSet(s, v => { bar_.style.width = v * 100 + "%"; wake(); }); info.style.display = "none"; wake();
+      const [st] = await Promise.all([api("studio", { id }), e.load(id)]); if (e.dead) return; D.skins = st.skins; D.shop = st.shop; findParts(); const want = skinOf(PREFS.skin?.[id]) || D.skins[0]; D.base = want?.id || ""; const s = mkSet(D.base); e.set = s; pose(); Object.assign(e.cur, e.pose); D.ready = true; draw(); info.querySelector("span").textContent = "Peinture et matières…"; info.classList.add("mini"); wake(); await e.loadSet(s, v => { bar_.style.width = v * 100 + "%"; wake(); }); info.style.display = "none"; ready(); if (e.mini) e.look(S.zone); wake();
     } catch (x) { if (e.dead) return; if (!D.ready) return leave(); info.classList.remove("mini"); info.style.display = ""; info.replaceChildren(h("span", null, x.message)); try { D.skins = (await api("studio", { id })).skins; } catch (y) { } draw(); }
   })();
 }

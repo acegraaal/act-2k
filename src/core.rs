@@ -705,13 +705,17 @@ fn help(key: &str) -> &'static str {
 fn group_help(g: &str) -> &'static str {
     match g {
         "Poids" => "Le poids joue sur tout : accélération, freinage et tenue de route.",
-        "Moteur" => "Régimes et réactions du moteur.\nLa puissance se règle dans la carte « Puissance », la pression dans la carte « Turbo ».",
-        "Suspensions · général" => "Ce qui règle l'équilibre entre l'avant et l'arrière.\nLa voiture va tout droit en virage : l'avant est trop raide ou trop chargé. Elle part en tête-à-queue : c'est l'arrière.",
-        "Suspensions · avant" | "Suspensions · arrière" => "Ressorts, amortisseurs et hauteur de cet essieu.\n« Lente » : quand la caisse penche ou plonge. « Rapide » : quand la roue prend un choc.\nCompression : la suspension s'écrase. Détente : elle remonte.\nConseil : change un seul réglage à la fois, puis fais quelques tours.",
-        "Pneus" => "Les valeurs affichées sont celles de la gomme montée au départ. Tes changements valent pour toutes les gommes de la voiture.",
+        "Régime moteur" => "Jusqu'où le moteur monte dans les tours, et à quelle vitesse il réagit.\nLa puissance se règle dans la carte « Puissance », la pression dans la carte « Turbo ».",
+        "Turbo · détail" => "Les vraies valeurs du turbo dans les fichiers du jeu.\nLa carte « Turbo » les règle déjà pour toi. À toucher seulement pour affiner.",
+        "Suspension avant" | "Suspension arrière" => "Hauteur, ressorts et amortisseurs de cet essieu.\n« Lente » : quand la caisse penche ou plonge. « Rapide » : quand la roue prend un choc.\nCompression : la suspension s'écrase. Détente : elle remonte.\nConseil : change un seul réglage à la fois, puis fais quelques tours.",
+        "Barres antiroulis" => "Elles empêchent la caisse de pencher et règlent l'équilibre entre l'avant et l'arrière.\nLa voiture va tout droit en virage : l'avant est trop raide. Elle part en tête-à-queue : c'est l'arrière.",
+        "Pneus avant" | "Pneus arrière" => "Les valeurs affichées sont celles de la gomme montée au départ. Tes changements valent pour toutes les gommes de la voiture.",
         "Freins" => "Force des freins et partage entre l'avant et l'arrière.",
-        "Boîte et différentiel" => "Longueur des vitesses et façon dont le couple arrive aux roues.\nPlus court : elle accélère mieux. Plus long : elle va plus vite au bout.",
-        "Géométrie" => "Angle des roues par rapport à la route.\nCarrossage : roues vues de face. Pincement : roues vues de dessus.\nLa plage du menu en jeu suit toute seule le carrossage choisi.",
+        "Boîte de vitesses" => "La longueur des vitesses.\nPlus court : elle accélère mieux. Plus long : elle va plus vite au bout.",
+        "Différentiel" => "Il laisse les roues motrices gauche et droite tourner à des vitesses différentes en virage.\nPlus bloqué : les deux roues poussent ensemble. Plus libre : elle tourne plus facilement.",
+        "4 roues motrices" => "Comment le couple est partagé entre l'avant et l'arrière, et le blocage de chaque différentiel.",
+        "Carrossage et pincement" => "Angle des roues par rapport à la route.\nCarrossage : roues vues de face. Pincement : roues vues de dessus.",
+        "Carrossage · menu du jeu" => "Les valeurs que tu pourras choisir au stand, dans le jeu.\nElles suivent toutes seules le carrossage choisi au-dessus.",
         _ => "",
     }
 }
@@ -859,104 +863,120 @@ pub fn expand_tyres(base: &Files, ops: &[Op]) -> Vec<Op> {
 }
 
 pub struct Group {
+    pub zone: &'static str,
     pub name: String,
     pub help: String,
     pub fields: Vec<(Field, String)>, // (champ avec nom de fichier reel, valeur d'origine)
 }
 
+/// Les reglages ranges par partie de la voiture : (zone, titre, champs), dans l'ordre d'affichage.
 pub fn quick_schema(files: &Files) -> Vec<Group> {
-    let mut engine = vec![
+    let engine = vec![
         q("Limiteur de régime", "engine.ini", "ENGINE_DATA", "LIMITER", "tr/min"),
         q("Ralenti", "engine.ini", "ENGINE_DATA", "MINIMUM", "tr/min"),
         q("Inertie moteur", "engine.ini", "ENGINE_DATA", "INERTIA", ""),
-        q("Réglage turbo par défaut", "engine.ini", "ENGINE_DATA", "DEFAULT_TURBO_ADJUSTMENT", ""),
     ];
+    let mut turbo = vec![];
+    let many = get_value(files, "engine.ini", "TURBO_1", "MAX_BOOST").is_some();
     for i in 0..4 {
         let t = format!("TURBO_{i}");
-        engine.push(q(&format!("Turbo {} · pression max", i + 1), "engine.ini", &t, "MAX_BOOST", "bar"));
-        engine.push(q(&format!("Turbo {} · wastegate", i + 1), "engine.ini", &t, "WASTEGATE", "bar"));
+        let n = if many { format!("Turbo {} · ", i + 1) } else { String::new() };
+        let l = |x: &str| if many { format!("{n}{x}") } else { let mut c = x.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() };
+        turbo.push(q(&l("pression max"), "engine.ini", &t, "MAX_BOOST", "bar"));
+        turbo.push(q(&l("wastegate"), "engine.ini", &t, "WASTEGATE", "bar"));
     }
-    let mut arb_f = q("Barre antiroulis avant", "suspensions.ini", "ARB", "FRONT", "Nm");
-    let mut arb_r = q("Barre antiroulis arrière", "suspensions.ini", "ARB", "REAR", "Nm");
-    arb_f.help = help("ARB").into();
-    arb_r.help = help("ARB").into();
-    let mut groups: Vec<(&str, Vec<Field>)> = vec![
-        ("Poids", vec![q("Masse totale", "car.ini", "BASIC", "TOTALMASS", "kg")]),
-        ("Moteur", engine),
-        ("Suspensions · général", vec![q("Répartition de masse avant", "suspensions.ini", "BASIC", "CG_LOCATION", "ratio"), arb_f, arb_r]),
+    turbo.push(q("Molette de turbo au départ", "engine.ini", "ENGINE_DATA", "DEFAULT_TURBO_ADJUSTMENT", ""));
+    let mut gears = vec![q("Rapport final", "drivetrain.ini", "GEARS", "FINAL", "")];
+    for i in 1..9 {
+        gears.push(q(&format!("Vitesse {i}"), "drivetrain.ini", "GEARS", &format!("GEAR_{i}"), ""));
+    }
+    let diff = vec![
+        q("Blocage à l'accélération", "drivetrain.ini", "DIFFERENTIAL", "POWER", ""),
+        q("Blocage au lever de pied", "drivetrain.ini", "DIFFERENTIAL", "COAST", ""),
+        q("Précharge", "drivetrain.ini", "DIFFERENTIAL", "PRELOAD", "Nm"),
     ];
-    for (axle, name) in [("FRONT", "Suspensions · avant"), ("REAR", "Suspensions · arrière")] {
+    let awd = ["FRONT_SHARE", "CENTRE_DIFF_POWER", "CENTRE_DIFF_COAST", "CENTRE_DIFF_PRELOAD", "FRONT_DIFF_POWER", "FRONT_DIFF_COAST", "REAR_DIFF_POWER", "REAR_DIFF_COAST", "REAR_DIFF_PRELOAD"]
+        .iter()
+        .map(|k| q(drive_label("AWD", k).unwrap_or(k), "drivetrain.ini", "AWD", k, if *k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "" }))
+        .collect();
+    let mut arb = vec![q("Avant", "suspensions.ini", "ARB", "FRONT", "Nm"), q("Arrière", "suspensions.ini", "ARB", "REAR", "Nm")];
+    for f in arb.iter_mut() {
+        f.help = help("ARB").into();
+    }
+    let mut groups: Vec<(&str, &str, Vec<Field>)> = vec![
+        ("engine", "Régime moteur", engine),
+        ("engine", "Turbo · détail", turbo),
+        ("trans", "Boîte de vitesses", gears),
+        ("trans", "Différentiel", diff),
+        ("trans", "4 roues motrices", awd),
+    ];
+    for (axle, name) in [("FRONT", "Suspension avant"), ("REAR", "Suspension arrière")] {
         groups.push((
+            "susp",
             name,
             vec![
+                q("Hauteur de caisse", "suspensions.ini", axle, "ROD_LENGTH", "m"),
                 q("Raideur du ressort", "suspensions.ini", axle, "SPRING_RATE", "N/m"),
+                q("Butée de suspension", "suspensions.ini", axle, "BUMP_STOP_RATE", "N/m"),
                 q("Compression lente", "suspensions.ini", axle, "DAMP_BUMP", "Ns/m"),
                 q("Compression rapide", "suspensions.ini", axle, "DAMP_FAST_BUMP", "Ns/m"),
                 q("Détente lente", "suspensions.ini", axle, "DAMP_REBOUND", "Ns/m"),
                 q("Détente rapide", "suspensions.ini", axle, "DAMP_FAST_REBOUND", "Ns/m"),
-                q("Hauteur de caisse", "suspensions.ini", axle, "ROD_LENGTH", "m"),
-                q("Butée de suspension", "suspensions.ini", axle, "BUMP_STOP_RATE", "N/m"),
             ],
         ));
     }
-    let mut geo = vec![
-        q("Carrossage avant", "suspensions.ini", "FRONT", "STATIC_CAMBER", "°"),
-        q("Carrossage arrière", "suspensions.ini", "REAR", "STATIC_CAMBER", "°"),
-        q("Pincement avant", "suspensions.ini", "FRONT", "TOE_OUT", "m"),
-        q("Pincement arrière", "suspensions.ini", "REAR", "TOE_OUT", "m"),
-    ];
-    for (sec, name) in [("CAMBER_LF", "avant"), ("CAMBER_LR", "arrière")] {
-        let mut a = q(&format!("Plage en jeu {name} · mini"), "setup.ini", sec, "MIN", "°");
-        a.help = help("CAMBER_MIN").into();
-        let mut b = q(&format!("Plage en jeu {name} · maxi"), "setup.ini", sec, "MAX", "°");
-        b.help = help("CAMBER_MAX").into();
-        geo.push(a);
-        geo.push(b);
+    groups.push(("susp", "Barres antiroulis", arb));
+    groups.push((
+        "geo",
+        "Carrossage et pincement",
+        vec![
+            q("Carrossage avant", "suspensions.ini", "FRONT", "STATIC_CAMBER", "°"),
+            q("Carrossage arrière", "suspensions.ini", "REAR", "STATIC_CAMBER", "°"),
+            q("Pincement avant", "suspensions.ini", "FRONT", "TOE_OUT", "m"),
+            q("Pincement arrière", "suspensions.ini", "REAR", "TOE_OUT", "m"),
+        ],
+    ));
+    let mut range = vec![];
+    for (sec, name) in [("CAMBER_LF", "Avant"), ("CAMBER_LR", "Arrière")] {
+        for (k, l, h) in [("MIN", "mini", "CAMBER_MIN"), ("MAX", "maxi", "CAMBER_MAX")] {
+            let mut a = q(&format!("{name} · {l}"), "setup.ini", sec, k, "°");
+            a.help = help(h).into();
+            range.push(a);
+        }
     }
-    groups.push(("Géométrie", geo));
-    let mut tyres = vec![];
+    groups.push(("geo", "Carrossage · menu du jeu", range));
     let dc = default_compound(files);
-    for (axle, name) in [("FRONT", "Avant"), ("REAR", "Arrière")] {
+    for (axle, name) in [("FRONT", "Pneus avant"), ("REAR", "Pneus arrière")] {
         let axle = &format!("{axle}{dc}");
-        let mut p = q(&format!("{name} · pression"), "tyres.ini", axle, "PRESSURE_STATIC", "psi");
+        let mut tyres = vec![];
+        let mut p = q("Pression", "tyres.ini", axle, "PRESSURE_STATIC", "psi");
         p.help = format!("Pression des pneus au départ, encore froids. Elle monte toute seule en roulant.\n↑ Trop haute : le pneu gonfle, touche moins le sol et glisse.\n↓ Trop basse : il s'écrase, chauffe et la voiture devient molle.\nConseil : vise la pression idéale une fois les pneus chauds{}. Dans le jeu, repars du réglage par défaut, sinon un ancien réglage enregistré garde l'ancienne pression.",
             get_value(files, "tyres.ini", axle, "PRESSURE_IDEAL").map(|v| format!(" ({v} psi sur cette voiture)")).unwrap_or_default());
         tyres.push(p);
         // une courbe de grip remplace le chiffre : le regler ici ne ferait rien dans le jeu
         if grip_curve(files, axle, true).is_none() {
-            tyres.push(q(&format!("{name} · grip latéral"), "tyres.ini", axle, grip_key(files, axle, true), ""));
+            tyres.push(q("Grip en virage", "tyres.ini", axle, grip_key(files, axle, true), ""));
         }
         if grip_curve(files, axle, false).is_none() {
-            tyres.push(q(&format!("{name} · grip longitudinal"), "tyres.ini", axle, grip_key(files, axle, false), ""));
+            tyres.push(q("Grip en ligne droite", "tyres.ini", axle, grip_key(files, axle, false), ""));
         }
-        tyres.push(q(&format!("{name} · largeur"), "tyres.ini", axle, "WIDTH", "m"));
-        tyres.push(q(&format!("{name} · rayon"), "tyres.ini", axle, "RADIUS", "m"));
-        tyres.push(q(&format!("{name} · raideur"), "tyres.ini", axle, "RATE", "N/m"));
+        tyres.push(q("Largeur", "tyres.ini", axle, "WIDTH", "m"));
+        tyres.push(q("Rayon", "tyres.ini", axle, "RADIUS", "m"));
+        tyres.push(q("Raideur", "tyres.ini", axle, "RATE", "N/m"));
+        groups.push(("tyres", name, tyres));
     }
-    groups.push(("Pneus", tyres));
     groups.push((
+        "brakes",
         "Freins",
         vec![
-            q("Couple de freinage max", "brakes.ini", "DATA", "MAX_TORQUE", "Nm"),
+            q("Force de freinage", "brakes.ini", "DATA", "MAX_TORQUE", "Nm"),
             q("Répartition avant", "brakes.ini", "DATA", "FRONT_SHARE", "ratio"),
             q("Frein à main", "brakes.ini", "DATA", "HANDBRAKE_TORQUE", "Nm"),
         ],
     ));
-    let mut gears = vec![q("Rapport final", "drivetrain.ini", "GEARS", "FINAL", "")];
-    for i in 1..9 {
-        gears.push(q(&format!("Rapport {i}"), "drivetrain.ini", "GEARS", &format!("GEAR_{i}"), ""));
-    }
-    gears.push(q("Différentiel · accélération", "drivetrain.ini", "DIFFERENTIAL", "POWER", ""));
-    gears.push(q("Différentiel · décélération", "drivetrain.ini", "DIFFERENTIAL", "COAST", ""));
-    gears.push(q("Différentiel · précharge", "drivetrain.ini", "DIFFERENTIAL", "PRELOAD", "Nm"));
-    for k in ["FRONT_SHARE", "CENTRE_DIFF_POWER", "CENTRE_DIFF_COAST", "CENTRE_DIFF_PRELOAD", "FRONT_DIFF_POWER", "FRONT_DIFF_COAST", "REAR_DIFF_POWER", "REAR_DIFF_COAST", "REAR_DIFF_PRELOAD"] {
-        let l = drive_label("AWD", k).unwrap_or(k);
-        let f = q(l, "drivetrain.ini", "AWD", k, if k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "" });
-        gears.push(f);
-    }
-    groups.push(("Boîte et différentiel", gears));
+    groups.push(("mass", "Poids", vec![q("Masse totale", "car.ini", "BASIC", "TOTALMASS", "kg"), q("Poids sur l'avant", "suspensions.ini", "BASIC", "CG_LOCATION", "ratio")]));
     let mut out = vec![];
-    for (gname, fields) in groups {
+    for (zone, gname, fields) in groups {
         let mut rows = vec![];
         for f in fields {
             if let Some(v) = get_value(files, &f.file, &f.sec, &f.key) {
@@ -966,7 +986,7 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
             }
         }
         if !rows.is_empty() {
-            out.push(Group { name: gname.into(), help: group_help(gname).into(), fields: rows });
+            out.push(Group { zone, name: gname.into(), help: group_help(gname).into(), fields: rows });
         }
     }
     out
@@ -981,12 +1001,12 @@ fn friendly_labels(files: &Files) -> IndexMap<(String, String, String), String> 
     }
     // les autres gommes et la chauffe, pour une liste de changements lisible
     if let Some(tf) = resolve(files, "tyres.ini") {
-        for (ax, an) in [("FRONT", "Avant"), ("REAR", "Arrière")] {
+        for (ax, an) in [("FRONT", "Pneus avant"), ("REAR", "Pneus arrière")] {
             for (sec, name) in compounds(files, ax, "NAME") {
                 let pre = if name.trim().is_empty() { String::new() } else { format!("{} · ", cut(name.trim(), 30)) };
-                for (k, l) in [("DY_REF", "grip latéral"), ("DX_REF", "grip longitudinal"), ("DY0", "grip latéral (ancien format)"), ("DX0", "grip longitudinal (ancien format)"), ("WIDTH", "largeur"), ("RADIUS", "rayon"), ("RATE", "raideur"), ("PRESSURE_STATIC", "pression"), ("FRICTION_K", "chauffe en glisse")] {
+                for (k, l) in [("DY_REF", "grip en virage"), ("DX_REF", "grip en ligne droite"), ("DY0", "grip en virage (ancien format)"), ("DX0", "grip en ligne droite (ancien format)"), ("WIDTH", "largeur"), ("RADIUS", "rayon"), ("RATE", "raideur"), ("PRESSURE_STATIC", "pression"), ("FRICTION_K", "chauffe en glisse")] {
                     let s = if k == "FRICTION_K" { format!("THERMAL_{sec}") } else { sec.clone() };
-                    out.entry((tf.clone(), s, k.to_string())).or_insert_with(|| format!("Pneus · {pre}{an} · {l}"));
+                    out.entry((tf.clone(), s, k.to_string())).or_insert_with(|| format!("{an} · {pre}{l}"));
                 }
             }
         }
@@ -1255,7 +1275,7 @@ pub fn guided() -> &'static Vec<Guided> {
                 id: "power", name: "Plus de puissance", tag: "Moteur",
                 tagline: "Le moteur pousse plus fort sur toute la plage.",
                 effects: &["Environ 15 % de puissance en plus"],
-                note: "Pas besoin de turbo : c'est comme une préparation moteur. Pour poser un turbo ou changer sa pression : Atelier › Moteur, carte « Turbo ». Avec beaucoup de puissance en plus, ajoute aussi « Pneus qui chauffent moins ».",
+                note: "Pas besoin de turbo : c'est comme une préparation moteur. Pour poser un turbo ou changer sa pression : Réglages › Moteur, carte « Turbo ». Avec beaucoup de puissance en plus, ajoute aussi « Pneus qui chauffent moins ».",
                 ops: vec![Op::ScaleLut { file: None, factor: 1.15 }],
             },
             Guided {
