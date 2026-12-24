@@ -1,85 +1,164 @@
-# Cahier des charges — AC Car Tuner
+# Cahier des charges : AC Car Tuner
+
+Version du document : 2.11.3
 
 ## 1. Objet
 
-Application companion d'Assetto Corsa. Elle permet à un joueur d'Assetto Corsa de modifier la physique de ses voitures (officielles ou mods) sans éditer de fichiers à la main, de revenir à l'origine à tout moment, et de partager ses réglages avec d'autres joueurs, y compris pour rouler ensemble sur un serveur privé.
+Application pour Assetto Corsa (Windows). Elle permet de régler la physique de ses voitures, officielles ou mods, sans ouvrir un seul fichier à la main, de revenir à l'origine à tout moment et de partager voitures et réglages avec ses amis.
 
 ## 2. Utilisateurs
 
 - Joueur sur PC Windows 10 ou 11, avec ou sans Content Manager, souvent avec beaucoup de mods.
-- Pas forcément technique : l'outil doit expliquer chaque réglage simplement et ne jamais casser une voiture.
-- Petits groupes d'amis qui roulent sur un serveur dédié commun.
+- Pas forcément technique : chaque réglage est expliqué avec des mots simples, et rien ne doit pouvoir casser une voiture.
+- Petits groupes d'amis qui roulent ensemble sur un serveur privé.
 
-## 3. Contraintes
+## 3. Principes
 
-| Contrainte | Exigence |
+1. **Le jeu n'est jamais abîmé.** Le fichier d'origine d'une voiture est toujours gardé. Rien n'est écrit dans le jeu sans un clic sur « Appliquer », « Enregistrer », « Installer » ou « Remettre d'origine ». Seule exception : l'app met à jour ses propres lignes de fumée, écrites par une ancienne version.
+2. **Tout se comprend.** Peu de texte à l'écran, et un « ? » à côté de chaque réglage.
+3. **Tout marche sans Internet.** Seules les mises à jour et la partie Social en ont besoin.
+4. **Rien de caché.** Les changements sont listés avec la valeur d'origine en face.
+
+## 4. Contraintes techniques
+
+| Sujet | Exigence |
 |---|---|
-| Plateforme | Windows 10/11 x64, un seul fichier `.exe`, sans Python ni autre runtime à installer |
+| Plateforme | Windows 10/11 x64, un seul `.exe`, aucun programme à installer à côté |
+| Langage | Rust pour le programme, une page HTML intégrée pour l'interface (WebView2) |
 | Fichiers du jeu | le `data.acd` d'origine n'est jamais supprimé ni écrasé sans copie |
-| Compatibilité serveur | le `data.acd` écrit doit être identique octet pour octet chez tous les joueurs qui ont les mêmes réglages |
-| Sécurité | interface servie uniquement sur `127.0.0.1`, jeton aléatoire par lancement, contrôle de l'en-tête `Host` ; tout preset importé est validé |
-| Données | `%APPDATA%\ACCarTuner` (configuration, presets, sauvegardes), compatible avec la version 1.x |
-| Hors ligne | tout fonctionne sans Internet ; seule la vérification des mises à jour en a besoin |
+| Serveurs privés | mêmes réglages sur la même version d'une voiture = `data.acd` identique octet pour octet |
+| Données | `%APPDATA%\ACCarTuner` : préférences, presets, copies de sécurité |
+| Carte graphique | la 3D est facultative : si elle est trop lente, l'app affiche la photo de la voiture |
+| Fenêtre | utilisable à partir de 900 × 600, en thème clair, sombre ou automatique |
 
-## 4. Fonctions
+## 5. Fonctions
 
-### 4.1 Voitures
-- **F1** Détecter le dossier du jeu (registre Steam, bibliothèques Steam, lecteurs courants). Sinon, le demander, avec une aide pour le trouver.
-- **F2** Lister les voitures avec nom, marque, logo et état : d'origine, modifiée, illisible, à réparer.
-- **F3** Recherche, filtres (toutes, favorites, modifiées, illisibles), tri, favoris.
-- **F4** Lire le `data.acd` en mémoire. Si la clé ne correspond pas au nom du dossier, essayer les noms des fichiers `.kn5`. Une voiture illisible est signalée et jamais modifiée.
+### 5.1 Voitures
 
-### 4.2 Réglages
-- **F5** Réglages principaux groupés (poids, moteur, turbo, suspensions, pneus, freins, transmission), avec une aide pour chacun.
-- **F6** Courbe de couple et de puissance (turbo inclus), facteur global de puissance de 50 à 300 %.
-- **F7** Édition de tous les fichiers `.ini` et `.lut`, avec la valeur d'origine en regard.
-- **F8** Assistant : cartes de réglages relatifs à la voiture (rabaisser, moins de roulis, plus souple, plus stable, grip, puissance, poids, freins, drift). Jauge de −100 % à 300 %, toujours calculée depuis l'origine. Aperçu des changements avant validation.
-- **F8b** Géométrie : carrossage et pincement par essieu. La plage de carrossage du menu Réglages du jeu (`setup.ini`) s'élargit automatiquement, gauche et droite ensemble.
-- **F9** Avertissements, sans blocage, seulement pour les valeurs vraiment extrêmes.
-- **F10** Les valeurs écrites gardent le format d'origine (nombre de décimales, commentaires, espaces, fins de ligne).
+- Trouver le dossier du jeu (Steam, puis emplacements courants), sinon le demander.
+- Lister les voitures avec leur image et leur état. Une voiture réglée porte l'étiquette « modifié ». Une voiture illisible est signalée et jamais touchée.
+- Rechercher, trier, filtrer (toutes, favorites, modifiées, illisibles).
+- Montrer en haut de chaque voiture : masse, puissance, transmission, 0 à 100 estimé et moteur, avec la valeur d'origine quand elle a changé.
 
-### 4.3 Appliquer / remettre d'origine
-- **F11** Appliquer : copie de sécurité de l'original, écriture de `data/` avec un marqueur, mise de côté de `data.acd` (`data.acd.accartuner`), écriture d'un `data.acd` modifié au format du jeu.
-- **F12** Remettre d'origine : suppression de ce que l'app a écrit, remise en place de l'original. Si l'original mis de côté a été abîmé, il est restauré depuis la copie de sécurité.
-- **F13** Détecter les voitures abîmées par une ancienne version et expliquer comment les réparer.
-- **F14** Tunes coupés ou actifs : toutes les voitures modifiées repassent d'origine (pour un serveur public), les réglages sont mémorisés, puis remis en un clic.
+### 5.2 Voiture 3D
 
-### 4.4 Presets et partage
-- **F15** Sauvegarder les réglages en preset : adaptable (pourcentages, utilisable sur d'autres voitures) ou valeurs exactes.
-- **F16** Un preset contient aussi les valeurs exactes, l'empreinte des fichiers d'origine et, si la voiture est appliquée avec ces réglages, le `data.acd` obtenu.
-- **F17** Export en fichier `.actuner.json` ou en code texte `ACT1:` (compressé).
-- **F18** Import par bouton, collage ou glisser-déposer. L'app ouvre la voiture concernée. Si c'est la même voiture et que le `data.acd` est inclus, il est installé tel quel : même checksum que l'auteur, quelle que soit la version du mod du destinataire.
-- **F19** Après installation, comparaison avec l'empreinte de l'auteur : identique ou différent.
+- Afficher le vrai modèle de la voiture, avec ses livrées, ses pneus et sa hauteur.
+- Créer ses propres livrées sans toucher à celles du mod.
+- Si le modèle est protégé par son auteur, l'onglet n'est pas proposé. La protection n'est jamais contournée.
+- L'app ne dessine pas de voiture elle-même : vrai modèle ou photo.
 
-### 4.5 Serveur privé
-- **F20** Code court (`XXXX-XXXX`, MD5 du `data.acd`) affiché sous chaque voiture.
-- **F21** Dossier du serveur optionnel : copie automatique du `data.acd` à chaque application, avec sauvegarde de l'ancien fichier du serveur.
-- **F22** Comparaison voiture par voiture avec le serveur, et préparation d'un dossier à copier sur un serveur distant.
+### 5.3 Assistant
 
-### 4.6 Programme
-- **F23** Premier lancement : installation dans `%LOCALAPPDATA%\Programs\AC Car Tuner`, raccourcis Bureau et menu Démarrer. Les fichiers de l'ancienne version Python sont retirés.
-- **F24** Une seule instance : un second lancement met la fenêtre existante au premier plan.
-- **F25** Mises à jour : vérification au démarrage (désactivable) et à la demande depuis le menu de version, en bas à gauche. Le patch note de toutes les versions manquées est affiché. Choix : *Mettre à jour et redémarrer*, *Plus tard*, *Ignorer cette version*.
-- **F26** Autres versions : liste des versions publiées et retour à une version précédente.
-- **F27** Téléchargement vérifié (signature `MZ`, empreinte SHA-256 publiée avec la release). En cas d'échec, l'ancienne version reste en place.
-- **F28** Désinstallation depuis les paramètres, avec remise d'origine des voitures en option. Les presets et sauvegardes sont conservés.
-- **F29** Thème clair, sombre ou automatique, couleur d'accent, taille de l'interface.
+- Objectifs tout faits : rabaisser, moins de roulis, plus de grip, drift, puissance…
+- Une jauge d'intensité, avec la valeur conseillée pour la voiture. Un objectif ne sort jamais des limites de sécurité.
+- Sur une 4 roues motrices, les objectifs agissent sur le différentiel arrière, celui que le jeu utilise.
 
-## 5. Exigences d'interface
+### 5.4 Réglages
 
-- Fenêtre native (WebView2) avec l'icône de l'app. Repli sur Edge en mode application.
-- Aucune écriture dans le jeu sans action explicite (« Appliquer », « Installer », « Remettre d'origine », « Couper les tunes »).
-- Chaque action qui écrit montre d'abord la liste des changements, avec la valeur d'origine.
-- Raccourcis clavier : `Ctrl+F` pour la recherche, `Ctrl+S` pour appliquer, `Échap` pour fermer, `↑` `↓` pour ajuster une valeur (`Maj` pour aller plus vite).
-- Animations courtes (moins de 400 ms), désactivées si Windows demande de réduire les animations.
+La voiture et la liste de ses parties sont à gauche, les réglages de la partie choisie à droite. Chaque partie affiche le nombre de réglages modifiés.
 
-## 6. Format `data.acd`
+| Partie | Réglages |
+|---|---|
+| Moteur | puissance et courbe, turbo (ajout, retrait, pression, temps de réponse), limiteur, ralenti, inertie, frein moteur, seuils de casse |
+| Transmission | roues motrices, rapports, différentiel ou réglages 4 roues motrices, temps de passage, embrayage, coup de gaz automatique, protection du moteur, antipatinage |
+| Suspensions | hauteur, ressorts, débattement, butées, amortisseurs, barres antiroulis, menu de réglages du jeu |
+| Angle des roues | carrossage, pincement, voie |
+| Pneus | pression à froid, pression idéale, grip, dimensions, chauffe |
+| Freins | force, répartition, frein à main, répartition réglable en roulant, ABS, température, disques rougis |
+| Aéro | angle, appui et traînée de chaque élément |
+| Direction | angle du volant, démultiplication, retour de force |
+| Poids | masse, équilibre avant / arrière, essence |
 
-En-tête optionnel de 8 octets (entier négatif au début). Puis, pour chaque fichier : longueur du nom (int32), nom (latin-1), longueur du contenu (int32), puis chaque octet `b` codé sur 4 octets : `(b + clé[i mod n]) & 0xFF`, suivi de trois zéros. La clé est dérivée du nom du dossier de la voiture, en minuscules. Relire puis réécrire un original redonne exactement les mêmes octets.
+Règles :
 
-## 7. Validation
+- Un réglage n'apparaît que si la voiture l'a dans ses fichiers et s'il a un effet dans le jeu.
+- Un réglage oui / non est un interrupteur.
+- Chaque réglage chiffré a un curseur, quand sa valeur d'origine permet de calculer des limites : zone conseillée, zone un peu loin, zone trop loin, avec ce que ça provoque.
+- Chaque « ? » dit ce qui change si on monte, si on baisse, et donne un conseil.
+- L'app prévient, sans bloquer, quand l'embrayage va patiner, quand le moteur va casser ou quand les ressorts et les amortisseurs ne vont plus ensemble.
+- Un bouton « Origine » par réglage et par carte.
 
-- Tests unitaires (`cargo test`) : clé et format `data.acd`, `.ini` et `.lut`, arrondis, versions.
-- Test différentiel contre la version 1.x de référence (Python), sur 10 voitures réelles : réponses de l'API et fichiers écrits comparés, `data.acd` identiques octet pour octet, plus de 1 000 comparaisons sans écart.
-- Tests de l'interface dans Chrome : tous les écrans, thèmes clair et sombre, aucune erreur JavaScript.
-- Avant chaque release : compilation Windows dans GitHub Actions, tests, publication avec empreinte SHA-256.
+### 5.5 Test 400 m
+
+- Accélération calculée avec la masse, le couple, le turbo, les rapports, le grip et l'air. C'est une estimation, pas une mesure prise dans le jeu.
+- Comparer la version réglée avec l'origine, ou avec une autre voiture. Photos seulement.
+
+### 5.6 Presets
+
+- Enregistrer, renommer, remplacer, supprimer et charger des réglages, sans limite de nombre.
+- Preset adaptable (utilisable sur une autre voiture) ou valeurs exactes.
+- Partager par fichier, par code ou à un ami.
+
+### 5.7 Fichiers
+
+- Voir et modifier tous les fichiers `.ini` et `.lut` de la voiture, avec la valeur d'origine en face.
+- Garder le format d'origine : décimales, commentaires, espaces, fins de ligne.
+
+### 5.8 Extras
+
+- Rupteur : doux, origine ou hard cut.
+- Boost par rapport : moins de turbo sur les premiers rapports.
+- Fumée à l'échappement (demande Custom Shaders Patch) : quantité, durée du nuage, couleur, et sortie si le mod ne la donne pas. Elle doit rester visible à toutes les vitesses, moteur chaud compris. Elle ne change pas le `data.acd`, donc rien pour les serveurs.
+
+### 5.9 Appliquer et remettre d'origine
+
+- Appliquer : copie de sécurité de l'original, puis écriture du fichier modifié.
+- Remettre d'origine : ce que l'app a écrit est retiré et l'original est remis. S'il a été abîmé, il revient de la copie de sécurité.
+- « Tunes actifs » : un interrupteur remet toutes les voitures d'origine pour un serveur public, puis les remet comme avant.
+
+### 5.10 Serveur privé
+
+- Un code court sous chaque voiture : même code = même fichier.
+- Comparer ses voitures avec celles du serveur et copier les bons fichiers.
+- Aider à trouver la voiture qui provoque une erreur de checksum.
+
+### 5.11 Social (facultatif)
+
+- Compte avec pseudo, code ami et code de récupération. Profil public ou privé.
+- Amis, groupes, discussions, comparaison des voitures, propositions et demandes de voitures.
+- Envoyer une voiture : elle part toujours dans sa version d'origine, avec ses presets si on le veut. 2 Go au maximum, avec reprise et annulation.
+- Tant que le serveur ne répond pas ou est en maintenance, tout le reste de l'app marche normalement.
+
+### 5.12 Programme
+
+- Premier lancement : installation dans le dossier de l'utilisateur, raccourcis Bureau et menu Démarrer.
+- Une seule fenêtre à la fois.
+- Mise à jour au démarrage, sans rien demander. Si des changements ne sont pas appliqués, elle attend. En cas d'échec, l'ancienne version reste utilisable.
+- Notes de version affichées après la mise à jour. Retour possible à une version précédente.
+- Désinstallation, avec remise d'origine des voitures en option. Presets et copies de sécurité gardés.
+
+## 6. Interface
+
+- Couleurs sobres. Une couleur d'accent, modifiable, pour ce qui est choisi ou modifié.
+- Un élément modifié se voit tout de suite : étiquette pleine avec le mot « modifié », jamais un simple point.
+- Le texte reste lisible sur tous les fonds. Aucun décor (neige, lumières) derrière les réglages.
+- Thème de saison : couleurs et ambiance seulement, désactivable dans les paramètres.
+- Animations courtes, coupées si Windows demande de les réduire.
+- Clavier : `Ctrl+F` rechercher, `Ctrl+S` appliquer, `Échap` fermer, `↑` `↓` ajuster une valeur (`Maj` pour aller plus vite).
+
+## 7. Sécurité
+
+- L'interface n'est servie que sur `127.0.0.1`, avec un jeton aléatoire à chaque lancement et un contrôle de l'en-tête `Host`.
+- Tout ce qui vient de l'extérieur (preset, code, voiture reçue, réponse du serveur) est vérifié : noms de fichiers, types, tailles, valeurs.
+- Une voiture reçue ne peut écrire que dans son propre dossier et ne peut contenir que des types de fichiers connus.
+- Mise à jour installée seulement si son empreinte SHA-256 correspond à celle publiée.
+- Le jeton de connexion Social ne passe jamais dans l'interface.
+
+## 8. Format `data.acd`
+
+En-tête optionnel de 8 octets (entier négatif au début). Puis, pour chaque fichier : longueur du nom (int32), nom (latin-1), longueur du contenu (int32), puis chaque octet `b` codé sur 4 octets : `(b + clé[i mod n]) & 0xFF`, suivi de trois zéros. La clé vient du nom du dossier de la voiture, en minuscules. Relire puis réécrire un original redonne exactement les mêmes octets.
+
+## 9. Validation avant chaque version
+
+- Tests automatiques du programme (`cargo test`) et compilation Windows.
+- Tests de l'interface dans Chrome : tous les écrans, thèmes clair et sombre, petite et grande fenêtre, aucune erreur JavaScript.
+- Chaque partie des réglages est contrôlée à l'état d'origine **et** à l'état modifié, avec capture d'écran.
+- Sur un lot de vraies voitures : chaque réglage a une aide, des limites cohérentes avec sa valeur d'origine et pas de doublon.
+- Fumée : écriture, relecture, puis retrait. Le fichier du mod doit revenir comme avant.
+- Ce qui ne se vérifie que dans le jeu (rendu de la fumée, ressenti au volant) est testé à la main avant d'être annoncé comme bon.
+
+## 10. Hors du projet
+
+- Contourner la protection d'un mod ou extraire ses fichiers.
+- Tricher sur un serveur public.
+- Modifier le programme du jeu.

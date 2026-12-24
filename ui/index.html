@@ -895,18 +895,19 @@ aside{background:var(--bar)}
 .atl{display:grid;grid-template-columns:minmax(300px,42%) minmax(0,1fr);gap:22px;align-items:start}
 .atl .grid{grid-template-columns:minmax(0,1fr)}
 .xr{position:sticky;top:0;display:grid;gap:10px}
-.zn{display:grid;grid-template-columns:1fr 1fr;gap:2px 6px}
-.zn button{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--text2);text-align:left}
-.zn button:hover{background:var(--hover)}.zn button.on{background:var(--panel3);color:var(--text);font-weight:600}
-.zn span{margin-left:auto;color:var(--muted);font-weight:450;font-size:12px;white-space:nowrap}
-.zn i{margin-left:auto;font-style:normal;font-size:11px;font-weight:600;color:var(--accent-t)}
-.xv{position:relative;aspect-ratio:16/10.5;border-radius:var(--r);overflow:hidden;background:#090a0c}
+.zn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.zn button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:50px;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:8px 12px;cursor:pointer;color:var(--text);text-align:left;transition:background .15s,border-color .15s}
+.zn button>div{min-width:0}.zn b{display:block;font-size:14px;font-weight:620}.zn small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zn button:hover{background:var(--hover);border-color:var(--line3)}.zn button.on{background:var(--panel3);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.zn i{flex:none;font-style:normal;font-size:11.5px;font-weight:650;padding:3px 9px;border-radius:20px;background:var(--accent);color:#14181a;white-space:nowrap}
+.f .swc{grid-column:3;grid-row:1;justify-self:end}.s3p .f .swc{grid-column:2}
+.xv{position:relative;aspect-ratio:16/10.5;max-height:max(220px,calc(100vh - 622px));width:100%;border-radius:var(--r);overflow:hidden;background:#090a0c}
 .xv>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .6s}
 .xv .std{position:absolute;inset:0;display:block;opacity:0;transition:opacity .6s}.xv.on .std{opacity:1}.xv.on>img{opacity:0}
 .std.mini .s3p,.std.mini .s3t,.std.mini .s3h,.std.mini .s3i{display:none}.std.mini .s3w{position:absolute;inset:0}
 .sps{position:absolute;inset:0;pointer-events:none}.std:not(.mini) .sps{display:none}
-.sp{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;border:0;border-radius:20px;padding:3px 9px 3px 7px;font-size:11.5px;font-weight:550;white-space:nowrap;cursor:pointer;color:#e6e9ee;background:rgba(15,17,20,.72);box-shadow:inset 0 0 0 1px rgba(236,239,245,.16);transition:background .15s,color .15s}
-.sp::before{content:"";width:6px;height:6px;border-radius:50%;background:#9aa1ab;flex:none}.sp.md::before{background:var(--accent)}
+.sp{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;border:0;border-radius:20px;padding:5px 12px 5px 9px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;color:#e6e9ee;background:rgba(12,14,17,.86);box-shadow:inset 0 0 0 1px rgba(236,239,245,.28);transition:background .15s,color .15s}
+.sp::before{content:"";width:6px;height:6px;border-radius:50%;background:#9aa1ab;flex:none}.sp[hidden]{display:none}.sp.chg::before{background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
 .sp:hover{background:rgba(40,44,51,.9)}.sp.on{background:#ecedef;color:#101215;box-shadow:none}.sp.on::before{background:#101215}
 .run{display:grid;gap:18px;max-width:980px}
 .rs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rs select{background:var(--panel3);border:0;border-radius:9px;padding:8px 12px;outline:none;max-width:300px}.rs .btn{margin-left:auto}
@@ -918,8 +919,9 @@ aside{background:var(--bar)}
 .rk{display:flex;justify-content:space-between;padding:0 20px 0 208px;color:var(--dim);font-size:11.5px}
 .run .dl.good{color:var(--ok)}.run .dl.bad{color:var(--warn-t)}
 @container main (max-width:700px){.rl{grid-template-columns:110px minmax(0,1fr);gap:12px}.rl img{width:110px;height:78px}.rk{padding-left:122px}}
-@container main (max-width:1180px){.atl .f{grid-template-columns:minmax(0,1fr) 88px 40px 74px;gap:4px 8px}.atl .f>input{grid-column:2}.atl .f>.u{grid-column:3}.atl .f>.o{grid-column:4}.atl .f .lim input{grid-column:1/-1;grid-row:2;margin:3px 0 5px}.atl .limt.l1,.atl .limt.l2{grid-row:3}}
-@container main (max-width:780px){.atl{grid-template-columns:minmax(0,1fr)}.xr{position:static}.xv{aspect-ratio:16/6.8}.zn{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.zn span{display:none}
+@container main (max-width:1180px){.atl .f{grid-template-columns:minmax(0,1fr) 88px 40px 74px;gap:4px 8px}.atl .f>input,.atl .f>.swc{grid-column:2}.atl .f>.u{grid-column:3}.atl .f>.o{grid-column:4}.atl .f .lim input{grid-column:1/-1;grid-row:2;margin:3px 0 5px}.atl .limt.l1,.atl .limt.l2{grid-row:3}}
+.f>input[hidden]{display:none}
+@container main (max-width:780px){.atl{grid-template-columns:minmax(0,1fr)}.xr{position:static}.xv{aspect-ratio:16/6.8}.zn{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.zn small{display:none}.zn button{min-height:40px}
   .f{grid-template-columns:minmax(0,1fr) 70px 84px 40px 78px;gap:8px}.stat{padding:0 10px}.stat .was{display:none}.stat b{font-size:14.5px}}
 @container main (max-width:640px){.stat:nth-child(4){display:none}}
 .hhead{display:flex;align-items:center;gap:14px;margin:20px 0 20px}.hhead h2{margin:0;font-size:24px;font-weight:680;letter-spacing:-.02em}.hhead span{color:var(--muted);white-space:nowrap}.hhead .btn{min-width:0;overflow:hidden;text-overflow:ellipsis}.hhead .btn{margin-left:auto}
@@ -940,6 +942,7 @@ body.paddock #sideBtn{visibility:hidden}
 #tip .ad{color:var(--text)}#tip .ad b{color:var(--accent-t);font-weight:600}
 #tip .nb{border-top:1px solid var(--line3);padding-top:8px;margin-top:9px;display:grid;grid-template-columns:auto 1fr;gap:2px 14px;color:var(--text)}#tip .nb span{color:var(--muted)}
 .q:hover,.q:focus{color:var(--accent-t);border-color:var(--accent)}
+.smr{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;color:var(--text2);flex-wrap:wrap}
 .sub{color:var(--muted);font-size:12.5px;margin:0 0 12px;line-height:1.45}
 .gc .sub{margin:-2px 0 4px;min-height:2.9em}.gc .rgn{font-size:12px;color:var(--muted);margin-top:4px}.gc .rgn.w{color:var(--warn-t)}
 .gc input[type=range]{background:linear-gradient(90deg,var(--line3) var(--a),color-mix(in srgb,var(--accent) 55%,var(--line3)) var(--a),color-mix(in srgb,var(--accent) 55%,var(--line3)) var(--b),var(--line3) var(--b))}
@@ -1497,8 +1500,11 @@ function fieldRow(f) {
   const row = h("div", { class: "f" }), inp = h("input", { type: "text", value: getIni(f.file, f.sec, f.key) ?? f.base, spellcheck: "false", inputmode: "decimal" });
   fieldInputs.set(key3(f.file, f.sec.toUpperCase(), f.key.toUpperCase()), inp);
   const orig = h("button", { class: "o", title: "Revenir à la valeur d'origine" }, "↺ " + f.base);
-  const lim = limitBar(f, inp);
-  const refresh = () => { row.classList.toggle("mod", !sameVal(inp.value, f.base)); lim?.draw(); };
+  const bool = f.unit === "bool", lim = bool ? null : limitBar(f, inp);
+  // un reglage oui / non : un interrupteur, la valeur du fichier reste 0 ou 1
+  const box = bool ? h("input", { type: "checkbox", "aria-label": f.label, onchange: () => { inp.value = sameVal(f.base, box.checked ? 1 : 0) ? f.base : box.checked ? "1" : "0"; inp.dispatchEvent(new Event("input")); } }) : null;
+  if (bool) { inp.hidden = true; orig.textContent = "↺ Origine"; }
+  const refresh = () => { row.classList.toggle("mod", !sameVal(inp.value, f.base)); lim?.draw(); if (box) box.checked = (nm(inp.value) || 0) !== 0; };
   const commit = () => {
     const v = inp.value.trim();
     if (v === "" || sameVal(v, f.base)) delIniAny(f); else setIniAny(f, v);
@@ -1515,7 +1521,7 @@ function fieldRow(f) {
     const d = decimals(Math.abs(st)); inp.value = (v + st).toFixed(Math.max(d, (String(inp.value).split(".")[1] || "").length)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""); commit();
   });
   orig.addEventListener("click", () => { inp.value = f.base; commit(); });
-  row.append(h("div", { class: "fcell" }, h("label", { title: `${f.file} [${f.sec}] ${f.key}` }, f.label), helpIcon(f.help, () => { const u = f.unit && f.unit !== "ratio" ? " " + f.unit : "", o = nm(f.base); return [["Origine", (o === null ? f.base : showNum(o)) + u], ...(f.lim ? [["Conseillé", `${showNum(f.lim[1])} à ${showNum(f.lim[2])}${u}`], ["Limites", `${showNum(f.lim[0])} à ${showNum(f.lim[3])}${u}`]] : [])]; })), inp, h("span", { class: "u" }, f.unit || ""), orig);
+  row.append(h("div", { class: "fcell" }, h("label", { title: `${f.file} [${f.sec}] ${f.key}` }, f.label), helpIcon(f.help, () => { const u = f.unit && f.unit !== "ratio" ? " " + f.unit : "", o = nm(f.base); if (bool) return [["Origine", o ? "Oui" : "Non"]]; return [["Origine", (o === null ? f.base : showNum(o)) + u], ...(f.lim ? [["Conseillé", `${showNum(f.lim[1])} à ${showNum(f.lim[2])}${u}`], ["Limites", `${showNum(f.lim[0])} à ${showNum(f.lim[3])}${u}`]] : [])]; })), inp, box ? h("label", { class: "sw swc" }, box, h("span")) : "", h("span", { class: "u" }, bool ? "" : f.unit === "ratio" ? "" : f.unit || ""), orig);
   if (lim) row.append(lim.el);
   row.dataset.l = (f.label + " " + f.key + " " + f.sec).toLowerCase();
   refresh(); return row;
@@ -1893,26 +1899,22 @@ function gearBoostCard(info) {
         rows, h("div", { class: "a", style: "margin-top:12px" }, h("button", { class: "btn primary", onclick: () => { write(); renderMain(); toast("Boost par rapport enregistré. Il reste à appliquer."); } }, "Valider"))]));
 }
 function smokeCard(info) {
-  // --- fumee diesel
-  const smoke = h("div");
-  const drawSmoke = forced => {
-    const diesel = info.diesel || forced || info.smoke;
-    if (!diesel) return smoke.replaceChildren(h("p", { class: "sub" }, "Cette voiture n'est pas reconnue comme un diesel. Si c'en est un :"), h("button", { class: "btn", onclick: () => drawSmoke(true) }, "Moteur diesel"));
-    const on = h("input", { type: "checkbox", checked: !!info.smoke });
-    const v = h("span", { class: "gv" }, Math.round((info.smoke?.intensity ?? 0.5) * 100) + " %");
-    const r = h("input", { type: "range", min: 5, max: 100, step: 5, value: Math.round((info.smoke?.intensity ?? 0.5) * 100) });
-    r.addEventListener("input", () => v.textContent = r.value + " %");
-    smoke.replaceChildren(h("p", { class: "sub" }, "De la fumée à l'échappement quand tu accélères. Visuel seulement."),
-      h("label", { class: "ck", style: "margin-top:8px" }, on, "Activer"),
-      h("div", { class: "gauge", style: "margin-top:8px" }, h("div", { class: "gh" }, h("span", { class: "note" }, "Quantité"), v), r),
-      h("div", { class: "a", style: "margin-top:10px" }, h("button", { class: "btn primary", onclick: async e => {
-        e.target.disabled = true;
-        try { await api("smoke", { id: S.cur.id, on: on.checked, intensity: +r.value / 100 }); info.smoke = on.checked ? { intensity: +r.value / 100 } : null; toast(on.checked ? "Fumée noire activée (visible au prochain lancement du jeu)" : "Fumée noire retirée"); }
-        catch (er) { toast(er.message, true); } finally { e.target.disabled = false; }
+  const box = h("div"), o = { intensity: .5, tone: "noir", long: 1, side: "gauche", ...(info.smoke || {}) }; let on = !!info.smoke;
+  const seg = (k, opts) => { const el = h("div", { class: "seg" }); const d = () => el.replaceChildren(...opts.map(([v, l]) => h("button", { class: o[k] === v ? "on" : "", onclick: () => { o[k] = v; d(); } }, l))); d(); return el; };
+  const slide = (k, l, min, max, step, txt) => { const v = h("span", { class: "gv" }, txt(o[k])), r = h("input", { type: "range", min, max, step, value: o[k], "aria-label": l, oninput: () => { o[k] = +r.value; v.textContent = txt(o[k]); } }); return h("div", { class: "gauge", style: "margin-top:10px" }, h("div", { class: "gh" }, h("span", { class: "note" }, l), v), r); };
+  const row = (l, el) => h("div", { class: "smr" }, h("span", null, l), el);
+  const draw = forced => {
+    if (!info.diesel && !forced && !info.smoke) return box.replaceChildren(h("p", { class: "sub" }, "Cette voiture n'est pas reconnue comme un diesel. Si tu en veux quand même :"), h("button", { class: "btn", onclick: () => draw(true) }, "Régler la fumée"));
+    const opts = h("div", { style: on ? "" : "display:none" }, slide("intensity", "Quantité", .05, 1, .05, x => Math.round(x * 100) + " %"), slide("long", "Durée du nuage", .5, 2.5, .25, x => String(x).replace(".", ",") + " ×"), row("Couleur", seg("tone", [["noir", "Noire"], ["gris", "Grise"], ["blanc", "Blanche"]])), info.exhausts ? null : row("Sortie", seg("side", [["gauche", "Gauche"], ["droite", "Droite"], ["deux", "Les deux"], ["centre", "Centre"]])));
+    box.replaceChildren(h("p", { class: "sub" }, "De la fumée à l'échappement quand tu accélères, à toutes les vitesses. Visuel seulement."),
+      row("Activer", swt(on, e => { on = e.target.checked; opts.style.display = on ? "" : "none"; })), opts,
+      h("div", { class: "a", style: "margin-top:14px" }, h("button", { class: "btn primary", onclick: async e => {
+        const b = e.currentTarget; b.disabled = true;
+        try { await api("smoke", { id: S.cur.id, on, ...o }); info.smoke = on ? { ...o } : null; toast(on ? "Fumée enregistrée. Relance le jeu pour la voir." : "Fumée retirée"); } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
       } }, "Enregistrer")));
   };
-  drawSmoke(false);
-  return h("div", { class: "card", id: "smokeCard" }, h("h3", null, "Fumée noire", helpIcon("Fumée noire à l'échappement quand tu accélères, comme un diesel reprogrammé.\nC'est seulement visuel et il faut Custom Shaders Patch. Ça ne change rien pour les serveurs, et ce n'est pas envoyé à tes potes.")), h("div", { class: "body", style: "padding:14px" }, smoke));
+  draw(false);
+  return h("div", { class: "card", id: "smokeCard" }, h("h3", null, "Fumée à l'échappement", helpIcon("De la fumée à l'échappement quand tu accélères, comme un diesel reprogrammé.\n• Quantité : plus ou moins épaisse.\n• Durée du nuage : combien de temps elle reste dans l'air.\n• Sortie : où elle sort, si le mod ne le dit pas.\nC'est seulement visuel et il faut Custom Shaders Patch. Ça ne change rien pour les serveurs, et ce n'est pas envoyé à tes potes.")), h("div", { class: "body", style: "padding:14px" }, box));
 }
 async function doTurbo(mode, boost, ref_rpm) {
   try {

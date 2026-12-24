@@ -55,6 +55,20 @@ impl Service {
         self.cars = if is_ac(&self.ac_path) { scan_cars(&self.ac_path) } else { vec![] };
         self.cache = None;
         self.infos.clear();
+        self.upgrade_smoke();
+    }
+    /// Les blocs de fumee ecrits avant la 2.11.3 s'eteignaient a 140 km/h : on les reecrit. Rien d'autre n'est touche.
+    fn upgrade_smoke(&mut self) {
+        for i in 0..self.cars.len() {
+            // la copie n'existe que pour les voitures ou la fumee a deja ete reglee
+            if self.cars[i].unreadable || !self.store.backups.join(&self.cars[i].id).join("ext_config.ini.orig").exists() {
+                continue;
+            }
+            let ext = fs::read(self.cars[i].path.join("extension").join("ext_config.ini")).map(|b| latin1_decode(&b)).unwrap_or_default();
+            let Some(o) = smoke_block(&ext).filter(|_| !ext.contains("cote=")) else { continue };
+            let id = self.cars[i].id.clone();
+            let _ = self.api_smoke(&json!({"id": id, "on": true, "intensity": o.k, "tone": o.tone, "long": o.long, "side": o.side}));
+        }
     }
     fn idx(&self, cid: &str) -> Result<usize, ApiError> {
         self.cars.iter().position(|c| c.id == cid).ok_or_else(|| ApiError("Voiture inconnue (actualise la liste).".into()))
@@ -339,9 +353,10 @@ impl Service {
                     let mut j = json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur});
                     if let Some(l) = lim {
                         j["lim"] = json!([l.min, l.lo, l.hi, l.max]);
-                        let k = if f.sec == "AWD" && f.key == "FRONT_SHARE" { "AWD_SHARE" } else { &f.key };
-                        j["low"] = json!(crate::limits::effect(k, false));
-                        j["high"] = json!(crate::limits::effect(k, true));
+                        let k = match (f.sec.as_str(), f.key.as_str()) { ("AWD" | "AWD2", "FRONT_SHARE") => "AWD_SHARE", ("CLUTCH", "MAX_TORQUE") => "CLUTCH", ("ABS" | "ABS_V2", "SLIP_RATIO_LIMIT") => "ABS", _ => &f.key };
+                        let neg = k == "STEER_RATIO" && l.max < 0.0; // certains mods l'ecrivent en negatif
+                        j["low"] = json!(crate::limits::effect(k, neg));
+                        j["high"] = json!(crate::limits::effect(k, !neg));
                     }
                     let tw = tyre_twins(&base, f);
                     if !tw.is_empty() {
@@ -630,7 +645,7 @@ impl Service {
         let re = regex::Regex::new(r"(?i)\b(diesel|tdi|tdci|hdi|bluehdi|dci|cdi|crdi|jtd|jtdm|multijet|d-4d|d4d|sdi|tdv6|tdv8|duramax|cummins|powerstroke)\b").unwrap();
         let mine = smoke_block(&ext);
         let diesel = re.is_match(&ui) || re.is_match(&self.cars[i].id.replace('_', " ")) || regex::Regex::new(r"(?im)^\s*DIESEL_ENGINE\s*=\s*1").unwrap().is_match(&ext);
-        Ok(json!({"limiter_hz": hz, "diesel": diesel, "exhausts": exhausts(&base).len(), "smoke": mine.map(|x| json!({"intensity": x})), "ext_exists": !ext.is_empty(),
+        Ok(json!({"limiter_hz": hz, "diesel": diesel, "exhausts": exhausts(&base).len(), "smoke": mine.map(|x| json!({"intensity": x.k, "tone": x.tone, "long": x.long, "side": x.side})), "ext_exists": !ext.is_empty(),
                   "engine": eng, "gears": gear_count(&base), "turbo_ctrl": has_turbo_ctrl(&base)}))
     }
 
@@ -654,22 +669,12 @@ impl Service {
         }
         let mut txt = strip_smoke_block(&old);
         if on {
-            // sans flames.ini on ne connait pas les sorties : on rend juste la fumee de CSP noire (diesel)
-            let ex = exhausts(&base);
+            let o = Smoke { k, tone: s(b, "tone"), long: b.get("long").and_then(|v| v.as_f64()).unwrap_or(1.0).clamp(0.5, 2.5), side: s(b, "side") }.clean();
             let nl = if txt.contains("\r\n") { "\r\n" } else { "\n" };
-            let mut blk = format!("{SMOKE_START} {k:.2}{nl}[BASIC]{nl}DIESEL_ENGINE = 1{nl}");
-            for (n, (p, d)) in ex.iter().enumerate() {
-                blk += &format!(
-                    "[PARTICLES_FX_EXHAUST_ACTUNER_{n}]{nl}POSITION = {p}{nl}DIRECTION = {d}{nl}COLOR = 0.04, 0.04, 0.04{nl}LIFE = 1.5, 3.5{nl}SPEED = 0.6, 1.6{nl}SPREAD = 0.3{nl}STARTING_SIZE = 0.06{nl}INTENSITY = {:.2}, {:.2}{nl}SPEED_THRESHOLD = 25, 140{nl}",
-                    k * 0.25,
-                    k
-                );
-            }
-            blk += &format!("{SMOKE_END}{nl}");
             if !txt.is_empty() && !txt.ends_with('\n') {
                 txt.push_str(nl);
             }
-            txt.push_str(&blk);
+            txt.push_str(&smoke_text(&base, &o, nl));
         }
         if txt.trim().is_empty() {
             // le fichier n'existait pas avant nous : on le retire (et le dossier s'il est vide)
@@ -944,12 +949,59 @@ pub fn resolve_ac_path(store: &Store, arg: Option<&Path>) -> PathBuf {
 
 const SMOKE_START: &str = "; --- AC Car Tuner : fumee diesel (ne pas modifier ce bloc) ---";
 const SMOKE_END: &str = "; --- AC Car Tuner : fin fumee diesel ---";
-/// Intensite de notre bloc de fumee s'il existe.
-fn smoke_block(ext: &str) -> Option<f64> {
-    let l = ext.lines().find(|l| l.starts_with(SMOKE_START))?;
-    l[SMOKE_START.len()..].trim().parse().ok().or(Some(0.5))
+/// Reglages de notre bloc de fumee, gardes sur sa premiere ligne.
+#[derive(Clone, Debug, PartialEq)]
+struct Smoke {
+    k: f64,
+    tone: String,
+    long: f64,
+    side: String,
 }
-/// Retire notre bloc (et seulement lui) de ext_config.ini.
+impl Smoke {
+    fn clean(mut self) -> Smoke {
+        if !["noir", "gris", "blanc"].contains(&self.tone.as_str()) {
+            self.tone = "noir".into();
+        }
+        if !["gauche", "droite", "deux", "centre"].contains(&self.side.as_str()) {
+            self.side = "gauche".into();
+        }
+        self
+    }
+}
+fn smoke_block(ext: &str) -> Option<Smoke> {
+    let l = ext.lines().find(|l| l.starts_with(SMOKE_START))?;
+    let mut w = l[SMOKE_START.len()..].split_whitespace();
+    let k = w.next().and_then(|x| x.parse().ok()).unwrap_or(0.5);
+    let mut o = Smoke { k, tone: String::new(), long: 1.0, side: String::new() };
+    for x in w {
+        match x.split_once('=') {
+            Some(("ton", v)) => o.tone = v.into(),
+            Some(("duree", v)) => o.long = v.parse().ok().filter(|x: &f64| (0.5..=2.5).contains(x)).unwrap_or(1.0),
+            Some(("cote", v)) => o.side = v.into(),
+            _ => {}
+        }
+    }
+    Some(o.clean())
+}
+/// Le bloc ecrit dans ext_config.ini. Dans chaque paire : pied leve, puis pied au plancher.
+fn smoke_text(base: &Files, o: &Smoke, nl: &str) -> String {
+    let mut ex = exhausts(base);
+    if ex.is_empty() {
+        let sides: &[f64] = match o.side.as_str() { "droite" => &[-1.0], "deux" => &[-1.0, 1.0], "centre" => &[0.0], _ => &[1.0] };
+        ex = sides.iter().filter_map(|x| exhaust_guess(base, *x)).map(|p| (p, "0, 0.05, -1".to_string())).collect();
+    }
+    let c = match o.tone.as_str() { "gris" => "0.32, 0.32, 0.33", "blanc" => "0.85, 0.87, 0.9", _ => "0.03, 0.03, 0.03" };
+    let mut t = format!("{SMOKE_START} {:.2} ton={} duree={:.2} cote={}{nl}[BASIC]{nl}DIESEL_ENGINE = 1{nl}", o.k, o.tone, o.long, o.side);
+    for (n, (p, d)) in ex.iter().enumerate() {
+        // SPEED_THRESHOLD : vitesse ou la fumee disparait. Pied au plancher, elle doit rester a n'importe quelle vitesse.
+        // TEMPERATURE_LAG = 1 : sinon elle s'arrete quand le moteur est chaud.
+        t += &format!(
+            "[PARTICLES_FX_EXHAUST_ACTUNER_{n}]{nl}POSITION = {p}{nl}DIRECTION = {d}{nl}COLOR = {c}{nl}LIFE = {:.2}, {:.2}{nl}SPEED = 0.6, 1.8{nl}SPREAD = 0.3{nl}STARTING_SIZE = 0.06{nl}INTENSITY = {:.2}, {:.2}{nl}TEMPERATURE_LAG = 1{nl}SPEED_THRESHOLD = 60, 1000{nl}",
+            1.5 * o.long, 3.5 * o.long, o.k * 0.2, o.k
+        );
+    }
+    t + &format!("{SMOKE_END}{nl}")
+}
 pub fn strip_smoke_block(ext: &str) -> String {
     let mut out = String::with_capacity(ext.len());
     let mut skip = false;
@@ -977,7 +1029,15 @@ mod smoke_tests {
         let orig = "[SHADER_REPLACEMENT_0]\r\nMATERIALS = Body\r\n";
         let blk = format!("{SMOKE_START} 0.70\r\n[BASIC]\r\nDIESEL_ENGINE = 1\r\n{SMOKE_END}\r\n");
         let with = format!("{orig}{blk}");
-        assert_eq!(smoke_block(&with), Some(0.7));
+        let o = smoke_block(&with).unwrap();
+        assert_eq!((o.k, o.tone.as_str(), o.long), (0.7, "noir", 1.0)); // ancien bloc : relu avec les valeurs par defaut
+        let n = Smoke { k: 0.4, tone: "gris".into(), long: 1.5, side: "deux".into() };
+        let mut f = Files::new();
+        f.insert("suspensions.ini".into(), b"[BASIC]\nWHEELBASE=2.6\nCG_LOCATION=0.5\n".to_vec());
+        let t = smoke_text(&f, &n, "\n");
+        assert_eq!(smoke_block(&t), Some(n));
+        assert!(t.matches("SPEED_THRESHOLD = 60, 1000").count() == 2 && t.contains("POSITION = -0.480, 0.280, -2.080"), "{t}");
+        assert_eq!(strip_smoke_block(&format!("{orig}{t}")), orig);
         assert_eq!(strip_smoke_block(&with), orig);
         assert_eq!(smoke_block(orig), None);
     }

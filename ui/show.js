@@ -46,8 +46,8 @@ function ambiance() {
   const cv = h("canvas", { id: "amb", "aria-hidden": "true" }); document.body.prepend(cv);
   const fl = flakes(110), glow = Array.from({ length: 16 }, (_, i) => ({ x: Math.random(), y: Math.random() ** 1.6, r: 30 + Math.random() * 70, p: Math.random() * 6.28, c: ["216,178,106", "176,52,60", "92,150,116"][i % 3] }));
   loop(cv, (g, W, H, dt, t) => {
-    if ($("#main")?.classList.contains("stage")) return; // le studio 3D a sa propre neige
-    g.clearRect(0, 0, W, H); const light = root.dataset.theme === "light";
+    g.clearRect(0, 0, W, H); if (S.cur) return; // devant les reglages, les flocons ressemblent a des taches
+    const light = root.dataset.theme === "light";
     for (const b of glow) { const a = (light ? .1 : .075) * (.55 + .45 * Math.sin(t * .5 + b.p)), q = g.createRadialGradient(b.x * W, b.y * H, 0, b.x * W, b.y * H, b.r); q.addColorStop(0, `rgba(${b.c},${a})`); q.addColorStop(.7, `rgba(${b.c},${a * .7})`); q.addColorStop(1, `rgba(${b.c},0)`); g.fillStyle = q; g.fillRect(b.x * W - b.r, b.y * H - b.r, b.r * 2, b.r * 2); }
     drawFlakes(g, W, H, fl, dt, t, light ? "#9fb0b8" : "#fff");
   }, 30);
@@ -64,21 +64,23 @@ function burst(el) {
 }
 
 /* ---------- atelier : zones ---------- */
-const ZONES = [["all", "Tout"], ["engine", "Moteur"], ["trans", "Transmission"], ["susp", "Suspensions"], ["geo", "Angle des roues"], ["tyres", "Pneus"], ["brakes", "Freins"], ["mass", "Poids"]];
+const ZONES = [["all", "Tout"], ["engine", "Moteur"], ["trans", "Transmission"], ["susp", "Suspensions"], ["geo", "Angle des roues"], ["tyres", "Pneus"], ["brakes", "Freins"], ["aero", "Aéro"], ["steer", "Direction"], ["mass", "Poids"]];
+const ZONE_TXT = { all: "Tous les réglages", engine: "Puissance, turbo, régime", trans: "Roues motrices, boîte, embrayage", susp: "Hauteur, ressorts, amortisseurs", geo: "Carrossage, pincement, voie", tyres: "Pression, grip, chauffe", brakes: "Force, ABS, disques", aero: "Appui et vitesse max", steer: "Volant et retour de force", mass: "Poids, équilibre, essence" };
 const curOf = (file, sec, key) => { const f = S.cur.files?.find(x => x.toLowerCase() === file); return f ? getIni(f, sec, key) ?? baseOf.get(key3(f, sec, key)) ?? baseOf.get(key3(file, sec, key)) : undefined; };
-function zoneMods() {
-  const m = {}, changed = f => { const v = getIni(f.file, f.sec, f.key); return v !== undefined && v !== null && !sameVal(v, f.base); };
-  for (const g of S.cur.groups || []) if (g.fields.some(changed)) m[g.zone] = true;
-  if (S.cur.curve && S.edits.ops.some(o => o.file === S.cur.curve.file) || S.edits.lut[S.cur.curve?.file]) m.engine = true;
-  const ts = turboState(); if (ts && (ts.any !== ts.orig || Math.abs((ts.now || 0) - (ts.origMax || 0)) > .005)) m.engine = true;
-  if (S.cur.traction && driveNow() !== S.cur.traction.trim().toUpperCase().replace(/^AWD.*/, "AWD")) m.trans = true;
-  if (S.cur.heat?.length && heatNow() !== 100) m.tyres = true;
+function zoneMods() { // nombre de reglages modifies par partie
+  const m = {}, add = (z, n = 1) => { if (n) m[z] = (m[z] || 0) + n; }, changed = f => { const v = getIni(f.file, f.sec, f.key); return v !== undefined && v !== null && !sameVal(v, f.base); };
+  const ts = turboState(), tb = ts && (ts.any !== ts.orig || Math.abs((ts.now || 0) - (ts.origMax || 0)) > .005);
+  for (const g of S.cur.groups || []) add(g.zone, g.fields.filter(changed).length);
+  if (S.cur.curve && S.edits.ops.some(o => o.file === S.cur.curve.file) || S.edits.lut[S.cur.curve?.file]) add("engine");
+  if (tb && !m.engine) add("engine");
+  if (S.cur.traction && driveNow() !== S.cur.traction.trim().toUpperCase().replace(/^AWD.*/, "AWD")) add("trans");
+  if (S.cur.heat?.length && heatNow() !== 100) add("tyres");
   return m;
 }
 function drawZones(root = document) {
   const box = root.querySelector("#zn"); if (!box || !S.cur?.groups) return;
-  const m = zoneMods(), q = S.tq.trim();
-  box.replaceChildren(...ZONES.map(([k, l]) => h("button", { class: !q && S.zone === k ? "on" : "", "data-z": k, onclick: () => pickZone(k) }, l, m[k] ? h("i", null, "modifié") : null)));
+  const m = zoneMods(), q = S.tq.trim(), has = new Set([...document.querySelectorAll(".atl .grid>.card"), ...root.querySelectorAll(".atl .grid>.card")].map(c => c.dataset.z));
+  box.replaceChildren(...ZONES.filter(([k]) => k === "all" || has.has(k)).map(([k, l]) => h("button", { class: (!q && S.zone === k ? "on" : "") + (m[k] ? " chg" : ""), "data-z": k, onclick: () => pickZone(k) }, h("div", null, h("b", null, l), h("small", null, ZONE_TXT[k])), m[k] ? h("i", null, `${m[k]} modifié${m[k] > 1 ? "s" : ""}`) : null)));
   if (S.st?.mini) S.st.spots(m);
 }
 function pickZone(z) {

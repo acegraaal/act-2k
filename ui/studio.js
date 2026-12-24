@@ -289,7 +289,7 @@ function carView(box) {
   // on laisse passer les voitures survolees vite : le modele ne se charge que si on reste dessus
   if (S.st && !S.st.dead && S.st.id === d.id) queueMicrotask(go); else setTimeout(go, 350);
 }
-const SPOT_VIEW = { all: [.72, .16, 1.28], engine: [.5, .34, 1.02], trans: [1.35, .1, 1.1], susp: [.95, .08, 1.0], geo: [2.3, .08, 1.05], tyres: [1.9, .06, 1.05], brakes: [1.2, .06, 1.0], mass: [1.25, .3, 1.25] };
+const SPOT_VIEW = { all: [.72, .16, 1.28], engine: [.5, .34, 1.02], trans: [1.35, .1, 1.1], susp: [.95, .08, 1.0], geo: [2.3, .08, 1.05], tyres: [1.9, .06, 1.05], brakes: [1.2, .06, 1.0], mass: [1.25, .3, 1.25], aero: [2.5, .22, 1.15], steer: [.85, .3, 1.05] };
 function buildStudio(pane, mini) {
   // meme voiture : la scene 3D est reprise telle quelle, sans tout recharger
   if (S.st && !S.st.dead && S.st.el && S.st.id === S.cur.id) { pane.append(S.st.el); if (!mini) pane.classList.add("nopad"); return S.st.sync(mini); }
@@ -320,23 +320,23 @@ function buildStudio(pane, mini) {
     const B = e.bb, p = e.m.pivots, y0 = e.y0, H = B[4] - y0, sd = Math.sin(e.cam.a) >= 0 ? 1 : -1, w = (a, b, z) => p[sd > 0 ? a : b] || [sd * B[3] * .85, y0 + .32, z], f = w("lf", "rf", B[5] - .85), r = w("lr", "rr", B[2] + .8), x = Math.max(Math.abs(B[0]), Math.abs(B[3])) * sd * .92, rad = v => v[1] - y0;
     // les cotes gauche et droit du modele peuvent etre inverses : on garde la roue du cote visible
     const near = v => [Math.abs(v[0]) * sd, v[1], v[2]];
-    return { engine: S.cur?.rear_engine ? [0, y0 + H * .8, r[2] + .25] : [0, y0 + H * .68, f[2] + .1], trans: [x, y0 + H * .2, (f[2] + r[2]) / 2], susp: near([f[0], y0 + rad(f) * 2.25, f[2]]), brakes: near(f), geo: near([r[0], y0 + rad(r) * 2.25, r[2]]), tyres: near([r[0], y0 + rad(r) * .55, r[2]]), mass: [0, B[4], (f[2] + r[2]) / 2 - .2] }[k];
+    return { engine: S.cur?.rear_engine ? [0, y0 + H * .8, r[2] + .25] : [0, y0 + H * .68, f[2] + .1], trans: [x, y0 + H * .2, (f[2] + r[2]) / 2], susp: near([f[0], y0 + rad(f) * 2.25, f[2]]), brakes: near(f), geo: near([r[0], y0 + rad(r) * 2.25, r[2]]), tyres: near([r[0], y0 + rad(r) * .55, r[2]]), mass: [0, B[4], (f[2] + r[2]) / 2 - .2], aero: [0, y0 + H * .8, B[2] + .12], steer: [sd * Math.abs(B[3]) * .4, y0 + H * .74, f[2] - (f[2] - r[2]) * .36] }[k];
   };
   const placeSpots = () => {
     if (!e.VP || !e.m) return; const W = cv.clientWidth, H_ = cv.clientHeight, M = e.VP, L = [];
-    for (const k in spotEl) { const a = anchor(k), q = M[3] * a[0] + M[7] * a[1] + M[11] * a[2] + M[15], X = (M[0] * a[0] + M[4] * a[1] + M[8] * a[2] + M[12]) / q, Y = (M[1] * a[0] + M[5] * a[1] + M[9] * a[2] + M[13]) / q, el = spotEl[k], w = el.offsetWidth, hh = el.offsetHeight; L.push({ el, w, h: hh, x: (X * .5 + .5) * W - w / 2, y: (.5 - Y * .5) * H_ - hh / 2 }); }
+    for (const k in spotEl) { if (spotEl[k].hidden) continue; const a = anchor(k), q = M[3] * a[0] + M[7] * a[1] + M[11] * a[2] + M[15], X = (M[0] * a[0] + M[4] * a[1] + M[8] * a[2] + M[12]) / q, Y = (M[1] * a[0] + M[5] * a[1] + M[9] * a[2] + M[13]) / q, el = spotEl[k], w = el.offsetWidth, hh = el.offsetHeight; L.push({ el, w, h: hh, x: (X * .5 + .5) * W - w / 2, y: (.5 - Y * .5) * H_ - hh / 2 }); }
     // deux etiquettes ne se couvrent jamais
     L.sort((a, b) => a.y - b.y); for (let n = 0; n < 4; n++) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + 4, oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + 3; if (ox > 0 && oy > 0) { const up = a.y <= b.y ? 1 : -1; a.y -= up * oy / 2; b.y += up * oy / 2; } }
     for (const q of L) q.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - q.w - 4, q.x)))}px,${Math.round(Math.max(4, Math.min(H_ - q.h - 4, q.y)))}px)`;
   };
-  e.spots = m => { for (const k in spotEl) { spotEl[k].classList.toggle("on", S.zone === k && !S.tq.trim()); spotEl[k].classList.toggle("md", !!m[k]); } };
+  e.spots = m => { for (const k in spotEl) { spotEl[k].classList.toggle("on", S.zone === k && !S.tq.trim()); spotEl[k].classList.toggle("chg", !!m[k]); spotEl[k].hidden = !document.querySelector(`#zn [data-z="${k}"]`); } };
   e.look = z => { if (!e.m) return; let [a, el, k] = SPOT_VIEW[z] || SPOT_VIEW.all; if (z === "engine" && S.cur?.rear_engine) a = 2.55; e.auto = false; e.goal.a = a + Math.round((e.goal.a - a) / 6.28319) * 6.28319; e.goal.e = el; e.goal.d = e.len * k; wake(); };
   e.live = () => { pose(); if (S.zone === "susp") bump(-.3); wake(); };
   cv.addEventListener("pointerdown", ev => { dr = [ev.offsetX, ev.offsetY]; moved = 0; cv.setPointerCapture(ev.pointerId); if (D.sel && D.place) { const q = e.m && e.pick(ev.offsetX, ev.offsetY); if (q) { dr = "decal"; place(q); } } });
   cv.addEventListener("pointermove", ev => { if (!dr) return; if (dr === "decal") { const q = e.pick(ev.offsetX, ev.offsetY); if (q) place(q); return; } const dx = ev.offsetX - dr[0], dy = ev.offsetY - dr[1]; dr = [ev.offsetX, ev.offsetY]; moved += Math.abs(dx) + Math.abs(dy); e.auto = false; drawTools(); e.goal.a -= dx * .008; e.goal.e = Math.max(-.02, Math.min(1.35, e.goal.e + dy * .006)); wake(); });
   cv.addEventListener("pointerup", ev => {
     if (dr === "decal") apply(true); else if (dr && e.mini && moved < 6) { // un clic sur la voiture choisit la partie la plus proche
-      let best = null, bd = 90; const b = cv.getBoundingClientRect(); for (const k in spotEl) { const r = spotEl[k].getBoundingClientRect(), q = Math.hypot(r.left + r.width / 2 - ev.clientX, r.top + r.height / 2 - ev.clientY) * cv.clientWidth / (b.width || 1); if (q < bd) { bd = q; best = k; } } if (best) pickZone(best);
+      let best = null, bd = 90; const b = cv.getBoundingClientRect(); for (const k in spotEl) { if (spotEl[k].hidden) continue; const r = spotEl[k].getBoundingClientRect(), q = Math.hypot(r.left + r.width / 2 - ev.clientX, r.top + r.height / 2 - ev.clientY) * cv.clientWidth / (b.width || 1); if (q < bd) { bd = q; best = k; } } if (best) pickZone(best);
     } dr = null;
   });
   cv.addEventListener("wheel", ev => { if (e.mini) return; ev.preventDefault(); e.goal.d = Math.max((e.len || 4) * .5, Math.min((e.len || 4) * 2.4, e.goal.d * Math.exp(ev.deltaY * .0011))); wake(); }, { passive: false });

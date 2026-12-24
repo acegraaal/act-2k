@@ -7,7 +7,8 @@ Application companion d'Assetto Corsa pour régler la physique de tes voitures (
 - **Assistant** : réglages tout faits (rabaisser, plus de grip, carrossage, drift…) avec une jauge d'intensité.
 - **Test 400 m** : accélération estimée contre l'origine ou une autre voiture.
 - **Voiture 3D** : la voiture en 3D, ses livrées, ses pneus et sa posture. Création de livrées sans toucher à celles du mod.
-- **Réglages** : clique sur une partie de la voiture, ses réglages s'affichent à côté : puissance, poids, moteur, turbo, suspensions, carrossage, pneus, freins, boîte.
+- **Réglages** : clique sur une partie de la voiture, ses réglages s'affichent à côté : moteur, turbo, transmission, suspensions, angle des roues, pneus, freins et ABS, aéro, direction, poids. Un « ? » explique chaque réglage.
+- **Extras** : rupteur, boost par rapport, fumée à l'échappement.
 - **Presets** : sauvegarde et partage. Ton pote importe le preset et obtient exactement la même voiture que toi.
 - **Serveur privé** : un code sous chaque voiture permet de vérifier que tout le monde a le même fichier que le serveur.
 - **Serveurs publics** : un interrupteur remet toutes tes voitures d'origine, puis les remet comme avant.
@@ -21,3 +22,5 @@ Application companion d'Assetto Corsa pour régler la physique de tes voitures (
 Si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* › *Exécuter quand même*.
 
 Les mises à jour arrivent toutes seules au démarrage de l'app.
+
+Le détail de ce que fait l'app est dans le [cahier des charges](docs/CAHIER_DES_CHARGES.md).

@@ -4,6 +4,20 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.3]
+! Mise à jour obligatoire
++ Freins : ABS, disques qui rougissent, température, répartition réglable en roulant.
++ Nouvelles parties Aéro et Direction.
++ Moteur : frein moteur, temps de réponse du turbo, seuils de casse. Transmission : temps de passage, embrayage, antipatinage.
++ Suspensions, voie, pression idéale des pneus, essence : d'autres réglages, tous expliqués.
++ Fumée : couleur, durée du nuage et côté de sortie.
++ L'app prévient si l'embrayage va patiner ou si le moteur va casser.
+- La fumée ne disparaît plus en roulant. Les voitures déjà réglées sont corrigées toutes seules : relance le jeu.
+- Liste des parties plus lisible, avec le nombre de réglages modifiés.
+- Étiquettes géantes sur la voiture 3D corrigées. Plus de neige derrière les réglages.
+- 4 roues motrices : l'app règle le bon différentiel.
+- Un preset adaptable garde bien les options coupées, comme l'ABS.
+
 ## [2.11.2]
 ! Mise à jour obligatoire
 + Réglages : clique sur une partie de ta voiture (moteur, suspensions, pneus, freins…), ses réglages s'affichent à côté.

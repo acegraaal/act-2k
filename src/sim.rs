@@ -43,6 +43,19 @@ struct Car {
     rr: f64,
 }
 
+/// Appui d'un element a son angle de base : negatif, il souleve la voiture
+pub fn wing_lift(files: &Files, sec: &str) -> Option<f64> {
+    let f = resolve(files, get_value(files, "aero.ini", sec, "LUT_AOA_CL")?.trim())?;
+    let a = get_value(files, "aero.ini", sec, "ANGLE").and_then(|v| num(&v)).unwrap_or(0.0);
+    Some(at(&parse_lut(&latin1_decode(files.get(&f)?)), a))
+}
+
+/// Couple max du moteur, turbo compris
+pub fn peak_torque(files: &Files) -> Option<f64> {
+    let c = read(files)?;
+    (0..=60).map(|i| c.limiter * i as f64 / 60.0).map(|r| at(&c.torque, r) * turbo_factor(&c.turbos, r)).reduce(f64::max).filter(|t| *t > 0.0)
+}
+
 fn read(files: &Files) -> Option<Car> {
     let g = |f: &str, s: &str, k: &str| get_value(files, f, s, k).and_then(|v| num(&v)).filter(|v| v.is_finite());
     let pf = power_file(files)?;

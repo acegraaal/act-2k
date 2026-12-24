@@ -56,6 +56,8 @@ pub fn limits(files: &Files, axle: &str, key: &str) -> Option<Lim> {
                 let d = (t * 0.25).clamp(0.012, 0.030);
                 Some(delta(b, -d * 1.5, -d, 0.025, 0.045))
             }
+            "TRACK" => pos(delta(b, -0.08, -0.03, 0.04, 0.09)),
+            "PROGRESSIVE_SPRING_RATE" => pos(ratio(b, 0.0, 0.4, 2.0, 4.0)),
             "STATIC_CAMBER" => Some(delta(b, -2.5, -1.5, 1.0, 2.0)),
             "TOE_OUT" => Some(delta(b, -0.0015, -0.0007, 0.0007, 0.0015)),
             _ => None,
@@ -72,7 +74,7 @@ pub fn field_limits(files: &Files, file: &str, sec: &str, key: &str) -> Option<L
     }
     let b = num(&get_value(files, file, sec, key)?)?;
     let (k, su) = (key.to_uppercase(), sec.to_uppercase());
-    if f == "drivetrain.ini" && matches!(su.as_str(), "DIFFERENTIAL" | "AWD") {
+    if f == "drivetrain.ini" && matches!(su.as_str(), "DIFFERENTIAL" | "AWD" | "AWD2") {
         // blocages de 0 a 1 (certains mods les ecrivent en %), part avant toujours en %
         let u = if k == "FRONT_SHARE" || b > 1.5 { 100.0 } else { 1.0 };
         let span = |a: f64, c: f64, top: f64| Lim { min: 0.0, lo: (((b / u - a).max(0.0) * 1e4).round() / 1e4) * u, hi: (((b / u + c).min(top) * 1e4).round() / 1e4) * u, max: top * u };
@@ -86,8 +88,28 @@ pub fn field_limits(files: &Files, file: &str, sec: &str, key: &str) -> Option<L
     if k == "DEFAULT_TURBO_ADJUSTMENT" {
         return (0.0..=1.0).contains(&b).then(|| Lim { min: 0.0, lo: (b - 0.5).max(0.0), hi: 1.0, max: 1.0 });
     }
+    if f == "aero.ini" && k == "ANGLE" {
+        return Some(delta(b, -8.0, -4.0, 5.0, 12.0));
+    }
+    if f == "brakes.ini" && k.ends_with("_MAX_GLOW") {
+        return (b >= 0.0).then(|| Lim { min: 0.0, lo: 0.0, hi: b.max(100.0), max: (b * 1.5).max(200.0) });
+    }
+    if f == "car.ini" && k == "FUEL" {
+        let top = num(&get_value(files, file, sec, "MAX_FUEL")?)?.max(b);
+        return (b > 0.0 && top > 2.0).then(|| Lim { min: 1.0_f64.min(b), lo: 5.0_f64.min(b), hi: top, max: top });
+    }
+    if f == "car.ini" && k == "STEER_RATIO" && b < 0.0 {
+        let l = ratio(-b, 0.5, 0.75, 1.2, 1.5);
+        return Some(Lim { min: -l.max, lo: -l.hi, hi: -l.lo, max: -l.min });
+    }
     if !(b > 0.0) {
         return None;
+    }
+    if f == "engine.ini" && k.starts_with("LAG_") {
+        // le temps de reponse suit l'ecart a 1, pas la valeur
+        let d = 1.0 - b;
+        let r = |x: f64| ((1.0 - d * x) * 1e6).round() / 1e6;
+        return (d > 1e-5 && d < 0.5).then(|| Lim { min: r(3.0), lo: r(1.8), hi: r(0.65), max: r(0.35) });
     }
     let l = match (f.as_str(), k.as_str()) {
         ("car.ini", "TOTALMASS") => ratio(b, 0.6, 0.75, 1.25, 1.6),
@@ -119,6 +141,24 @@ pub fn field_limits(files: &Files, file: &str, sec: &str, key: &str) -> Option<L
         ("tyres.ini", "FRICTION_K") => ratio(b, 0.4, 0.6, 1.1, 1.3),
         ("engine.ini", "MAX_BOOST" | "WASTEGATE") => ratio(b, 0.4, 0.7, 1.35, 1.8),
         ("drivetrain.ini", g) if g.starts_with("GEAR_") => ratio(b, 0.7, 0.85, 1.18, 1.4),
+        ("engine.ini", "TORQUE") => ratio(b, 0.2, 0.6, 1.6, 2.5),
+        ("engine.ini", "REFERENCE_RPM") => ratio(b, 0.5, 0.75, 1.25, 1.6),
+        ("engine.ini", "RPM_THRESHOLD") => ratio(b, 0.8, 0.95, 1.4, 2.0),
+        ("engine.ini", "TURBO_BOOST_THRESHOLD") => ratio(b, 0.6, 0.95, 2.0, 4.0),
+        ("drivetrain.ini", "CHANGE_UP_TIME" | "CHANGE_DN_TIME") => ratio(b, 0.2, 0.5, 1.4, 2.0),
+        ("drivetrain.ini", "MAX_TORQUE") => ratio(b, 0.5, 0.9, 2.5, 5.0),
+        ("electronics.ini", "SLIP_RATIO_LIMIT") => ratio(b, 0.5, 0.75, 1.4, 2.0),
+        ("electronics.ini", "RATE_HZ") => ratio(b, 0.3, 0.6, 1.5, 2.5),
+        ("brakes.ini", "TORQUE_K") => ratio(b, 0.3, 0.6, 1.2, 1.8),
+        ("brakes.ini", "COOL_TRANSFER") => ratio(b, 0.5, 0.8, 1.8, 3.0),
+        ("tyres.ini", "PRESSURE_IDEAL") => delta(b, -8.0, -3.0, 3.0, 8.0),
+        ("car.ini", "STEER_LOCK") => ratio(b, 0.5, 0.7, 1.4, 2.0),
+        ("car.ini", "STEER_RATIO") => ratio(b, 0.5, 0.75, 1.2, 1.5),
+        ("car.ini", "FFMULT") => ratio(b, 0.3, 0.6, 1.4, 2.0),
+        ("car.ini", "MAX_FUEL") => ratio(b, 0.3, 0.6, 1.5, 2.5),
+        ("car.ini", "CONSUMPTION") => ratio(b, 0.0, 0.5, 1.4, 2.5),
+        ("aero.ini", "CL_GAIN") => ratio(b, 0.2, 0.6, 1.6, 3.0),
+        ("aero.ini", "CD_GAIN") => ratio(b, 0.2, 0.6, 1.3, 2.0),
         ("drivetrain.ini", "FINAL") => ratio(b, 0.6, 0.8, 1.3, 1.6),
         _ => return None,
     };
@@ -159,6 +199,43 @@ pub fn effect(key: &str, high: bool) -> &'static str {
         ("WIDTH" | "RADIUS", _) => "la roue ne correspond plus au modèle 3D",
         ("PRESSURE_STATIC", true) => "le pneu touche moins le sol et glisse",
         ("PRESSURE_STATIC", false) => "le pneu s'écrase et chauffe",
+        ("CLUTCH", true) => "plus d'effet au-delà",
+        ("CLUTCH", false) => "l'embrayage patine à pleine charge",
+        ("ABS", true) => "les roues bloquent avant qu'il agisse",
+        ("ABS", false) => "elle freine beaucoup moins fort",
+        ("SLIP_RATIO_LIMIT", true) => "il ne sert presque plus à rien",
+        ("SLIP_RATIO_LIMIT", false) => "il coupe tout le temps le moteur",
+        ("RATE_HZ", _) => "le freinage devient irrégulier",
+        ("TORQUE", true) => "l'arrière peut partir dès que tu lèves le pied",
+        ("TORQUE", false) => "la voiture ne ralentit plus sans freiner",
+        ("REFERENCE_RPM", true) => "le turbo souffle trop tard",
+        ("REFERENCE_RPM", false) => "toute la puissance arrive dès le bas",
+        ("LAG_UP" | "LAG_DN", true) => "le turbo met une éternité à réagir",
+        ("LAG_UP" | "LAG_DN", false) => "le turbo n'a plus aucun temps de réponse",
+        ("RPM_THRESHOLD" | "TURBO_BOOST_THRESHOLD", true) => "le moteur ne casse plus jamais",
+        ("RPM_THRESHOLD" | "TURBO_BOOST_THRESHOLD", false) => "le moteur casse très vite",
+        ("CHANGE_UP_TIME" | "CHANGE_DN_TIME", true) => "les vitesses passent très lentement",
+        ("CHANGE_UP_TIME" | "CHANGE_DN_TIME", false) => "les vitesses passent d'un coup, sans aucun temps",
+        ("TORQUE_K", true) => "les freins surchauffent tout de suite",
+        ("TORQUE_K", false) => "les freins restent froids",
+        ("COOL_TRANSFER", true) => "les freins restent froids",
+        ("COOL_TRANSFER", false) => "les freins surchauffent",
+        ("FRONT_MAX_GLOW" | "REAR_MAX_GLOW", _) => "les disques éblouissent",
+        ("PRESSURE_IDEAL", _) => "le pneu n'atteint jamais sa bonne pression",
+        ("TRACK", true) => "les roues sortent des ailes",
+        ("TRACK", false) => "les roues rentrent dans la caisse",
+        ("PROGRESSIVE_SPRING_RATE", _) => "la suspension durcit d'un coup",
+        ("STEER_LOCK" | "STEER_RATIO", true) => "il faut tourner énormément le volant",
+        ("STEER_LOCK" | "STEER_RATIO", false) => "la direction devient trop nerveuse",
+        ("FFMULT", true) => "le volant est dur partout et tu ne sens plus rien",
+        ("FFMULT", false) => "tu ne sens plus la route",
+        ("MAX_FUEL" | "FUEL", true) => "la voiture devient lourde",
+        ("MAX_FUEL" | "FUEL", false) => "tu tombes vite en panne",
+        ("CONSUMPTION", _) => "la consommation n'a plus rien de normal",
+        ("ANGLE" | "CL_GAIN", true) => "elle colle au sol à haute vitesse et l'équilibre change",
+        ("ANGLE" | "CL_GAIN", false) => "elle devient légère à haute vitesse",
+        ("CD_GAIN", true) => "elle plafonne très tôt en ligne droite",
+        ("CD_GAIN", false) => "l'air ne la freine presque plus",
         ("TOTALMASS", false) => "la voiture devient trop légère pour ses suspensions et saute",
         ("AWD_SHARE", true) => "elle tire tout droit comme une traction",
         ("AWD_SHARE", false) => "l'arrière part comme sur une propulsion",

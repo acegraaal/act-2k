@@ -698,6 +698,39 @@ fn help(key: &str) -> &'static str {
         "CENTRE_DIFF_POWER" | "FRONT_DIFF_POWER" | "REAR_DIFF_POWER" => "Blocage de ce différentiel à l'accélération : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : plus de motricité, mais la voiture tourne moins.\n↓ Plus libre : elle tourne mieux, mais peut patiner.\nCentral : entre l'avant et l'arrière. Avant et arrière : entre la roue gauche et la roue droite.",
         "CENTRE_DIFF_COAST" | "FRONT_DIFF_COAST" | "REAR_DIFF_COAST" => "Blocage de ce différentiel quand tu lèves le pied : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : plus stable au freinage.\n↓ Plus libre : elle entre mieux en virage.",
         "CENTRE_DIFF_PRELOAD" | "REAR_DIFF_PRELOAD" => "Force de blocage toujours présente dans ce différentiel, en Nm.\n↑ Plus haut : réactions plus constantes, elle tourne moins à basse vitesse.\n↓ Plus bas : elle tourne plus librement.",
+        "PRESENT@ABS" | "PRESENT@ABS_V2" => "L'ABS empêche les roues de bloquer quand tu freines fort.\n• Avec : tu peux freiner à fond et continuer à tourner.\n• Sans : tu dois doser, sinon les roues bloquent et la voiture va tout droit.\nConseil : dans les aides du jeu, l'ABS doit être sur « Usine » pour suivre ce réglage.",
+        "SLIP_RATIO_LIMIT@ABS" | "SLIP_RATIO_LIMIT@ABS_V2" => "Combien la roue peut glisser avant que l'ABS relâche le frein.\n↑ Plus haut : il intervient plus tard, tu freines plus fort mais les roues peuvent bloquer un peu.\n↓ Plus bas : il intervient très tôt, c'est sûr mais elle s'arrête plus loin.\nConseil : autour de 0,10 à 0,13 en général.",
+        "RATE_HZ@ABS" | "RATE_HZ@ABS_V2" => "Nombre de corrections de l'ABS par seconde.\n↑ Plus haut : freinage lisse et précis, comme une voiture récente.\n↓ Plus bas : la pédale vibre et le freinage est moins régulier, comme un vieil ABS.",
+        "COCKPIT_ADJUSTABLE@DATA" => "Permet de changer la répartition avant / arrière en roulant, avec une touche du jeu.\n• Oui : pratique en course, tu l'adaptes virage par virage.\n• Non : la répartition reste fixe.",
+        "FRONT_MAX_GLOW" | "REAR_MAX_GLOW" => "Lumière des disques quand les freins sont très chauds.\n↑ Plus haut : disques rouge vif après un gros freinage.\n↓ 0 : ils ne rougissent jamais.\nC'est seulement visuel, le freinage ne change pas.",
+        "TORQUE_K@TEMPS_FRONT" | "TORQUE_K@TEMPS_REAR" => "Vitesse à laquelle les freins chauffent quand tu freines.\n↑ Plus haut : ils chauffent vite et finissent par freiner moins bien.\n↓ Plus bas : ils tiennent plus longtemps.\nConseil : baisse un peu si tes freins lâchent après quelques tours.",
+        "COOL_TRANSFER" => "Vitesse à laquelle les freins refroidissent.\n↑ Plus haut : comme de grosses écopes, ils restent efficaces longtemps.\n↓ Plus bas : ils gardent la chaleur.\nConseil : des freins trop froids freinent mal aussi. Ne monte pas trop.",
+        "PRESENT@TRACTION_CONTROL" | "PRESENT@TRACTION_CONTROL_V2" => "L'antipatinage coupe un peu le moteur quand les roues motrices patinent.\n• Avec : départs et sorties de virage plus faciles.\n• Sans : tu doses toi-même, obligatoire pour drifter.\nConseil : dans les aides du jeu, il doit être sur « Usine » pour suivre ce réglage.",
+        "SLIP_RATIO_LIMIT" => "Combien les roues peuvent patiner avant que l'antipatinage coupe.\n↑ Plus haut : il laisse glisser plus, la voiture est plus vive.\n↓ Plus bas : il coupe très tôt, c'est sûr mais elle accélère moins.\nConseil : autour de 0,08 à 0,15 en général.",
+        "CHANGE_UP_TIME" => "Temps pour passer la vitesse au-dessus, en millièmes de seconde.\n↑ Plus haut : changement lent, comme une boîte manuelle tranquille.\n↓ Plus bas : changement rapide, comme une boîte de course.\nConseil : 50 à 100 pour une boîte à palettes, 200 à 300 pour une boîte manuelle.",
+        "CHANGE_DN_TIME" => "Temps pour rétrograder, en millièmes de seconde.\n↑ Plus haut : plus lent, le frein moteur arrive plus tard.\n↓ Plus bas : tu descends les vitesses très vite.\nConseil : garde une valeur proche du passage vers le haut.",
+        "MAX_TORQUE@CLUTCH" => "Couple maximal que l'embrayage peut passer aux roues, en Nm.\n↑ Plus haut : il ne patine pas, même avec beaucoup de puissance.\n↓ Plus bas : il patine à pleine charge et tu perds de l'accélération.\nConseil : il doit rester au-dessus du couple du moteur. À monter si tu ajoutes un turbo ou de la puissance.",
+        "ELECTRONIC" => "Coup de gaz automatique quand tu rétrogrades, pour que le moteur tourne à la bonne vitesse.\n• Oui : rétrogradages doux, les roues arrière ne bloquent pas.\n• Non : tu fais le talon-pointe toi-même.",
+        "ACTIVE@DOWNSHIFT_PROTECTION" => "Refuse de rétrograder si le moteur risque de dépasser son régime maximum.\n• Oui : le moteur est protégé.\n• Non : tu peux le casser en descendant trop de vitesses d'un coup.",
+        "TORQUE@COAST_REF" => "Force avec laquelle le moteur ralentit la voiture quand tu lèves le pied.\n↑ Plus fort : elle ralentit sans freiner, mais l'arrière peut bouger en propulsion.\n↓ Plus faible : elle roule plus librement, comme en roue libre.\nConseil : baisse-le si l'arrière part quand tu lâches l'accélérateur.",
+        "RPM_THRESHOLD" => "Régime à partir duquel le moteur s'abîme.\n↑ Plus haut : moteur plus solide.\n↓ Plus bas : il casse plus vite.\nConseil : garde-le au-dessus du limiteur. Si tu montes le limiteur, monte-le aussi.",
+        "TURBO_BOOST_THRESHOLD" => "Pression de turbo à partir de laquelle le moteur s'abîme, en bar.\n↑ Plus haut : il supporte plus de pression.\n↓ Plus bas : il casse plus vite.\nConseil : garde-la au-dessus de la pression max du turbo.",
+        "LAG_UP" => "Temps que met le turbo à monter en pression.\n↑ Plus proche de 1 : il monte lentement, avec un gros temps de réponse à l'ancienne.\n↓ Plus bas : il répond presque tout de suite.\nConseil : 0,001 change déjà beaucoup.",
+        "LAG_DN" => "Temps que met la pression à retomber quand tu lâches l'accélérateur.\n↑ Plus proche de 1 : elle reste longtemps, la relance est meilleure.\n↓ Plus bas : elle tombe tout de suite.",
+        "REFERENCE_RPM" => "Régime où le turbo donne toute sa pression.\n↑ Plus haut : gros turbo, il pousse tard mais fort.\n↓ Plus bas : petit turbo, il pousse tôt.\nConseil : baisse-le si la voiture est molle à bas régime.",
+        "PROGRESSIVE_SPRING_RATE" => "Le ressort devient plus dur quand il s'écrase.\n↑ Plus haut : souple au début, ferme quand la voiture est chargée.\n↓ 0 : la même dureté tout le temps.",
+        "PACKER_RANGE" => "Distance que la suspension peut parcourir avant de taper, en mètres.\n↑ Plus long : elle avale les grosses bosses.\n↓ Plus court : elle tape vite, la caisse reste plate.\nConseil : ne le réduis pas si tu as déjà baissé la voiture.",
+        "TRACK" => "Distance entre la roue gauche et la roue droite, en mètres.\n↑ Plus large : elle penche moins et tient mieux en virage, comme avec des élargisseurs.\n↓ Plus étroit : elle penche plus.\nConseil : 1 à 3 cm suffisent. Au-delà, les roues sortent des ailes.",
+        "PRESSURE_IDEAL" => "Pression où le pneu accroche le mieux, une fois chaud.\nCe n'est pas la pression de départ : c'est celle à atteindre en roulant.\nConseil : laisse l'origine, et règle plutôt la pression de départ pour arriver ici à chaud.",
+        "STEER_LOCK" => "Angle maximal du volant d'un seul côté, en degrés. 450 = 900 degrés en tout.\n↑ Plus grand : volant doux et précis, il faut tourner beaucoup.\n↓ Plus petit : les roues tournent vite.\nConseil : mets la moitié de l'angle de ton volant.",
+        "STEER_RATIO" => "Nombre de degrés de volant pour tourner les roues de 1 degré.\n↑ Plus haut : direction calme, il faut plus tourner.\n↓ Plus bas : direction vive, et les roues braquent plus. Utile en drift.\nConseil : 10 à 12 pour une voiture vive, 14 à 17 pour une voiture de route. Si le chiffre d'origine a un signe moins, garde-le.",
+        "FFMULT" => "Force du retour dans ton volant pour cette voiture.\n↑ Plus fort : volant lourd, tu sens mieux la route.\n↓ Plus faible : volant léger.\nConseil : baisse si le volant sature, c'est-à-dire s'il est dur partout pareil.",
+        "FUEL" => "Essence au départ, en litres. 1 litre pèse environ 0,75 kg.\n↑ Plus : tu roules plus longtemps, mais la voiture est plus lourde.\n↓ Moins : plus rapide, mais tu tombes en panne plus tôt.\nConseil : le menu du jeu peut remplacer cette valeur avant la course.",
+        "MAX_FUEL" => "Taille du réservoir, en litres.\n↑ Plus grand : moins d'arrêts en course longue.\n↓ Plus petit : moins de poids possible.",
+        "CONSUMPTION" => "Essence brûlée par le moteur.\n↑ Plus haut : elle boit plus.\n↓ Plus bas : elle va plus loin avec un plein.",
+        "ANGLE" => "Inclinaison de l'aileron, en degrés.\n↑ Plus incliné : il appuie plus la voiture au sol, elle tient mieux dans les virages rapides, mais elle va moins vite en ligne droite.\n↓ Moins incliné : plus de vitesse max, moins de grip à haute vitesse.\nConseil : trop d'appui à l'arrière seulement, et l'avant ne tourne plus à haute vitesse.",
+        "CL_GAIN" => "Force avec laquelle l'air plaque la voiture au sol à cet endroit.\n↑ Plus haut : plus de grip dans les virages rapides.\n↓ Plus bas : plus légère à haute vitesse.\nConseil : ça ne change presque rien sous 80 km/h.",
+        "CD_GAIN" => "Force avec laquelle l'air freine la voiture à cet endroit.\n↑ Plus haut : vitesse max plus basse.\n↓ Plus bas : elle va plus vite en ligne droite.\nConseil : baisse celle de la carrosserie pour gagner en vitesse max.",
         _ => "",
     }
 }
@@ -714,7 +747,16 @@ fn group_help(g: &str) -> &'static str {
         "Boîte de vitesses" => "La longueur des vitesses.\nPlus court : elle accélère mieux. Plus long : elle va plus vite au bout.",
         "Différentiel" => "Il laisse les roues motrices gauche et droite tourner à des vitesses différentes en virage.\nPlus bloqué : les deux roues poussent ensemble. Plus libre : elle tourne plus facilement.",
         "4 roues motrices" => "Comment le couple est partagé entre l'avant et l'arrière, et le blocage de chaque différentiel.",
-        "Carrossage et pincement" => "Angle des roues par rapport à la route.\nCarrossage : roues vues de face. Pincement : roues vues de dessus.",
+        "Carrossage, pincement et voie" => "La position des roues par rapport à la voiture.\nCarrossage : roues vues de face. Pincement : roues vues de dessus. Voie : largeur entre les deux roues.",
+        "ABS" => "L'aide qui empêche les roues de bloquer au freinage.",
+        "Disques rougis" => "L'effet lumineux des disques chauds. Visuel seulement.",
+        "Température des freins" => "Certaines voitures ont des freins qui perdent en force quand ils sont trop chauds ou trop froids.",
+        "Antipatinage" => "L'aide qui empêche les roues motrices de patiner à l'accélération.",
+        "Embrayage et passages" => "La vitesse des changements de rapport et ce que l'embrayage peut supporter.",
+        "Solidité du moteur" => "Les seuils à partir desquels le moteur s'abîme dans le jeu.\nÀ monter si tu augmentes le régime ou la pression du turbo.",
+        "Ailerons et carrosserie" => "Comment l'air agit sur la voiture.\nAppui : l'air la plaque au sol, plus de grip en virage rapide. Traînée : l'air la freine, moins de vitesse max.",
+        "Volant" => "Ce que tu sens et ce que tu dois tourner. Ça ne change pas la voiture elle-même.",
+        "Essence" => "La quantité au départ, le réservoir et la consommation.",
         "Carrossage · menu du jeu" => "Les valeurs que tu pourras choisir au stand, dans le jeu.\nElles suivent toutes seules le carrossage choisi au-dessus.",
         _ => "",
     }
@@ -814,7 +856,20 @@ pub fn expand_tyres(base: &Files, ops: &[Op]) -> Vec<Op> {
     let known: Vec<(String, String)> = ops.iter().filter_map(sec_of).collect();
     let mut out = vec![];
     let mut curves: Vec<(String, String, f64)> = vec![]; // fichier, essieu, facteur
+    let awd = awd_section(base);
     for o in ops {
+        // sur une 4 roues motrices, le jeu ignore [DIFFERENTIAL] : c'est le differentiel arriere qui agit
+        if let (Some(a), Op::Ini { file, sec, key, .. }) = (awd, o) {
+            if file.eq_ignore_ascii_case("drivetrain.ini") && sec.eq_ignore_ascii_case("DIFFERENTIAL") {
+                let mut n = o.clone();
+                if let Op::Ini { sec, key: k, .. } = &mut n {
+                    *sec = a.into();
+                    *k = format!("REAR_DIFF_{key}");
+                }
+                out.push(n);
+                continue;
+            }
+        }
         let Some((s, k)) = sec_of(o) else { out.push(o.clone()); continue };
         if tyre_kind(&s).as_deref() != Some(s.as_str()) {
             out.push(o.clone());
@@ -869,13 +924,25 @@ pub struct Group {
     pub fields: Vec<(Field, String)>, // (champ avec nom de fichier reel, valeur d'origine)
 }
 
+/// Section de la transmission 4 roues motrices que le jeu lit vraiment (AWD2 a la sienne). None : 2 roues motrices.
+fn awd_section(files: &Files) -> Option<&'static str> {
+    let t = get_value(files, "drivetrain.ini", "TRACTION", "TYPE")?.trim().to_uppercase();
+    match t.as_str() {
+        "AWD2" => Some("AWD2"),
+        t if t.starts_with("AWD") => Some("AWD"),
+        _ => None,
+    }
+}
+
 /// Les reglages ranges par partie de la voiture : (zone, titre, champs), dans l'ordre d'affichage.
 pub fn quick_schema(files: &Files) -> Vec<Group> {
     let engine = vec![
         q("Limiteur de régime", "engine.ini", "ENGINE_DATA", "LIMITER", "tr/min"),
         q("Ralenti", "engine.ini", "ENGINE_DATA", "MINIMUM", "tr/min"),
         q("Inertie moteur", "engine.ini", "ENGINE_DATA", "INERTIA", ""),
+        q("Frein moteur", "engine.ini", "COAST_REF", "TORQUE", "Nm"),
     ];
+    let solid = vec![q("Régime de casse", "engine.ini", "DAMAGE", "RPM_THRESHOLD", "tr/min"), q("Pression de casse", "engine.ini", "DAMAGE", "TURBO_BOOST_THRESHOLD", "bar")];
     let mut turbo = vec![];
     let many = get_value(files, "engine.ini", "TURBO_1", "MAX_BOOST").is_some();
     for i in 0..4 {
@@ -884,20 +951,37 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         let l = |x: &str| if many { format!("{n}{x}") } else { let mut c = x.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() };
         turbo.push(q(&l("pression max"), "engine.ini", &t, "MAX_BOOST", "bar"));
         turbo.push(q(&l("wastegate"), "engine.ini", &t, "WASTEGATE", "bar"));
+        turbo.push(q(&l("pleine pression à"), "engine.ini", &t, "REFERENCE_RPM", "tr/min"));
+        turbo.push(q(&l("temps de montée"), "engine.ini", &t, "LAG_UP", ""));
+        turbo.push(q(&l("temps de descente"), "engine.ini", &t, "LAG_DN", ""));
     }
     turbo.push(q("Molette de turbo au départ", "engine.ini", "ENGINE_DATA", "DEFAULT_TURBO_ADJUSTMENT", ""));
     let mut gears = vec![q("Rapport final", "drivetrain.ini", "GEARS", "FINAL", "")];
     for i in 1..9 {
         gears.push(q(&format!("Vitesse {i}"), "drivetrain.ini", "GEARS", &format!("GEAR_{i}"), ""));
     }
-    let diff = vec![
+    let awd_sec = awd_section(files);
+    let diff = if awd_sec.is_some() { vec![] } else { vec![
         q("Blocage à l'accélération", "drivetrain.ini", "DIFFERENTIAL", "POWER", ""),
         q("Blocage au lever de pied", "drivetrain.ini", "DIFFERENTIAL", "COAST", ""),
         q("Précharge", "drivetrain.ini", "DIFFERENTIAL", "PRELOAD", "Nm"),
+    ] };
+    let shift = vec![
+        q("Passage vers le haut", "drivetrain.ini", "GEARBOX", "CHANGE_UP_TIME", "ms"),
+        q("Rétrogradage", "drivetrain.ini", "GEARBOX", "CHANGE_DN_TIME", "ms"),
+        q("Couple max de l'embrayage", "drivetrain.ini", "CLUTCH", "MAX_TORQUE", "Nm"),
+        q("Coup de gaz automatique", "drivetrain.ini", "AUTOBLIP", "ELECTRONIC", "bool"),
+        q("Protection du moteur", "drivetrain.ini", "DOWNSHIFT_PROTECTION", "ACTIVE", "bool"),
     ];
+    // les versions recentes de CSP lisent la section _V2 quand elle existe
+    let v2 = |s: &str| { let n = format!("{s}_V2"); if get_value(files, "electronics.ini", &n, "PRESENT").is_some() { n } else { s.to_string() } };
+    let (abs, tc) = (v2("ABS"), v2("TRACTION_CONTROL"));
+    let tc = vec![q("Antipatinage", "electronics.ini", &tc, "PRESENT", "bool"), q("Seuil de déclenchement", "electronics.ini", &tc, "SLIP_RATIO_LIMIT", "")];
+    let abs = vec![q("ABS", "electronics.ini", &abs, "PRESENT", "bool"), q("Seuil de déclenchement", "electronics.ini", &abs, "SLIP_RATIO_LIMIT", ""), q("Corrections par seconde", "electronics.ini", &abs, "RATE_HZ", "Hz")];
     let awd = ["FRONT_SHARE", "CENTRE_DIFF_POWER", "CENTRE_DIFF_COAST", "CENTRE_DIFF_PRELOAD", "FRONT_DIFF_POWER", "FRONT_DIFF_COAST", "REAR_DIFF_POWER", "REAR_DIFF_COAST", "REAR_DIFF_PRELOAD"]
         .iter()
-        .map(|k| q(drive_label("AWD", k).unwrap_or(k), "drivetrain.ini", "AWD", k, if *k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "" }))
+        .filter(|_| awd_sec.is_some())
+        .map(|k| q(drive_label("AWD", k).unwrap_or(k), "drivetrain.ini", awd_sec.unwrap_or("AWD"), k, if *k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "" }))
         .collect();
     let mut arb = vec![q("Avant", "suspensions.ini", "ARB", "FRONT", "Nm"), q("Arrière", "suspensions.ini", "ARB", "REAR", "Nm")];
     for f in arb.iter_mut() {
@@ -906,9 +990,12 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     let mut groups: Vec<(&str, &str, Vec<Field>)> = vec![
         ("engine", "Régime moteur", engine),
         ("engine", "Turbo · détail", turbo),
+        ("engine", "Solidité du moteur", solid),
         ("trans", "Boîte de vitesses", gears),
         ("trans", "Différentiel", diff),
         ("trans", "4 roues motrices", awd),
+        ("trans", "Embrayage et passages", shift),
+        ("trans", "Antipatinage", tc),
     ];
     for (axle, name) in [("FRONT", "Suspension avant"), ("REAR", "Suspension arrière")] {
         groups.push((
@@ -917,6 +1004,8 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
             vec![
                 q("Hauteur de caisse", "suspensions.ini", axle, "ROD_LENGTH", "m"),
                 q("Raideur du ressort", "suspensions.ini", axle, "SPRING_RATE", "N/m"),
+                q("Ressort progressif", "suspensions.ini", axle, "PROGRESSIVE_SPRING_RATE", "N/m²"),
+                q("Débattement", "suspensions.ini", axle, "PACKER_RANGE", "m"),
                 q("Butée de suspension", "suspensions.ini", axle, "BUMP_STOP_RATE", "N/m"),
                 q("Compression lente", "suspensions.ini", axle, "DAMP_BUMP", "Ns/m"),
                 q("Compression rapide", "suspensions.ini", axle, "DAMP_FAST_BUMP", "Ns/m"),
@@ -928,12 +1017,14 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     groups.push(("susp", "Barres antiroulis", arb));
     groups.push((
         "geo",
-        "Carrossage et pincement",
+        "Carrossage, pincement et voie",
         vec![
             q("Carrossage avant", "suspensions.ini", "FRONT", "STATIC_CAMBER", "°"),
             q("Carrossage arrière", "suspensions.ini", "REAR", "STATIC_CAMBER", "°"),
             q("Pincement avant", "suspensions.ini", "FRONT", "TOE_OUT", "m"),
             q("Pincement arrière", "suspensions.ini", "REAR", "TOE_OUT", "m"),
+            q("Voie avant", "suspensions.ini", "FRONT", "TRACK", "m"),
+            q("Voie arrière", "suspensions.ini", "REAR", "TRACK", "m"),
         ],
     ));
     let mut range = vec![];
@@ -960,6 +1051,7 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         if grip_curve(files, axle, false).is_none() {
             tyres.push(q("Grip en ligne droite", "tyres.ini", axle, grip_key(files, axle, false), ""));
         }
+        tyres.push(q("Pression idéale à chaud", "tyres.ini", axle, "PRESSURE_IDEAL", "psi"));
         tyres.push(q("Largeur", "tyres.ini", axle, "WIDTH", "m"));
         tyres.push(q("Rayon", "tyres.ini", axle, "RADIUS", "m"));
         tyres.push(q("Raideur", "tyres.ini", axle, "RATE", "N/m"));
@@ -972,9 +1064,52 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
             q("Force de freinage", "brakes.ini", "DATA", "MAX_TORQUE", "Nm"),
             q("Répartition avant", "brakes.ini", "DATA", "FRONT_SHARE", "ratio"),
             q("Frein à main", "brakes.ini", "DATA", "HANDBRAKE_TORQUE", "Nm"),
+            q("Répartition réglable en roulant", "brakes.ini", "DATA", "COCKPIT_ADJUSTABLE", "bool"),
         ],
     ));
+    groups.push(("brakes", "ABS", abs));
+    let mut temps = vec![];
+    for (sec, n) in [("TEMPS_FRONT", "avant"), ("TEMPS_REAR", "arrière")] {
+        temps.push(q(&format!("Chauffe {n}"), "brakes.ini", sec, "TORQUE_K", ""));
+        temps.push(q(&format!("Refroidissement {n}"), "brakes.ini", sec, "COOL_TRANSFER", ""));
+    }
+    groups.push(("brakes", "Température des freins", temps));
+    groups.push(("brakes", "Disques rougis", vec![q("Avant", "brakes.ini", "DISCS_GRAPHICS", "FRONT_MAX_GLOW", ""), q("Arrière", "brakes.ini", "DISCS_GRAPHICS", "REAR_MAX_GLOW", "")]));
+    groups.push(("steer", "Volant", vec![
+        q("Angle du volant", "car.ini", "CONTROLS", "STEER_LOCK", "°"),
+        q("Démultiplication", "car.ini", "CONTROLS", "STEER_RATIO", ""),
+        q("Retour de force", "car.ini", "CONTROLS", "FFMULT", ""),
+    ]));
+    let mut air: Vec<Field> = vec![];
+    for i in 0..10 {
+        let sec = format!("WING_{i}");
+        let Some(raw) = get_value(files, "aero.ini", &sec, "NAME") else { continue };
+        let up = raw.trim().to_uppercase();
+        let name = match up.as_str() { "BODY" => "Carrosserie".to_string(), "FRONT" => "Avant".into(), "REAR" => "Arrière".into(), "REAR AEROFOIL" | "REAR WING" | "WING" | "REAR SPOILER" => "Aileron arrière".into(), "DIFFUSER" => "Diffuseur".into(), "FRONT SPLITTER" | "SPLITTER" => "Lame avant".into(), "" => format!("Élément {}", i + 1), _ => { let l = up.to_lowercase(); l[..1].to_uppercase() + &l[1..] } };
+        let on = |k: &str| get_value(files, "aero.ini", &sec, k).and_then(|v| num(&v)).map_or(false, |v| v > 0.0);
+        if up != "BODY" {
+            air.push(q(&format!("{name} · angle"), "aero.ini", &sec, "ANGLE", "°"));
+        }
+        // un gain a zero n'a pas de courbe derriere : le montrer ne servirait a rien
+        // sans appui a cet endroit (ou si l'air y souleve la voiture), le gain n'a pas l'effet attendu : on ne le propose pas
+        if on("CL_GAIN") && crate::sim::wing_lift(files, &sec).map_or(false, |v| v > 0.001) {
+            air.push(q(&format!("{name} · appui"), "aero.ini", &sec, "CL_GAIN", ""));
+        }
+        if on("CD_GAIN") {
+            air.push(q(&format!("{name} · traînée"), "aero.ini", &sec, "CD_GAIN", ""));
+        }
+    }
+    // deux elements du meme nom : on les numerote
+    let names: Vec<String> = air.iter().map(|f| f.label.clone()).collect();
+    for (i, f) in air.iter_mut().enumerate() {
+        if names.iter().filter(|n| **n == f.label).count() > 1 {
+            let k = names[..=i].iter().filter(|n| **n == names[i]).count();
+            f.label = f.label.replacen(" · ", &format!(" {k} · "), 1);
+        }
+    }
+    groups.push(("aero", "Ailerons et carrosserie", air));
     groups.push(("mass", "Poids", vec![q("Masse totale", "car.ini", "BASIC", "TOTALMASS", "kg"), q("Poids sur l'avant", "suspensions.ini", "BASIC", "CG_LOCATION", "ratio")]));
+    groups.push(("mass", "Essence", vec![q("Au départ", "car.ini", "FUEL", "FUEL", "L"), q("Réservoir", "car.ini", "FUEL", "MAX_FUEL", "L"), q("Consommation", "car.ini", "FUEL", "CONSUMPTION", "")]));
     let mut out = vec![];
     for (zone, gname, fields) in groups {
         let mut rows = vec![];
@@ -1046,7 +1181,7 @@ fn engine_label(sec: &str, key: &str) -> Option<String> {
 }
 
 fn drive_label(sec: &str, key: &str) -> Option<&'static str> {
-    Some(match (sec.to_uppercase().as_str(), key.to_uppercase().as_str()) {
+    Some(match (sec.to_uppercase().replace("AWD2", "AWD").as_str(), key.to_uppercase().as_str()) {
         ("TRACTION", "TYPE") => "roues motrices",
         ("AWD", "FRONT_SHARE") => "4x4 · part du couple à l'avant (%)",
         ("AWD", "FRONT_DIFF_POWER") => "4x4 · diff. avant, accélération",
@@ -1658,6 +1793,17 @@ pub fn exhausts(base: &Files) -> Vec<(String, String)> {
     out
 }
 
+/// Position estimee d'une sortie quand le mod n'en declare aucune. `side` : -1, 0 ou 1
+pub fn exhaust_guess(base: &Files, side: f64) -> Option<String> {
+    let g = |f: &str, s: &str, k: &str| get_value(base, f, s, k);
+    let wb = num(&g("suspensions.ini", "BASIC", "WHEELBASE")?)?;
+    let cg = num(&g("suspensions.ini", "BASIC", "CG_LOCATION")?)?;
+    let tr = g("suspensions.ini", "REAR", "TRACK").and_then(|v| num(&v)).unwrap_or(1.5);
+    let oz = g("car.ini", "BASIC", "GRAPHICS_OFFSET").and_then(|v| v.split(',').nth(2).and_then(|x| x.trim().parse::<f64>().ok())).unwrap_or(0.0);
+    let z = -wb * cg - oz - 0.78;
+    (z.is_finite() && (-6.0..0.0).contains(&z)).then(|| format!("{:.3}, 0.280, {z:.3}", side * tr * 0.32))
+}
+
 pub fn apply_guided(base: &Files, edits: &Edits, id: &str, level: &Value) -> R<OpsResult> {
     let g = guided().iter().find(|g| g.id == id).ok_or("réglage guidé inconnu")?;
     let mult = match level {
@@ -1799,7 +1945,9 @@ pub fn fit_menu(base: &Files, r: &mut OpsResult) -> R<()> {
 // --------------------------------------------------------------------------- //
 //  Presets
 // --------------------------------------------------------------------------- //
-const DELTA_KEYS: [&str; 5] = ["ROD_LENGTH", "TOE_OUT", "STATIC_CAMBER", "CG_LOCATION", "FRONT_SHARE"];
+const DELTA_KEYS: [&str; 6] = ["ROD_LENGTH", "TOE_OUT", "STATIC_CAMBER", "CG_LOCATION", "FRONT_SHARE", "ANGLE"];
+/// Interrupteurs et valeurs absolues : un pourcentage n'aurait pas de sens sur une autre voiture
+const SET_KEYS: [&str; 8] = ["PRESENT", "ACTIVE", "ELECTRONIC", "COCKPIT_ADJUSTABLE", "LAG_UP", "LAG_DN", "FRONT_MAX_GLOW", "REAR_MAX_GLOW"];
 
 fn round10(x: f64) -> f64 {
     format!("{:.10}", x).parse().unwrap_or(x)
@@ -1816,7 +1964,7 @@ pub fn edits_to_ops(base: &Files, edits: &Edits, mode: &str) -> (Vec<Op>, Vec<St
                 let nv = num(v);
                 let (su, ku) = (sec.to_uppercase(), k.to_uppercase());
                 let mut op = ini_op("set", &real, &su, &ku);
-                if mode == "exact" || nb.is_none() || nv.is_none() {
+                if mode == "exact" || nb.is_none() || nv.is_none() || SET_KEYS.contains(&ku.as_str()) {
                     if let Op::Ini { value, .. } = &mut op {
                         *value = Some(match nv {
                             Some(n) => SetVal::Num(n),
@@ -1825,7 +1973,7 @@ pub fn edits_to_ops(base: &Files, edits: &Edits, mode: &str) -> (Vec<Op>, Vec<St
                     }
                 } else {
                     let (nb, nv) = (nb.unwrap(), nv.unwrap());
-                    if DELTA_KEYS.contains(&ku.as_str()) || (su == "DIFFERENTIAL" && (ku == "POWER" || ku == "COAST")) || nb.abs() < 1e-12 {
+                    if DELTA_KEYS.contains(&ku.as_str()) || (su == "DIFFERENTIAL" && (ku == "POWER" || ku == "COAST")) || nb.abs() < 1e-12 || !(0.02..=20.0).contains(&(nv / nb)) {
                         op = add(&real, &su, &ku, round10(nv - nb), None);
                     } else {
                         op = scale(&real, &su, &ku, round10(nv / nb));
@@ -2127,6 +2275,21 @@ pub fn warnings(base: &Files, edits: &Edits) -> R<Vec<String>> {
             out.push(format!("Puissance à {} % de l'original : la voiture sera difficile à garder droite.", fmt0(f * 100.0)));
         }
     }
+    // ce qui lache dans le jeu quand on monte la puissance, le regime ou la pression
+    let n = |f: &Files, file: &str, s: &str, k: &str| get_value(f, file, s, k).and_then(|v| num(&v)).filter(|v| *v > 0.0);
+    if let (Some(t0), Some(t1), Some(c)) = (crate::sim::peak_torque(base), crate::sim::peak_torque(&files), n(&files, "drivetrain.ini", "CLUTCH", "MAX_TORQUE")) {
+        if t1 > c * 1.02 && t0 <= n(base, "drivetrain.ini", "CLUTCH", "MAX_TORQUE").unwrap_or(c) * 1.02 {
+            out.push(format!("L'embrayage va patiner : il supporte {} Nm, le moteur en donne {}. Monte-le dans Réglages › Transmission.", fmt0(c), fmt0(t1)));
+        }
+    }
+    let over = |f: &Files, a: Option<f64>, k: &str| a.zip(n(f, "engine.ini", "DAMAGE", k)).map_or(false, |(a, t)| a > t * 1.001);
+    if over(&files, n(&files, "engine.ini", "ENGINE_DATA", "LIMITER"), "RPM_THRESHOLD") && !over(base, n(base, "engine.ini", "ENGINE_DATA", "LIMITER"), "RPM_THRESHOLD") {
+        out.push("Le limiteur dépasse le régime de casse : le moteur va s'abîmer. Monte « Régime de casse » dans Réglages › Moteur.".into());
+    }
+    let boost = |f: &Files| (0..4).filter_map(|i| { let s = format!("TURBO_{i}"); let m = n(f, "engine.ini", &s, "MAX_BOOST")?; Some(n(f, "engine.ini", &s, "WASTEGATE").map_or(m, |w| w.min(m))) }).reduce(f64::max);
+    if over(&files, boost(&files), "TURBO_BOOST_THRESHOLD") && !over(base, boost(base), "TURBO_BOOST_THRESHOLD") {
+        out.push("Le turbo souffle plus fort que ce que le moteur supporte : il va s'abîmer. Monte « Pression de casse » dans Réglages › Moteur.".into());
+    }
     // filet de securite : faute de frappe probable (valeur multipliee ou divisee par plus de 10)
     let mut extreme = 0;
     for (fname, secs) in &edits.ini {
@@ -2136,7 +2299,7 @@ pub fn warnings(base: &Files, edits: &Edits) -> R<Vec<String>> {
         }
         for (sec, kv) in secs {
             for k in kv.keys() {
-                if DELTA_KEYS.contains(&k.to_uppercase().as_str()) || matches!(sec.to_uppercase().as_str(), "DIFFERENTIAL" | "AWD" | "TRACTION") {
+                if DELTA_KEYS.contains(&k.to_uppercase().as_str()) || SET_KEYS.contains(&k.to_uppercase().as_str()) || matches!(sec.to_uppercase().as_str(), "DIFFERENTIAL" | "AWD" | "AWD2" | "TRACTION" | "DISCS_GRAPHICS" | "FUEL") {
                     continue;
                 }
                 if let Some(r) = ratio(&real, sec, k) {
@@ -2258,6 +2421,23 @@ pub fn turbo_factor(tb: &[Turbo], rpm: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interrupteurs_dans_un_preset_adaptable() {
+        let mut f = Files::new();
+        f.insert("electronics.ini".into(), b"[ABS]\nPRESENT=1\nSLIP_RATIO_LIMIT=0.1\n".to_vec());
+        f.insert("brakes.ini".into(), b"[DISCS_GRAPHICS]\nFRONT_MAX_GLOW=2\n".to_vec());
+        f.insert("drivetrain.ini".into(), b"[TRACTION]\nTYPE=AWD2\n[AWD2]\nREAR_DIFF_POWER=0.2\n".to_vec());
+        let e = sanitize_edits(&serde_json::json!({"ini": {"electronics.ini": {"ABS": {"PRESENT": "0", "SLIP_RATIO_LIMIT": "0.001"}}, "brakes.ini": {"DISCS_GRAPHICS": {"FRONT_MAX_GLOW": "90"}}}, "lut": {}, "ops": []})).unwrap();
+        let (ops, _) = edits_to_ops(&f, &e, "relative");
+        let ops = sanitize_ops(&ops_json(&ops)).expect("relu chez un ami");
+        let e2 = apply_ops(&f, &Edits::default(), &ops, 1.0, false).unwrap().edits;
+        let (g, _) = build_files(&f, &e2).unwrap();
+        assert_eq!(get_value(&g, "electronics.ini", "ABS", "PRESENT").as_deref(), Some("0"));
+        assert_eq!(get_value(&g, "brakes.ini", "DISCS_GRAPHICS", "FRONT_MAX_GLOW").as_deref(), Some("90"));
+        // 4 roues motrices : un objectif sur le differentiel agit sur celui de l'arriere
+        let x = expand_tyres(&f, &[add("drivetrain.ini", "DIFFERENTIAL", "POWER", 0.3, None)]);
+        assert!(matches!(&x[0], Op::Ini { sec, key, .. } if sec == "AWD2" && key == "REAR_DIFF_POWER"));
+    }
     #[test]
     fn objectives_stay_inside_the_car_limits() {
         let mut f = Files::new();
