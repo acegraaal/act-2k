@@ -469,6 +469,7 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 .compose{display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:var(--panel)}
 .compose textarea{flex:1;resize:none;height:40px;min-height:40px;max-height:120px}
 .cmp{display:grid;gap:12px}
+.cmptop{display:flex;align-items:center;gap:14px}.cmptop .btn{flex:none}
 .cmp details{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .cmp summary{padding:12px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;font-weight:600;list-style:none}
 .cmp summary::-webkit-details-marker{display:none}
@@ -576,6 +577,16 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 .card.wide{grid-column:1/-1}
 .secr{margin-left:auto;background:none;border:0;padding:0;color:var(--accent-t);font:inherit;font-weight:600;letter-spacing:0;cursor:pointer;white-space:nowrap}
 .secr:hover{text-decoration:underline;text-underline-offset:3px}
+.chkb,.chk{display:grid;gap:12px;justify-items:start}
+.chkb>*,.chk>*{max-width:100%}
+.chk{width:100%;gap:8px}
+.chkb select,.chkb textarea{width:100%;background:var(--inset);border:1px solid var(--line);padding:8px 11px;outline:none;border-radius:var(--r-s);color:var(--text)}
+.chkb select:focus,.chkb textarea:focus{border-color:var(--accent)}
+.chkv{font-size:15px;font-weight:650}.chkv.ok{color:var(--ok)}.chkv.bad{color:var(--danger)}
+.chk details{width:100%}.chk details .chkr{margin-top:8px}
+.chkr{display:flex;gap:11px;width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:9px;min-width:0}
+.chkr>i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--ok)}.chkr>i.bad{background:var(--danger)}
+.chkr>div{min-width:0}.chkr small{margin-left:8px;color:var(--muted)}.chkr p{margin:3px 0}.chkr code{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .card h3{margin:0;padding:12px 16px 10px;font-size:12px;font-weight:650;letter-spacing:.04em;color:var(--text2);display:flex;align-items:center;gap:8px}
 .card .body{padding:2px 16px 10px}
 .f{display:grid;grid-template-columns:1fr 112px 52px 78px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line2)}
@@ -1066,7 +1077,7 @@ function renderHome() {
       h("div", { class: "bt" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : null, h("b", null, c.name)));
   }));
   box.replaceChildren(h("div", { class: "home-h" }, h("div", null, h("h2", null, filt), h("p", null, `${cars.length} voiture${cars.length > 1 ? "s" : ""}${S.q.trim() ? " pour « " + S.q.trim() + " »" : ""} · clique sur une voiture pour la régler`)),
-    h("button", { class: "btn ghost", onclick: showHelp }, "Comment ça marche")),
+    h("div", { class: "btnrow" }, h("button", { class: "btn ghost", onclick: () => checksumBox() }, "Checksum failed ?"), h("button", { class: "btn ghost", onclick: showHelp }, "Comment ça marche"))),
     cars.length ? grid : h("div", { class: "empty" }, "Aucune voiture ne correspond."));
 }
 async function goHome() {
@@ -1816,7 +1827,7 @@ async function exportBox(names) {
     const drawChips = () => chips.replaceChildren(...friends.map(f => h("button", { class: "fpk" + (pick === f.name ? " on" : ""), onclick: () => { pick = f.name; drawChips(); } }, avatar(f.name, f.online, true), h("span", null, f.name))));
     drawChips();
     const noAcd = names.length === 1 && !(S.presets.find(x => x.name === names[0]) || {}).acd;
-    const sendBtn = h("button", { class: "btn primary", onclick: async e => { if (!pick) return; e.target.disabled = true; await frSendPresets({ to: pick }, names); e.target.textContent = "Envoyé ✓"; } }, "Envoyer");
+    const sendBtn = h("button", { class: "btn primary", onclick: e => pick && sendBtnDo(() => frSendPresets({ to: pick }, names), "Envoyé ✓")(e) }, "Envoyer");
     const body = h("div", { class: "xbox" },
       friends.length ? h("div", { class: "xsec" }, h("div", { class: "xl" }, "À un ami"), chips, sendBtn) : null,
       h("div", { class: "xsec" }, h("div", { class: "xl" }, friends.length ? "Ou autrement" : "Partager"),
@@ -2002,6 +2013,76 @@ async function resetNow() {
 }
 function toggleMode() { return S.online ? doSolo() : doOnline(); }
 function setMode(r) { S.cars = r.cars; S.online = r.online; S.stash = r.stash; renderList(); }
+/* ---------- « Checksum failed » : quel fichier bloque, et quoi faire ---------- */
+const CHK_KIND = { car: "Voiture", collider: "Voiture · collisions", track: "Map", system: "Fichier du jeu" };
+function chkAdvice(x, host) {
+  // message du serveur seul : on sait quel fichier bloque, pas pourquoi
+  if (x.log && x.state !== "missing" && x.kind === "car") return "Ta voiture n'est pas la même que sur le serveur. Colle le code de l'hôte pour savoir si c'est le mod ou les réglages.";
+  if (x.state === "missing") return x.why === "folder" ? (x.kind === "track" ? "Tu n'as pas cette map." : "Tu n'as pas cette voiture.") : `Il te manque ${x.file.split("/").pop()} : réinstalle ${x.kind === "track" ? "la map" : x.kind === "system" ? "les fichiers du jeu (Steam › Vérifier l'intégrité)" : "la voiture"}.`;
+  if (x.kind === "system") return host ? "Fichier du jeu différent sur le serveur." : "Steam › Propriétés › Fichiers installés › Vérifier l'intégrité.";
+  if (x.kind === "track") return host ? "La map du serveur n'est pas la même version que la tienne." : "Pas la même version de la map : prends celle de l'hôte et remplace le dossier.";
+  if (x.kind === "collider") return host ? "Pas la même version du mod sur le serveur." : "Pas la même version du mod : demande la voiture à l'hôte.";
+  if (x.why === "tuned_me") return host ? "Ta voiture est réglée, le serveur a encore celle d'origine." : "Ta voiture est réglée, le serveur veut celle d'origine : coupe tes tunes.";
+  if (x.why === "tune") return host ? "Tes réglages ne sont pas les mêmes que sur le serveur." : "Même mod, mais pas les mêmes réglages : demande son preset à l'hôte et applique-le.";
+  return host ? "Pas la même voiture sur le serveur." : "Pas la même version du mod : demande la voiture à l'hôte.";
+}
+function chkRow(x, host) {
+  return h("div", { class: "chkr" }, h("i", { class: x.state === "ok" ? "ok" : "bad" }), h("div", null, h("b", null, x.kind === "system" ? "Assetto Corsa" : x.name), h("small", null, CHK_KIND[x.kind] || ""),
+    x.state === "ok" ? null : h("p", null, chkAdvice(x, host)), h("code", null, x.file)));
+}
+function chkResult(r, host) {
+  const bad = r.rows.filter(x => x.state === "diff" || x.state === "missing"), ok = r.rows.filter(x => x.state === "ok"), none = r.rows.filter(x => x.kind === "car" && x.state === "unchecked");
+  return h("div", { class: "chk" }, h("div", { class: "chkv " + (bad.length ? "bad" : "ok") }, bad.length ? `${bad.length} fichier${bad.length > 1 ? "s" : ""} bloque${bad.length > 1 ? "nt" : ""} la connexion` : none.length ? "Aucune différence trouvée" : "Tout est identique"),
+    bad.map(x => chkRow(x, host)),
+    none.length ? h("p", { class: "note", style: "margin:0" }, "Pas de data.acd dans le dossier du serveur, donc pas comparé : " + none.map(x => x.name).join(", ") + ".") : null,
+    !bad.length ? h("p", { class: "note", style: "margin:0" }, host ? "Les fichiers comparés sont les mêmes. Si tu es quand même refusé, redémarre le serveur : il garde en mémoire les fichiers de son démarrage. Si c'est ton pote qui est refusé, envoie-lui le code." : "Tu as les mêmes fichiers que l'hôte. Si tu es quand même refusé, il doit redémarrer son serveur puis refaire un code.") : null,
+    ok.length ? h("details", null, h("summary", { class: "note" }, `${ok.length} fichier${ok.length > 1 ? "s" : ""} identique${ok.length > 1 ? "s" : ""}`), ok.map(x => chkRow(x, host))) : null);
+}
+async function checksumBox() {
+  if (!S.found) return toast("Indique d'abord le dossier du jeu.", true);
+  let tab = "host", sel = 0, data = null, text = "", joined = null, n = 0;
+  const box = h("div", { class: "chkb" });
+  const cutTunes = () => S.online ? null : h("button", { class: "btn", onclick: () => { box.closest(".ov").close(null); doOnline(); } }, "Couper mes tunes…");
+  const load = async () => {
+    const my = ++n; data = null; draw();
+    try { const r = await api("chk", { server: sel }); if (my === n) { data = r; draw(); } } catch (e) { if (my === n) { data = { servers: [], error: e.message }; draw(); } }
+  };
+  const push = async () => {
+    const x = data.servers[sel], bad = data.rows.filter(x => x.state === "diff");
+    if (!await confirmBox("Mettre mes fichiers sur le serveur", `${bad.length} fichier${bad.length > 1 ? "s" : ""} de « ${x.name} » ${bad.length > 1 ? "sont remplacés" : "est remplacé"} par ${bad.length > 1 ? "les tiens" : "le tien"}. L'ancien est gardé dans le dossier de l'app. Arrête le serveur avant.`, "Remplacer")) return;
+    try { const r = await api("chk_push", { server: sel, folder: x.folder }); toast(`${r.done.length} fichier${r.done.length > 1 ? "s" : ""} mis sur le serveur. Relance le serveur.`); } catch (e) { toast(e.message, true); }
+    load();
+  };
+  const hostView = () => {
+    if (!data) return h("p", { class: "note" }, "Comparaison des fichiers…");
+    if (data.error) return h("p", { class: "note" }, data.error);
+    const list = data.servers;
+    if (!list.length) return h("p", { class: "note" }, "Aucun serveur trouvé sur ce PC. L'app lit ceux de Content Manager. Pour un autre serveur, indique son dossier dans Paramètres › Serveur privé.");
+    const bad = data.rows.filter(x => x.state === "diff");
+    return [h("select", { "aria-label": "Serveur", onchange: e => { sel = +e.target.value; load(); } }, list.map((x, i) => h("option", { value: i, selected: i === sel }, `${x.name} · ${x.track || "sans map"}${x.layout ? " (" + x.layout + ")" : ""}`))),
+      data.on_server ? chkResult(data, true) : h("p", { class: "note" }, "Ce serveur n'a aucune copie de la map ni des voitures dans son dossier : rien à comparer ici. Envoie quand même le code à ton pote pour comparer vos deux jeux."),
+      h("div", { class: "btnrow" }, bad.length ? h("button", { class: "btn primary", onclick: push }, "Mettre mes fichiers sur le serveur") : null, bad.some(x => x.why === "tuned_me") ? cutTunes() : null,
+        data.code ? h("button", { class: "btn" + (bad.length ? "" : " primary"), onclick: () => copyText(data.code) }, "Copier le code pour mon pote") : null),
+      bad.length ? h("p", { class: "note", style: "margin:0" }, "Corrige d'abord ici, puis envoie le code : il contient les fichiers du serveur.") : null];
+  };
+  const joinView = () => {
+    const ta = h("textarea", { rows: 3, placeholder: "Colle ici le code de l'hôte, ou le message du serveur", spellcheck: "false" }); ta.value = text;
+    ta.addEventListener("input", () => { text = ta.value; });
+    const go = async () => { if (!text.trim()) return toast("Colle d'abord le code de l'hôte.", true); try { joined = await api("chk", { text }); } catch (e) { joined = null; toast(e.message, true); } draw(); };
+    const lg = joined?.log;
+    return [h("p", { class: "note", style: "margin:0" }, "L'hôte ouvre cette fenêtre, choisit son serveur, et t'envoie son code."), ta, h("div", { class: "btnrow" }, h("button", { class: "btn primary", onclick: go }, "Vérifier")),
+      lg ? h("div", { class: "chk" }, h("div", { class: "chkv bad" }, "Le serveur refuse ce fichier"), lg.row ? chkRow({ ...lg.row, log: true }, false) : h("code", null, lg.file)) : joined ? [joined.name ? h("p", { class: "note", style: "margin:0" }, "Serveur : " + joined.name) : null, chkResult(joined, false), joined.rows.some(x => x.why === "tuned_me") ? h("div", { class: "btnrow" }, cutTunes()) : null] : null];
+  };
+  const draw = () => {
+    const lg = data?.log;
+    box.replaceChildren(...[h("div", { class: "seg" }, [["host", "J'héberge le serveur"], ["join", "Je rejoins un pote"]].map(([k, l]) => h("button", { class: tab === k ? "on" : "", onclick: () => { tab = k; draw(); } }, l))),
+      tab === "host" && lg ? h("p", { class: "note", style: "margin:0" }, "Dernier refus dans les logs : ", h("b", null, lg.who || "un joueur"), ", fichier ", h("code", null, lg.file), " (" + new Date(lg.at * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ").") : null,
+      tab === "host" ? hostView() : joinView()].flat(3).filter(Boolean));
+  };
+  load();
+  await modal({ title: "Checksum failed : trouver le souci", wide: true, scroll: true, body: box, actions: [{ label: "Fermer", kind: "ghost", value: true }] });
+  n++;
+}
 async function doOnline() {
   const mods = S.cars.filter(c => c.status === "modifiee");
   if (!mods.length) {
@@ -2265,16 +2346,7 @@ async function showSettings() {
     h("p", { class: "note", style: "margin:0 0 8px" }, "Si ton serveur est sur ce PC, indique son dossier : l'app y copie le data.acd à chaque « Appliquer »."),
     h("div", { class: "rw" }, h("span", null, "Dossier du serveur"),
       h("input", { type: "text", placeholder: "ex. C:\\acserver (facultatif)", value: PREFS.serverDir || "", style: "flex:1;min-width:200px", onchange: e => { PREFS.serverDir = e.target.value.trim(); savePrefs(); toast(PREFS.serverDir ? "Le serveur sera mis à jour à chaque « Appliquer »" : "Synchronisation du serveur coupée"); } })),
-    h("div", { class: "rw" }, h("button", { class: "btn", onclick: async () => {
-      try {
-        const r = await api("server_status");
-        const rows = r.rows.length ? r.rows.map(x => h("tr", null, h("td", null, x.name), h("td", null, h("code", null, x.mine)), h("td", null, h("code", null, x.server || "—")), h("td", { style: "color:" + (x.state === "identique" ? "var(--ok,#30b36b)" : x.state === "inconnu" ? "var(--muted)" : "var(--danger)") }, x.state))) : [h("tr", null, h("td", { colspan: 4 }, "Aucune voiture tunée en mode serveur."))];
-        await modal({ title: "Ma voiture ↔ le serveur", wide: true, scroll: true, body: [
-          h("p", { class: "note" }, r.configured ? "Dossier du serveur : " + r.dir : "Aucun dossier de serveur indiqué dans les paramètres."),
-          h("table", { class: "dt" }, h("thead", null, h("tr", null, ["Voiture", "Ton fichier", "Serveur", "État"].map(t => h("th", null, t)))), h("tbody", null, rows)),
-          h("p", { class: "note", style: "margin-top:8px" }, "Les deux empreintes doivent être identiques. Redémarre le serveur après chaque changement.")], actions: [{ label: "Fermer", kind: "primary", value: true }] });
-      } catch (e) { toast(e.message, true); }
-    } }, "Comparer avec le serveur")),
+    h("div", { class: "rw" }, h("button", { class: "btn", onclick: closeThen(() => checksumBox()) }, "Checksum failed ? Trouver le souci")),
     h("div", { class: "rw" }, h("button", { class: "btn primary", onclick: async () => { try { const r = await api("server_pack"); toast("Fichiers prêts (" + r.cars.length + " voiture(s)) : " + r.folder); } catch (e) { toast(e.message, true); } } }, "Préparer les fichiers du serveur"),
       h("span", { class: "note" }, "À copier dans content/cars/ du serveur.")),
     h("h5", null, "Jeu"),
@@ -2779,11 +2851,29 @@ async function frSharePreset(to) {
     toast("Preset envoyé à " + to); frLoadMsgs(false);
   } catch (e) { toast(/trop gros/.test(e.message) ? "Ce preset contient la voiture complète, trop lourde pour le chat : utilise « Exporter » et envoie le fichier." : e.message, true); }
 }
+// relit mes voitures sur le disque, publie ma liste, puis reprend celle de l'ami
+async function frRefreshCol(n) {
+  if (FR.colBusy) return; FR.colBusy = true;
+  const view = () => S.page === "friends" && FR.sel === n && FR.view === "col";
+  const redraw = () => { if (!view()) return; const top = $(".cmp")?.closest(".bd")?.scrollTop || 0; renderMain(); const b = $(".cmp")?.closest(".bd"); if (b) b.scrollTop = top; };
+  redraw();
+  try {
+    applyInit(await api("rescan"));
+    FR.local = (await api("fr_sync", { upload: !FR.offline && FR.maint === null })).local;
+    const r = await frCall("POST", "/v1/friends/collection", { name: n });
+    if (r) FR.cols[n] = r;
+    if (view()) toast(r ? "Comparaison à jour" : "Serveur injoignable : seule ta liste est à jour", !r);
+  } catch (e) { toast(e.message, true); }
+  FR.colBusy = false; redraw();
+}
+function frRefreshBtn(n) {
+  return h("button", { class: "btn", id: "colRefresh", disabled: !!FR.colBusy, title: "Relit tes voitures et reprend la liste de ton ami", onclick: () => frRefreshCol(n) }, IC_REFRESH(), FR.colBusy ? "Vérification…" : "Rafraîchir");
+}
 function frCompare(f) {
   FR.compareWith = f.name;
   const col = FR.cols[f.name];
   if (col === undefined || !FR.local) { if (col === undefined) frLoadCol(); return h("div", { class: "empty" }, "Comparaison en cours…"); }
-  if (!col) return h("div", { class: "empty" }, "Collection indisponible pour l'instant.");
+  if (!col) return h("div", { class: "empty" }, h("p", null, "Collection indisponible pour l'instant."), frRefreshBtn(f.name));
   const localCar = id => S.cars.find(c => c.id.toLowerCase() === String(id).toLowerCase());
   const card = (x, mine, note, kind) => {
     const lc = localCar(x.id);
@@ -2812,7 +2902,7 @@ function frCompare(f) {
       sec(`${f.name} l'a, toi non`, "var(--info)", onlyThem, false, null, onlyThem.length > 0, isCars ? "them" : null), sec(`Tu l'as, ${f.name} non`, "var(--dim)", onlyMe, isCars, null, !same.length && !onlyThem.length, isCars ? "me" : null)];
   };
   return h("div", { class: "cmp" },
-    h("div", { class: "note" }, `Collection de ${f.name} mise à jour ${ago(col.updated) || "jamais"}. « Version différente » = le fichier de la voiture n'est pas le même chez vous deux.`),
+    h("div", { class: "cmptop" }, frRefreshBtn(f.name), h("div", { class: "note" }, `Collection de ${f.name} mise à jour ${ago(col.updated) || "jamais"}. « Version différente » = le fichier de la voiture n'est pas le même chez vous deux. Si ${f.name} vient de changer une voiture à la main, il doit aussi cliquer sur « Rafraîchir ».`)),
     part("Voitures", FR.local.cars, col.cars, true), part("Maps", FR.local.tracks, col.tracks, false));
 }
 /* boutons de la comparaison : avoir la meme version que son pote */
@@ -2824,14 +2914,14 @@ function cmpActs(x, kind, nm) {
       e.target.disabled = true;
       try { const r = await frCall("POST", "/v1/proposals/ask", { from: peer, kind: "tune", item: x.id, name: "Réglages · " + nm }); if (r) { e.target.textContent = "Demandés"; toast("Demande envoyée à " + peer); } else e.target.disabled = false; } catch (err) { toast(err.message, true); e.target.disabled = false; }
     } }, "Demander ses réglages");
-    const sendT = h("button", { class: "btn sm", onclick: async e => { e.target.disabled = true; await frSendTune({ to: peer }, x.id); e.target.textContent = "Envoyés"; } }, "Envoyer mes réglages");
+    const sendT = h("button", { class: "btn sm", onclick: sendBtnDo(() => frSendTune({ to: peer }, x.id), "Envoyés") }, "Envoyer mes réglages");
     return h("div", { class: "cacts" }, x.theirTuned ? askT : null, x.mineTuned ? sendT : null);
   }
   const ask = h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: async e => {
     e.target.disabled = true;
     try { const r = await frCall("POST", "/v1/proposals/ask", { from: peer, kind: "car", item: x.id, name: nm }); if (r) { e.target.textContent = "Demandée"; toast("Demande envoyée à " + peer); } else e.target.disabled = false; } catch (err) { toast(err.message, true); e.target.disabled = false; }
   } }, kind === "diff" ? "Demander sa version" : "Demander");
-  const send = h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: e => { e.target.disabled = true; frSendCars(peer, [x.id]); e.target.textContent = "Envoyée"; } }, kind === "diff" ? "Envoyer ma version" : "Envoyer");
+  const send = h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: sendBtnDo(() => frSendCars(peer, [x.id]), "En route") }, kind === "diff" ? "Envoyer ma version" : "Envoyer");
   return h("div", { class: "cacts" }, kind === "them" ? ask : kind === "me" ? send : [ask, send]);
 }
 function initials(n) { return String(n || "?").replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?"; }
@@ -3082,12 +3172,13 @@ function carThumb(id, name, cls) {
 }
 /* lance les envois l'un apres l'autre (le serveur en garde 5 en attente max) */
 async function frSendCars(to, ids) {
-  let n = 0;
+  let n = 0, going = 0;
   for (const id of ids) {
-    try { const r = await api("fr_send_car", { to, car_id: id }); if (!r.already) n++; } catch (e) { toast(e.message, true); }
+    try { const r = await api("fr_send_car", { to, car_id: id }); going++; if (!r.already) n++; } catch (e) { toast(e.message, true); }
   }
   if (n) toast(n > 1 ? `${n} voitures en route vers ${to}` : `Envoi vers ${to} lancé`);
   frJobsTick();
+  return going;
 }
 /* ---------- maintenance, propositions, envois, groupes, admin ---------- */
 function frMaintEl() {
@@ -3390,24 +3481,37 @@ function fpMatch(a, b) { return verdict(a, b) === "ok"; }
 /* envoyer ses reglages appliques sur une voiture, comme preset (data.acd tune inclus : meme fichier pour le serveur) */
 async function frSendTune(target, carId) {
   const car = S.cars.find(c => c.id.toLowerCase() === String(carId).toLowerCase());
-  if (!car) return toast("Tu n'as pas cette voiture.", true);
+  if (!car) { toast("Tu n'as pas cette voiture.", true); return 0; }
+  let tmp = "";
   try {
     const o = await api("open", { id: car.id });
     const ed = normEdits(o.edits || {});
-    if (!nEditsOf(ed)) return toast(`« ${car.name} » est d'origine chez toi : rien à envoyer.`, true);
-    const name = `Réglages de ${FR.st?.name || "mon pote"} · ${car.name}`.slice(0, 80);
-    await api("preset_save", { name, description: "Envoyé depuis la comparaison", mode: "exact", edits: ed, id: car.id, overwrite: true });
-    await frSendPresets(target, [name]);
-    S.presets = (await api("preset_delete", { name })).presets;
-  } catch (e) { toast(e.message, true); }
+    if (!nEditsOf(ed)) { toast(`« ${car.name} » est d'origine chez toi : rien à envoyer.`, true); return 0; }
+    const name = `Réglages de ${FR.st?.name || "mon pote"} - ${car.name}`;
+    // l'app raccourcit les noms trop longs : on reprend toujours le nom reellement enregistre
+    tmp = (await api("preset_save", { name, description: TUNE_DESC, mode: "exact", edits: ed, id: car.id, overwrite: false })).saved;
+    return await frSendPresets(target, [tmp], "Réglages envoyés");
+  } catch (e) { toast(e.message, true); return 0; }
+  finally { await frCleanTunes(tmp); }
 }
+const TUNE_DESC = "Envoyé depuis la comparaison";
+// les presets provisoires de ces envois (et ceux laisses par la 2.10.1) ne restent pas dans ta liste
+async function frCleanTunes(tmp) {
+  const mine = `Réglages de ${FR.st?.name || "mon pote"} `;
+  try {
+    const old = (S.presets || []).filter(p => p.description === TUNE_DESC && p.name.startsWith(mine)).map(p => p.name);
+    for (const n of new Set([tmp, ...old].filter(Boolean))) S.presets = (await api("preset_delete", { name: n })).presets;
+  } catch (e) { }
+}
+// bouton d'envoi : n'annonce « Envoyé » que si c'est vraiment parti, sinon on peut recliquer
+const sendBtnDo = (run, done) => async e => { const b = e.currentTarget; b.disabled = true; let ok = 0; try { ok = await run(); } catch (err) { toast(err.message, true); } if (ok) b.textContent = done; else b.disabled = false; };
 const nEditsOf = e => Object.values(e.ini || {}).reduce((a, s) => a + Object.values(s).reduce((b, kv) => b + Object.keys(kv).length, 0), 0) + Object.keys(e.lut || {}).length + (e.ops || []).length;
 const presetsForCars = ids => { const set = new Set(ids.map(i => i.toLowerCase())); return S.presets.filter(p => set.has((p.source || "").toLowerCase())); };
 function trackLabel(track, layout) {
   const t = (FR.local?.tracks || []).find(x => x.id.toLowerCase() === String(track).toLowerCase());
   return (t ? t.name : track) + (layout ? " · " + layout : "");
 }
-async function frSendPresets(target, names) {
+async function frSendPresets(target, names, msg) {
   let n = 0;
   for (const name of names) {
     try {
@@ -3417,7 +3521,8 @@ async function frSendPresets(target, names) {
       if (r) n++;
     } catch (e) { toast(e.message, true); }
   }
-  if (n) toast(n > 1 ? n + " presets envoyés" : "Preset envoyé");
+  if (n) toast(msg || (n > 1 ? n + " presets envoyés" : "Preset envoyé"));
+  return n;
 }
 /* serveur de jeu partage : voitures (avec code de version), map, presets lies */
 async function frSendServer(target, x) {
@@ -3464,9 +3569,9 @@ function srvCard(x) {
     const stTxt = { ok: ["ok", x.mine ? "il l'a" : "tu l'as"], miss: ["miss", x.mine ? "il ne l'a pas" : "manquante"], diff: ["diff", "mod différent"], tune: ["diff", "même mod · réglages différents"] };
     const act = r => {
       if (!r.st || r.st === "ok") return null;
-      if (r.st === "tune") return x.mine ? (inGroup ? null : h("button", { class: "btn sm", onclick: async e => { e.target.disabled = true; await frSendTune({ to: peer }, r.c.id); e.target.textContent = "Envoyés"; } }, "Envoyer mes réglages"))
+      if (r.st === "tune") return x.mine ? (inGroup ? null : h("button", { class: "btn sm", onclick: sendBtnDo(() => frSendTune({ to: peer }, r.c.id), "Envoyés") }, "Envoyer mes réglages"))
         : h("button", { class: "btn sm", onclick: e => ask("tune", r.c.id, "Réglages · " + r.c.name, e.target) }, "Demander ses réglages");
-      if (x.mine) return inGroup ? null : h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: e => { e.target.disabled = true; frSendCars(peer, [r.c.id]); e.target.textContent = "Envoyée"; } }, r.st === "diff" ? "Envoyer ma version" : "Envoyer");
+      if (x.mine) return inGroup ? null : h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: sendBtnDo(() => frSendCars(peer, [r.c.id]), "En route") }, r.st === "diff" ? "Envoyer ma version" : "Envoyer");
       return h("button", { class: "btn sm", disabled: !feat("transfers"), onclick: e => ask("car", r.c.id, r.c.name, e.target) }, r.st === "diff" ? "Demander sa version" : "Demander");
     };
     box.replaceChildren(...[

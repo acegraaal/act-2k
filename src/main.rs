@@ -5,6 +5,7 @@
 
 mod api;
 mod car;
+mod checksum;
 mod core;
 mod friends;
 mod platform;
@@ -204,6 +205,33 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 (s.ac_path.clone(), if d.is_empty() { None } else { Some(PathBuf::from(d)) })
             };
             return Ok(json!({"servers": friends::ac_servers(&ac, extra.as_deref())}));
+        }
+        "chk" | "chk_push" => {
+            let (ac, extra, root, cars) = {
+                let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                let cfg = s.store.load_config();
+                let d = cfg.get("prefs").and_then(|p| p.get("serverDir")).and_then(|v| v.as_str()).unwrap_or("").trim().trim_matches('"').to_string();
+                (s.ac_path.clone(), if d.is_empty() { None } else { Some(PathBuf::from(d)) }, s.store.root.clone(), s.checksum_cars())
+            };
+            let g = |k: &str| b.get(k).and_then(|v| v.as_str()).unwrap_or("");
+            if !g("text").is_empty() {
+                return checksum::check_text(&ac, g("text"), &cars).map_err(E);
+            }
+            let list = friends::ac_servers(&ac, extra.as_deref());
+            // le serveur est toujours repris de la liste lue sur le disque, jamais d'un chemin envoye par la page
+            let i = b.get("server").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let srv = list.get(i).filter(|s| g("folder").is_empty() || s["folder"].as_str() == Some(g("folder")));
+            if name == "chk_push" {
+                let srv = srv.ok_or_else(|| E("serveur introuvable".into()))?;
+                let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                return checksum::push(&ac, srv, &cars, &root.join("backups_serveur").join(t.to_string())).map(|d| json!({"done": d})).map_err(E);
+            }
+            let mut roots: Vec<PathBuf> = vec![ac.join("server")];
+            roots.extend(extra);
+            let mut out = srv.map(|s| checksum::check_host(&ac, s, &cars)).unwrap_or(json!({}));
+            out["servers"] = json!(list);
+            out["log"] = checksum::from_logs(&ac, &roots, &cars);
+            return Ok(out);
         }
         "fr_cancel" => return Ok(json!({"ok": friends::cancel_job(&data_root(sh), b.get("key").and_then(|v| v.as_str()).unwrap_or(""))})),
         "fr_history" => return Ok(json!({"history": friends::history(&data_root(sh))})),

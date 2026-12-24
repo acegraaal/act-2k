@@ -146,7 +146,7 @@ impl Store {
         Ok(name)
     }
     pub fn load_preset_data(&self, name: &str) -> R<Value> {
-        let raw = fs::read(self.preset_path(name)).map_err(|e| e.to_string())?;
+        let raw = fs::read(self.preset_path(name)).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { format!("le preset « {name} » est introuvable") } else { e.to_string() })?;
         let mut v: Value = serde_json::from_slice(&raw).map_err(|e| e.to_string())?;
         if let Some(o) = v.as_object_mut() {
             if o.get("app").and_then(|x| x.as_str()) != Some("ACCarTuner") {

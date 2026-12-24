@@ -3,6 +3,14 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.10.2]
++ « Checksum failed ? » sur l'accueil : l'app compare tes fichiers avec ceux de ton serveur (voitures, map, fichiers du jeu), montre lequel bloque et quoi faire. Un bouton met tes fichiers sur le serveur.
++ Ton pote est refusé ? Envoie-lui le code de vérification : il le colle et voit ce qui est différent chez lui.
++ Comparaison avec un ami : bouton « Rafraîchir » qui relit tes voitures et reprend la liste de ton pote.
+- Les voitures protégées (illisibles par l'app) sont comparées aussi : avant, elles passaient pour manquantes chez l'un des deux.
+- « Envoyer mes réglages » marche aussi pour les voitures au nom long : avant, l'envoi échouait avec « fichier introuvable » et laissait un preset en trop dans ta liste (il est retiré tout seul au prochain envoi).
+- Les boutons d'envoi n'affichent « Envoyé » que si c'est vraiment parti. Sinon tu peux recliquer.
+
 ## [2.10.1]
 + Bouton « Remettre la puissance d'origine » à côté de la courbe, et « ↺ Origine » sur chaque carte modifiée (Turbo, Transmission, Suspensions…). Le reste de tes réglages est gardé.
 - Admin : si le serveur est trop ancien pour une fonction (« Indisponible », annonce, maintenance programmée), l'app le dit au lieu d'afficher « Enregistré ».

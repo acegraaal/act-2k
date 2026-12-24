@@ -398,22 +398,22 @@ pub fn sync_collection(root: &Path, coll: &Value) -> Value {
 /// Serveurs Assetto Corsa trouves sur le PC : presets de Content Manager (server/presets/*)
 /// et config du serveur (server/cfg), dans le dossier du jeu et dans le dossier serveur choisi.
 pub fn ac_servers(ac: &Path, extra: Option<&Path>) -> Vec<Value> {
-    let mut cfgs: Vec<PathBuf> = vec![];
+    let mut cfgs: Vec<(PathBuf, PathBuf)> = vec![];
     let mut roots = vec![ac.join("server")];
     if let Some(x) = extra {
         roots.push(x.to_path_buf());
     }
     for r in roots {
-        cfgs.push(r.join("cfg").join("server_cfg.ini"));
+        cfgs.push((r.clone(), r.join("cfg").join("server_cfg.ini")));
         if let Ok(rd) = std::fs::read_dir(r.join("presets")) {
             for e in rd.flatten().take(200) {
-                cfgs.push(e.path().join("server_cfg.ini"));
+                cfgs.push((r.clone(), e.path().join("server_cfg.ini")));
             }
         }
     }
     let mut out = vec![];
     let mut seen = std::collections::HashSet::new();
-    for f in cfgs {
+    for (root, f) in cfgs {
         let Ok(b) = std::fs::read(&f) else { continue };
         if b.len() > 200_000 {
             continue;
@@ -449,7 +449,7 @@ pub fn ac_servers(ac: &Path, extra: Option<&Path>) -> Vec<Value> {
             continue;
         }
         let folder = f.parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        out.push(json!({"name": if name.is_empty() { folder.clone() } else { name.chars().take(80).collect() }, "folder": folder,
+        out.push(json!({"name": if name.is_empty() { folder.clone() } else { name.chars().take(80).collect() }, "folder": folder, "root": root.to_string_lossy(),
                         "cars": list, "track": track.chars().take(120).collect::<String>(), "layout": layout.chars().take(120).collect::<String>(), "http_port": http}));
     }
     out

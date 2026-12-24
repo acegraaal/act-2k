@@ -212,9 +212,7 @@ impl Service {
     pub fn collection_list(&mut self) -> Vec<(String, String, PathBuf, PathBuf)> {
         let mut out = vec![];
         for i in 0..self.cars.len() {
-            if self.cars[i].unreadable {
-                continue;
-            }
+            // une voiture protegee ne se regle pas, mais le serveur la compare quand meme
             let n = self.info(i).name;
             // empreinte du data.acd D'ORIGINE (les reglages appliques ne changent pas la « version »)
             out.push((self.cars[i].id.clone(), n, self.cars[i].acd_path(), self.cars[i].live()));
@@ -429,6 +427,10 @@ impl Service {
         Ok(json!({"result": res, "status": c.status(), "row": row, "sync": c.sync_note, "code": server_code(c)}))
     }
 
+    /// Mes voitures pour l'outil « Checksum failed »
+    pub fn checksum_cars(&mut self) -> Vec<crate::checksum::Mine> {
+        (0..self.cars.len()).map(|i| { let name = self.info(i).name; let c = &self.cars[i]; crate::checksum::Mine { id: c.id.clone(), name, orig: c.acd_path(), marked: c.marked() } }).collect()
+    }
     pub fn api_server_status(&mut self, _b: &Value) -> AR {
         let cd = server_cars_dir(&self.store);
         let mut rows = vec![];
