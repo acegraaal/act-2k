@@ -2,6 +2,22 @@
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts (montrés dans la fenêtre de nouveautés), les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
+Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
+
+## [2.10.3]
+! Mise à jour obligatoire
++ Limites adaptées à chaque voiture : suspensions, moteur, poids, freins et pneus ont un curseur calculé sur les fichiers d'origine de la voiture. Vert : conseillé, orange : un peu loin, rouge : trop, avec ce que ça fait.
++ Carte « Menu de réglages du jeu » : montre les réglages du jeu qui vont beaucoup trop loin sur certains mods, et les resserre en un clic.
++ Presets : charge un preset, change ce que tu veux, puis « Mettre à jour » pour l'enregistrer sur le même. Bouton « Remplacer » sur chaque preset de la voiture.
++ Pneus · chauffe : baisse la chaleur créée quand ça glisse, avec « Adapter à la puissance » quand tu ajoutes des chevaux. Aussi dans l'Assistant.
++ Pression des pneus à froid, avant et arrière, avec la pression idéale de la voiture.
++ Mises à jour obligatoires : quand une version corrige des bugs importants, elle se télécharge, s'installe et redémarre l'app toute seule.
++ Prévient si les ressorts sont durcis sans les amortisseurs.
+- Pneus : les réglages de grip (et « Plus de grip », « Drift ») touchaient la mauvaise gomme sur beaucoup de voitures, donc rien ne changeait en jeu. Ils valent maintenant pour toutes les gommes.
+- Assistant et presets d'une autre voiture : quand une valeur sortait du menu de réglages du jeu, le jeu la rabotait. Le menu suit maintenant.
+- Amis : en se connectant juste après le lancement, l'app pouvait réafficher l'écran de connexion alors que c'était bon.
+- Calculs beaucoup plus rapides à l'ouverture d'une voiture et dans l'Assistant.
+- Envoyer un preset à un ami marche aussi pour les voitures aux gros fichiers (RS3, 488 GT3, 208 Rally4…) : avant, « preset invalide ou trop gros ».
 
 ## [2.10.2]
 + « Checksum failed ? » sur l'accueil : l'app compare tes fichiers avec ceux de ton serveur (voitures, map, fichiers du jeu), montre lequel bloque et quoi faire. Un bouton met tes fichiers sur le serveur.

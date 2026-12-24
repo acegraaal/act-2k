@@ -138,6 +138,11 @@ fn releases_full() -> Result<(Vec<Value>, Option<String>), String> {
     Ok((out, pending))
 }
 
+/// Une version est obligatoire si ses notes ont une ligne « ! Mise à jour obligatoire »
+pub fn is_required(notes: &str) -> bool {
+    notes.lines().any(|l| l.trim().strip_prefix('!').map_or(false, |x| x.trim().to_lowercase().starts_with("mise à jour obligatoire")))
+}
+
 pub fn check() -> Value {
     let repo = repo();
     let mut info = json!({"configured": !repo.is_empty(), "repo": repo, "current": crate::VERSION, "available": false});
@@ -167,6 +172,7 @@ pub fn check() -> Value {
                         .filter(|r| !r["prerelease"].as_bool().unwrap_or(false) && vtuple(r["tag"].as_str().unwrap_or("")) > cur)
                         .map(|r| json!({"version": r["version"], "date": r["date"], "notes": r["notes"]}))
                         .collect();
+                    info["required"] = json!(missed.iter().any(|r| is_required(r["notes"].as_str().unwrap_or(""))));
                     info["missed"] = Value::Array(missed);
                 }
             }

@@ -176,6 +176,15 @@ impl Service {
                 out.insert("skipUpdate".into(), Value::String(v.clone()));
             }
         }
+        if let Some(Value::String(v)) = raw.get("updTry") {
+            if !v.is_empty() && v.len() <= 20 && v.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                out.insert("updTry".into(), Value::String(v.clone()));
+            }
+        }
+        if let Some(Value::Object(m)) = raw.get("lastPreset") {
+            let m: Map<String, Value> = m.iter().filter(|(k, v)| k.len() <= 300 && v.as_str().map_or(false, |s| !s.is_empty() && s.len() <= 300)).take(5000).map(|(k, v)| (k.clone(), v.clone())).collect();
+            out.insert("lastPreset".into(), Value::Object(m));
+        }
         if let Some(Value::String(a)) = raw.get("accent") {
             if a.len() == 7 && a.starts_with('#') && a[1..].chars().all(|c| c.is_ascii_hexdigit()) {
                 out.insert("accent".into(), Value::String(a.to_lowercase()));
@@ -187,7 +196,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "news", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "updTry"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }
@@ -320,7 +329,18 @@ impl Service {
             .map(|g| {
                 json!({"name": g.name, "help": g.help, "fields": g.fields.iter().map(|(f, v)| {
                     let cur = get_value(&files, &f.file, &f.sec, &f.key).filter(|x| !x.is_empty()).unwrap_or_else(|| v.clone());
-                    json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur})
+                    let lim = crate::limits::field_limits(&base, &f.file, &f.sec, &f.key);
+                    let mut j = json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur});
+                    if let Some(l) = lim {
+                        j["lim"] = json!([l.min, l.lo, l.hi, l.max]);
+                        j["low"] = json!(crate::limits::effect(&f.key, false));
+                        j["high"] = json!(crate::limits::effect(&f.key, true));
+                    }
+                    let tw = tyre_twins(&base, f);
+                    if !tw.is_empty() {
+                        j["twins"] = json!(tw);
+                    }
+                    j
                 }).collect::<Vec<_>>()})
             })
             .collect();
@@ -340,6 +360,9 @@ impl Service {
         o.insert("files".into(), json!(names));
         o.insert("curve".into(), self.curve(&base, &files));
         o.insert("turbo".into(), json!(get_value(&base, "engine.ini", "TURBO_0", "MAX_BOOST").is_some()));
+        // chauffe des pneus en glisse, pour chaque gomme
+        let heat: Vec<Value> = resolve(&base, "tyres.ini").map(|tf| ["THERMAL_FRONT", "THERMAL_REAR"].iter().flat_map(|k| compounds(&base, k, "FRICTION_K")).filter(|(_, v)| num(v).map_or(false, |x| x > 0.0)).map(|(s, v)| json!({"file": tf, "sec": s, "base": v})).collect()).unwrap_or_default();
+        o.insert("heat".into(), json!(heat));
         o.insert("traction".into(), json!(get_value(&base, "drivetrain.ini", "TRACTION", "TYPE").unwrap_or_default()));
         Ok(head)
     }
@@ -568,6 +591,14 @@ impl Service {
     }
 
     /// Experimental : style de rupteur et fumee diesel.
+    /// Menu de reglages du jeu (setup.ini) : plages actuelles et plages adaptees a la voiture
+    pub fn api_menu_fit(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let base = self.base(i)?;
+        let e = sanitize_edits(&b["edits"])?;
+        let (files, _) = build_files(&base, &e)?;
+        Ok(json!({"rows": crate::limits::menu(&base, &files)}))
+    }
     pub fn api_fx_info(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
         let base = self.base(i)?;
@@ -735,7 +766,9 @@ impl Service {
         let start = if b.get("replace").map(truthy_v).unwrap_or(false) { Edits::default() } else { cur_edits()? };
         let mult = if data["mode"] == "relative" { level_mult(&level).unwrap_or(1.0) } else { 1.0 };
         let ops = sanitize_ops(&data["ops"])?;
-        let r = apply_ops(&base, &start, &ops, mult, false)?;
+        let ops = if same_car { ops } else { expand_tyres(&base, &ops) };
+        let mut r = apply_ops(&base, &start, &ops, mult, false)?;
+        fit_menu(&base, &mut r)?;
         let diff_ver = same_car && !ffp.is_empty() && !same_ver;
         Ok(json!({"edits": r.edits.to_json(), "changes": r.changes, "skipped": r.skipped, "mode": data["mode"], "compat": compat, "blocked": false,
             "exact": false, "diff_version": diff_ver, "same_car": same_car, "code": rcode,
@@ -781,7 +814,13 @@ impl Service {
                 _ => vec![],
             },
         };
-        let items: Vec<Value> = names.iter().map(|n| self.store.load_preset_data(n)).collect::<Result<_, _>>()?;
+        let mut items: Vec<Value> = names.iter().map(|n| self.store.load_preset_data(n)).collect::<Result<_, _>>()?;
+        if b["share"].as_bool() == Some(true) {
+            items.iter_mut().for_each(shrink_for_share);
+            if items.iter().any(|p| p.to_string().len() > SHARE_MAX) {
+                return err("Ce preset est trop gros pour être envoyé à un ami. Exporte-le en fichier.");
+            }
+        }
         if items.is_empty() {
             return err("Rien à exporter.");
         }

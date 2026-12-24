@@ -6,6 +6,7 @@
 mod api;
 mod car;
 mod checksum;
+mod limits;
 mod core;
 mod friends;
 mod platform;
@@ -375,6 +376,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "drive" => s.api_drive(b),
         "turbo" => s.api_turbo(b),
         "fx_info" => s.api_fx_info(b),
+        "menu_fit" => s.api_menu_fit(b),
         "smoke" => s.api_smoke(b),
         "diff" => s.api_diff(b),
         "prefs" => s.api_prefs(b),

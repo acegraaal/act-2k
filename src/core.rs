@@ -196,7 +196,31 @@ pub fn get_value(files: &Files, fname: &str, section: &str, key: &str) -> Option
     let real = resolve(files, fname)?;
     let raw = files.get(&real)?;
     let (s, k) = (section.to_uppercase(), key.to_uppercase());
-    parse_ini(&latin1_decode(raw)).into_iter().find(|r| r.section.to_uppercase() == s && r.key.to_uppercase() == k).map(|r| r.value)
+    INI_MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        // compare tout le contenu : jamais une valeur d'un autre fichier
+        let i = match m.iter().position(|(b, _)| b == raw) {
+            Some(i) => i,
+            None => {
+                let mut map = std::collections::HashMap::new();
+                for r in parse_ini(&latin1_decode(raw)) {
+                    map.entry((r.section.to_uppercase(), r.key.to_uppercase())).or_insert(r.value);
+                }
+                if m.len() >= 16 {
+                    m.remove(0);
+                }
+                m.push((raw.clone(), map));
+                m.len() - 1
+            }
+        };
+        m[i].1.get(&(s, k)).cloned()
+    })
+}
+
+type IniMap = std::collections::HashMap<(String, String), String>;
+thread_local! {
+    /// Derniers fichiers .ini lus : les limites et libelles demandent des dizaines de valeurs du meme fichier
+    static INI_MEMO: std::cell::RefCell<Vec<(Vec<u8>, IniMap)>> = const { std::cell::RefCell::new(vec![]) };
 }
 
 /// Remplace la valeur d'une cle existante. Ok((texte, true)) = remplace, (texte, false) = cle absente.
@@ -678,7 +702,7 @@ fn group_help(g: &str) -> &'static str {
         "Moteur" => "Le moteur lui-même. La puissance se règle dans la carte de la courbe de couple.",
         "Suspensions · général" => "Réglages communs aux deux essieux.",
         "Suspensions · avant" | "Suspensions · arrière" => "Ressorts et amortisseurs. Plus raide : moins de mouvements de caisse, moins de confort.",
-        "Pneus · gomme par défaut" => "Seule la gomme par défaut est ici. Les autres se règlent dans Avancé, fichier tyres.ini.",
+        "Pneus" => "Les valeurs affichées sont celles de la gomme montée par défaut. Tes changements valent pour toutes les gommes de la voiture.",
         "Freins" => "Force et répartition du freinage.",
         "Transmission" => "Rapports de boîte et différentiel. Plus long : vitesse max. Plus court : accélération.",
         "Géométrie" => "Carrossage et pincement. La plage réglable en jeu suit automatiquement le carrossage choisi.",
@@ -716,6 +740,58 @@ pub struct Field {
 
 fn q(label: &str, file: &str, sec: &str, key: &str, unit: &str) -> Field {
     Field { label: label.into(), file: file.into(), sec: sec.into(), key: key.into(), unit: unit.into(), help: help_for(sec, key).into() }
+}
+
+/// Suffixe de la gomme montee par defaut dans le jeu : "" pour FRONT/REAR, "_1" pour FRONT_1/REAR_1...
+pub fn default_compound(files: &Files) -> String {
+    let i = get_value(files, "tyres.ini", "COMPOUND_DEFAULT", "INDEX").and_then(|v| num(&v)).unwrap_or(0.0) as i64;
+    let s = format!("_{i}");
+    let has = |a: &str| get_value(files, "tyres.ini", &format!("{a}{s}"), "DY0").is_some();
+    if i > 0 && has("FRONT") && has("REAR") { s } else { String::new() }
+}
+
+/// Toutes les gommes d'un essieu : FRONT, FRONT_1, FRONT_2... (`kind` = "FRONT", "THERMAL_REAR"...)
+pub fn compounds(files: &Files, kind: &str, key: &str) -> Vec<(String, String)> {
+    std::iter::once(kind.to_string()).chain((1..=9).map(|n| format!("{kind}_{n}"))).filter_map(|s| get_value(files, "tyres.ini", &s, key).map(|v| (s, v))).collect()
+}
+
+fn tyre_kind(sec: &str) -> Option<String> {
+    let s = sec.to_uppercase();
+    let k = s.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('_');
+    ["FRONT", "REAR", "THERMAL_FRONT", "THERMAL_REAR"].contains(&k).then(|| k.to_string())
+}
+
+/// Meme reglage sur les autres gommes de la voiture : sinon il ne marche qu'avec une seule gomme
+pub fn tyre_twins(files: &Files, f: &Field) -> Vec<(String, String)> {
+    if !f.file.eq_ignore_ascii_case("tyres.ini") {
+        return vec![];
+    }
+    let Some(k) = tyre_kind(&f.sec) else { return vec![] };
+    compounds(files, &k, &f.key).into_iter().filter(|(s, _)| !s.eq_ignore_ascii_case(&f.sec)).collect()
+}
+
+/// Un reglage de pneus ecrit pour FRONT / REAR vaut pour toutes les gommes de la voiture
+pub fn expand_tyres(base: &Files, ops: &[Op]) -> Vec<Op> {
+    let sec_of = |o: &Op| match o { Op::Ini { file, sec, key, .. } if file.eq_ignore_ascii_case("tyres.ini") => Some((sec.to_uppercase(), key.to_uppercase())), _ => None };
+    let known: Vec<(String, String)> = ops.iter().filter_map(sec_of).collect();
+    let mut out = vec![];
+    for o in ops {
+        out.push(o.clone());
+        let Some((s, k)) = sec_of(o) else { continue };
+        if tyre_kind(&s).as_deref() != Some(s.as_str()) {
+            continue;
+        }
+        for (s2, _) in compounds(base, &s, &k) {
+            if s2 != s && !known.contains(&(s2.clone(), k.clone())) {
+                let mut n = o.clone();
+                if let Op::Ini { sec, .. } = &mut n {
+                    *sec = s2;
+                }
+                out.push(n);
+            }
+        }
+    }
+    out
 }
 
 pub struct Group {
@@ -775,14 +851,20 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     }
     groups.push(("Géométrie", geo));
     let mut tyres = vec![];
+    let dc = default_compound(files);
     for (axle, name) in [("FRONT", "Avant"), ("REAR", "Arrière")] {
+        let axle = &format!("{axle}{dc}");
+        let mut p = q(&format!("{name} · pression"), "tyres.ini", axle, "PRESSURE_STATIC", "psi");
+        p.help = format!("Pression au départ, pneus froids. Elle monte en roulant : le but est d'arriver près de la pression idéale une fois chaud{}. Trop basse : le pneu s'écrase et chauffe. Trop haute : il touche moins le sol et glisse.\n\nDans le jeu, repars du réglage par défaut, sinon un ancien réglage enregistré garde l'ancienne pression.",
+            get_value(files, "tyres.ini", axle, "PRESSURE_IDEAL").map(|v| format!(" ({v} psi sur cette voiture)")).unwrap_or_default());
+        tyres.push(p);
         tyres.push(q(&format!("{name} · grip latéral"), "tyres.ini", axle, "DY0", ""));
         tyres.push(q(&format!("{name} · grip longitudinal"), "tyres.ini", axle, "DX0", ""));
         tyres.push(q(&format!("{name} · largeur"), "tyres.ini", axle, "WIDTH", "m"));
         tyres.push(q(&format!("{name} · rayon"), "tyres.ini", axle, "RADIUS", "m"));
         tyres.push(q(&format!("{name} · raideur"), "tyres.ini", axle, "RATE", "N/m"));
     }
-    groups.push(("Pneus · gomme par défaut", tyres));
+    groups.push(("Pneus", tyres));
     groups.push((
         "Freins",
         vec![
@@ -827,6 +909,18 @@ fn friendly_labels(files: &Files) -> IndexMap<(String, String, String), String> 
     for g in quick_schema(files) {
         for (f, _) in g.fields {
             out.insert((f.file.clone(), f.sec.to_uppercase(), f.key.to_uppercase()), format!("{} · {}", g.name, f.label));
+        }
+    }
+    // les autres gommes et la chauffe, pour une liste de changements lisible
+    if let Some(tf) = resolve(files, "tyres.ini") {
+        for (ax, an) in [("FRONT", "Avant"), ("REAR", "Arrière")] {
+            for (sec, name) in compounds(files, ax, "NAME") {
+                let pre = if name.trim().is_empty() { String::new() } else { format!("{} · ", cut(name.trim(), 30)) };
+                for (k, l) in [("DY0", "grip latéral"), ("DX0", "grip longitudinal"), ("WIDTH", "largeur"), ("RADIUS", "rayon"), ("RATE", "raideur"), ("PRESSURE_STATIC", "pression"), ("FRICTION_K", "chauffe en glisse")] {
+                    let s = if k == "FRICTION_K" { format!("THERMAL_{sec}") } else { sec.clone() };
+                    out.entry((tf.clone(), s, k.to_string())).or_insert_with(|| format!("Pneus · {pre}{an} · {l}"));
+                }
+            }
         }
     }
     out
@@ -1083,6 +1177,13 @@ pub fn guided() -> &'static Vec<Guided> {
                 ops: cat(vec![both_scale("tyres.ini", "DY0", 1.08), both_scale("tyres.ini", "DX0", 1.08)]),
             },
             Guided {
+                id: "heat", name: "Pneus qui chauffent moins", tag: "Pneus",
+                tagline: "Les pneus tiennent plus longtemps avant de surchauffer et de glisser.",
+                effects: &["Environ 25 % de chauffe en moins quand ça glisse", "Le grip à la bonne température ne change pas"],
+                note: "À utiliser quand tu as ajouté de la puissance. Trop fort, les pneus restent froids et accrochent moins au départ.",
+                ops: cat(vec![vec![scale("tyres.ini", "THERMAL_FRONT", "FRICTION_K", 0.75), scale("tyres.ini", "THERMAL_REAR", "FRICTION_K", 0.75)]]),
+            },
+            Guided {
                 id: "power", name: "Plus de puissance", tag: "Moteur",
                 tagline: "Le moteur pousse plus fort sur toute la plage.",
                 effects: &["Environ 15 % de puissance en plus"],
@@ -1218,7 +1319,7 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
                 };
                 let v0s = v0.clone().unwrap_or_default();
                 let same = py_strip(&v0s) == py_strip(&newv)
-                    || matches!((num(&v0s), num(&newv)), (Some(a), Some(b)) if (a - b).abs() < 1e-12);
+                    || matches!((num(&v0s), num(&newv)), (Some(a), Some(b)) if (a - b).abs() <= 1e-12 + a.abs() * 1e-8);
                 if same {
                     new.remove(&fname, &sec.to_uppercase(), &key.to_uppercase());
                 } else {
@@ -1479,7 +1580,18 @@ pub fn apply_guided(base: &Files, edits: &Edits, id: &str, level: &Value) -> R<O
             m
         }
     };
-    apply_ops(base, edits, &g.ops, mult, false)
+    let mut r = apply_ops(base, edits, &expand_tyres(base, &g.ops), mult, false)?;
+    fit_menu(base, &mut r)?;
+    Ok(r)
+}
+
+/// Le menu de reglages du jeu suit les valeurs posees par l'app
+pub fn fit_menu(base: &Files, r: &mut OpsResult) -> R<()> {
+    let (files, _) = build_files(base, &r.edits)?;
+    for (label, before, after) in crate::limits::fit_out(base, &files, &mut r.edits) {
+        r.changes.push(json!({"label": label, "origin": before, "before": before, "after": after}));
+    }
+    Ok(())
 }
 
 // --------------------------------------------------------------------------- //
@@ -1635,6 +1747,30 @@ pub fn preset_to_code(data: &Value) -> String {
     format!("{CODE_PREFIX}{}", base64::engine::general_purpose::URL_SAFE.encode(z))
 }
 
+/// Taille maximale acceptee par le serveur d'amis pour un preset (300 000), avec un peu de marge
+pub const SHARE_MAX: usize = 290_000;
+
+/// Preset pret a envoyer a un ami : le data.acd joint est compresse, et retire s'il reste trop gros
+/// (les reglages exacts suffisent a refaire la meme voiture chez quelqu'un qui a le meme mod).
+pub fn shrink_for_share(p: &mut Value) {
+    use base64::Engine;
+    use std::io::Write;
+    let Some(o) = p.as_object_mut() else { return };
+    let Some(a) = o.get("acd").and_then(|v| v.as_str()).filter(|a| !a.is_empty()).map(String::from) else { return };
+    o.insert("acd".into(), json!(""));
+    if let Ok(raw) = base64::engine::general_purpose::STANDARD.decode(a) {
+        let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::best());
+        if z.write_all(&raw).is_ok() {
+            if let Ok(z) = z.finish() {
+                o.insert("acdz".into(), json!(base64::engine::general_purpose::STANDARD.encode(z)));
+            }
+        }
+    }
+    if p.to_string().len() > SHARE_MAX {
+        p.as_object_mut().unwrap().remove("acdz");
+    }
+}
+
 /// Accepte un code ACT1:..., un fichier de preset ou un fichier groupe.
 pub fn parse_shared(text: &str) -> R<Vec<Value>> {
     use base64::Engine;
@@ -1720,6 +1856,20 @@ pub fn clean_preset(it: &Value) -> R<Value> {
             }
         }
     }
+    // version compressee, utilisee pour les envois entre amis
+    if acd_b64.is_empty() {
+        if let Some(z) = o.get("acdz").and_then(|v| v.as_str()).filter(|z| !z.is_empty() && z.len() <= 4_000_000) {
+            use std::io::Read;
+            let mut raw = vec![];
+            if let Ok(z) = base64::engine::general_purpose::STANDARD.decode(z) {
+                let ok = flate2::read::ZlibDecoder::new(&z[..]).take(6_000_001).read_to_end(&mut raw).is_ok();
+                if ok && (12..=6_000_000).contains(&raw.len()) {
+                    acd_md5 = md5_hex(&raw);
+                    acd_b64 = base64::engine::general_purpose::STANDARD.encode(&raw);
+                }
+            }
+        }
+    }
     let om = hexn(o.get("orig_md5"), 32, true);
     let exact = match o.get("exact") {
         Some(v @ Value::Object(_)) => match sanitize_edits(v) {
@@ -1762,25 +1912,11 @@ pub fn warnings(base: &Files, edits: &Edits) -> R<Vec<String>> {
     };
     chk("car.ini", "BASIC", "TOTALMASS", 0.45, 2.2, "Poids très loin de l'original : la voiture risque de devenir instable.", &mut out);
     for ax in ["FRONT", "REAR"] {
-        chk("suspensions.ini", ax, "SPRING_RATE", 0.25, 4.0, "Ressorts très loin de l'original : la voiture peut rebondir ou devenir instable.", &mut out);
-        for k in ["DAMP_BUMP", "DAMP_REBOUND", "DAMP_FAST_BUMP", "DAMP_FAST_REBOUND"] {
-            chk("suspensions.ini", ax, k, 0.2, 5.0, "Amortisseurs très loin de l'original.", &mut out);
-        }
         chk("tyres.ini", ax, "DY0", 0.6, 1.6, "Grip des pneus très loin de l'original : la voiture ne glissera presque plus, ou plus du tout d'adhérence.", &mut out);
         chk("tyres.ini", ax, "DX0", 0.6, 1.6, "Grip des pneus très loin de l'original.", &mut out);
-        let b = get_value(base, "suspensions.ini", ax, "ROD_LENGTH").and_then(|v| num(&v));
-        let a = get_value(&files, "suspensions.ini", ax, "ROD_LENGTH").and_then(|v| num(&v));
-        if let (Some(nb), Some(na)) = (b, a) {
-            if nb - na > 0.08 {
-                out.push("Voiture abaissée de plus de 8 cm : elle va toucher le sol.".into());
-            }
-        }
-        if let Some(c) = get_value(&files, "suspensions.ini", ax, "STATIC_CAMBER").and_then(|v| num(&v)) {
-            if c < -7.0 || c > 3.0 {
-                out.push("Carrossage au-delà de -7° ou +3° : la voiture perd beaucoup d'adhérence.".into());
-            }
-        }
     }
+    out.extend(crate::limits::warnings(base, &files));
+    out.extend(crate::limits::menu_warnings(base, &files, edits));
     chk("brakes.ini", "DATA", "MAX_TORQUE", 0.3, 3.0, "Freinage très loin de l'original : roues qui bloquent tout de suite ou presque plus de freins.", &mut out);
     chk("engine.ini", "ENGINE_DATA", "LIMITER", 0.5, 1.7, "Régime max très loin de l'original : le moteur peut ne plus avoir de couple à ces régimes.", &mut out);
     chk("drivetrain.ini", "GEARS", "FINAL", 0.5, 2.0, "Rapport final très loin de l'original.", &mut out);

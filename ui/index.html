@@ -575,6 +575,7 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 #main.enter .card,#main.enter .gc,#main.enter .pc{animation:soft .3s ease-out both}
 @keyframes soft{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .card.wide{grid-column:1/-1}
+.cpre{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .secr{margin-left:auto;background:none;border:0;padding:0;color:var(--accent-t);font:inherit;font-weight:600;letter-spacing:0;cursor:pointer;white-space:nowrap}
 .secr:hover{text-decoration:underline;text-underline-offset:3px}
 .chkb,.chk{display:grid;gap:12px;justify-items:start}
@@ -596,6 +597,13 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 .f input{width:100%;background:var(--inset);border:1px solid var(--line);padding:5px 9px;text-align:right;outline:none;font-variant-numeric:tabular-nums;border-radius:6px}
 .f input:focus{border-color:var(--accent)}
 .f.mod input{border-color:color-mix(in srgb,var(--accent) 60%,transparent);color:var(--accent-t)}
+.heatr{display:flex;gap:14px;align-items:center}.heatr input{flex:1;accent-color:var(--accent)}.hv{min-width:52px;text-align:right;font-variant-numeric:tabular-nums}.warnt{color:var(--warn)}
+.heath{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.f .lim{grid-column:1/-1;display:grid;grid-template-columns:minmax(90px,190px) 1fr;gap:12px;align-items:center;margin:-1px 0 3px}
+.f .lim input{padding:0;border:0;height:4px;border-radius:4px;-webkit-appearance:none;appearance:none;cursor:pointer;background:linear-gradient(90deg,var(--warn) var(--a),var(--ok) var(--a),var(--ok) var(--b),var(--warn) var(--b))}
+.f .lim input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--text);border:2px solid var(--panel)}
+.limt{font-size:11px;color:var(--dim)}.limt.l1{color:var(--warn)}.limt.l2{color:var(--danger);font-weight:550}
+.mfit{display:grid;gap:6px;margin-top:10px}.mfit>div{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px;font-size:12px;align-items:baseline}.mfit span{color:var(--muted);font-variant-numeric:tabular-nums}.mfit .to{color:var(--accent-t)}.mfit .to::before{content:"→ "}
 .f .u{color:var(--dim);font-size:11px}
 .f .o{background:none;border:0;color:var(--dim);cursor:pointer;font-size:11px;text-align:right;padding:0;visibility:hidden;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .f.mod .o{visibility:visible;color:var(--muted)}
@@ -1196,15 +1204,95 @@ function camberLinks(f, v) {
   if (mn !== null && x < mn) put("MIN", Math.floor(x * 10) / 10);
   if (mx !== null && x > mx) put("MAX", Math.ceil(x * 10) / 10);
 }
+/* pneus : le reglage vaut pour toutes les gommes, pas seulement celle montee par defaut */
+function tyreLinks(f, v) {
+  if (!f.twins) return;
+  const b = nm(f.base), x = nm(v); if (x === null || b === null) return;
+  for (const [sec, base] of f.twins) {
+    const tb = nm(base); if (tb === null) continue;
+    const n = f.key.toUpperCase() === "PRESSURE_STATIC" ? tb + (x - b) : b ? tb * x / b : tb;
+    if (sameVal(v, f.base) || Math.abs(n - tb) < 1e-9) delIni(f.file, sec, f.key); else setIni(f.file, sec, f.key, String(+n.toPrecision(6)));
+  }
+}
+/* chauffe : part de la glisse transformee en chaleur (FRICTION_K), en % de l'origine */
+const heatNow = () => { const h0 = S.cur.heat?.[0]; if (!h0) return 100; const v = nm(getIni(h0.file, h0.sec, "FRICTION_K") ?? h0.base); return Math.round(v / nm(h0.base) * 100); };
+const setHeat = p => { for (const x of S.cur.heat) if (p === 100) delIni(x.file, x.sec, "FRICTION_K"); else setIni(x.file, x.sec, "FRICTION_K", String(+(nm(x.base) * p / 100).toPrecision(5))); };
+// plus de puissance = plus de glisse a encaisser : la chauffe baisse d'autant, jamais sous la moitie
+const heatFor = () => { const cs = S.cur.curve && curveStats(); const r = cs && cs.base.hp[0] ? cs.cur.hp[0] / cs.base.hp[0] : 1; return { r, p: Math.max(50, Math.min(100, Math.round(100 / r / 5) * 5)) }; };
+function heatCard() {
+  if (!S.cur.heat?.length) return null;
+  const rng = h("input", { type: "range", min: 40, max: 130, step: 5, value: heatNow(), "aria-label": "Chauffe des pneus" }), val = h("b", { class: "hv" }), msg = h("p", { class: "note", style: "margin:10px 0 0" }), chips = h("div", { class: "btnrow", style: "margin-top:10px" });
+  const draw = () => {
+    const p = heatNow(), a = heatFor(); rng.value = p; val.textContent = p + " %";
+    msg.className = "note" + (p < 50 || p > 110 ? " warnt" : "");
+    msg.textContent = p < 50 ? "Très bas : les pneus restent froids et accrochent moins." : p > 110 ? "Les pneus vont surchauffer plus vite que d'origine." : a.r > 1.15 && p > a.p + 4 ? `Avec ${Math.round((a.r - 1) * 100)} % de puissance en plus, les pneus chauffent trop vite. Conseillé : ${a.p} %.` : p === 100 ? "D'origine." : `${100 - p} % de chaleur en moins quand ça glisse. Le grip à la bonne température ne change pas.`;
+    chips.replaceChildren(h("button", { class: "chipb", onclick: () => set(100) }, "Origine"), h("button", { class: "chipb", onclick: () => set(80) }, "Un peu moins"),
+      ...(a.p < 100 ? [h("button", { class: "chipb", id: "heatAuto", onclick: () => set(a.p) }, `Adapter à la puissance (${a.p} %)`)] : []));
+  };
+  const set = p => { setHeat(p); draw(); renderFooter(); renderTabsDot(); if (window.__fillInfo) window.__fillInfo(); };
+  rng.addEventListener("input", () => set(+rng.value));
+  window.__drawHeat = draw; draw();
+  return h("div", { class: "card", id: "heatCard" }, h("h3", null, "Pneus · chauffe", helpIcon("Quand un pneu glisse, il chauffe ; trop chaud, il perd du grip et glisse encore plus. Avec plus de puissance, ça s'emballe.\n\nCe réglage baisse la chaleur créée par la glisse, sur toutes les gommes de la voiture, comme un pneu prévu pour plus de chevaux. Il n'ajoute pas de grip."), secBtn("heat")),
+    h("div", { class: "body", style: "padding:14px" }, h("div", { class: "heatr" }, rng, val), chips, msg));
+}
+/* limites propres a la voiture : [mini, conseille bas, conseille haut, maxi], calculees sur ses fichiers d'origine */
+const showNum = x => { const v = Math.abs(x) >= 1000 ? Math.round(x) : Math.round(x * 1e5) / 1e5; return Math.abs(v) >= 1000 ? fmt(v) : String(v).replace(".", ","); };
+function limitBar(f, inp) {
+  if (!f.lim) return null;
+  const [mn, lo, hi, mx] = f.lim, base = nm(f.base), pc = x => Math.round((x - mn) / (mx - mn) * 1000) / 10;
+  const st = Math.min(stepFor(base || (mx - mn)), (mx - mn) / 40), d = decimals(st);
+  const rng = h("input", { type: "range", min: 0, max: 200, step: 1, "aria-label": f.label, style: `--a:${pc(lo)}%;--b:${pc(hi)}%` });
+  const msg = h("span", { class: "limt" });
+  rng.addEventListener("input", () => {
+    const t = +rng.value / 200; let v = mn + (mx - mn) * t;
+    // cran sur la valeur d'origine
+    if (base !== null && Math.abs(v - base) < (mx - mn) / 90) inp.value = f.base; else inp.value = String(+v.toFixed(d));
+    inp.dispatchEvent(new Event("input"));
+  });
+  const draw = () => {
+    const v = nm(inp.value); if (v === null) return;
+    if (document.activeElement !== rng) rng.value = Math.max(0, Math.min(200, (v - mn) / (mx - mn) * 200));
+    const e = Math.abs(mx - mn) * 1e-6, same = sameVal(inp.value, f.base);
+    const lvl = same ? 0 : v > mx + e || v < mn - e ? 2 : v > hi + e || v < lo - e ? 1 : 0, up = v > hi;
+    msg.className = "limt" + (lvl ? " l" + lvl : "");
+    msg.textContent = lvl === 2 ? `${up ? "Beaucoup trop haut" : "Beaucoup trop bas"} : ${up ? f.high : f.low}. Conseillé ${showNum(lo)} à ${showNum(hi)}` : lvl === 1 ? `${up ? "Un peu haut" : "Un peu bas"}. Conseillé ${showNum(lo)} à ${showNum(hi)}` : `Conseillé ${showNum(lo)} à ${showNum(hi)}`;
+  };
+  return { el: h("div", { class: "lim" }, rng, msg), draw };
+}
+/* menu de reglages du jeu : ses limites viennent du mod et sont parfois demesurees */
+function menuCard() {
+  if (!setupFile()) return null;
+  const box = h("div", { class: "body", style: "padding:14px" }, h("p", { class: "note", style: "margin:0" }, "Lecture du menu…")), id = S.cur.id;
+  const u = (x, r) => `${showNum(x[0])} à ${showNum(x[1])}${r.unit ? " " + r.unit : ""}`;
+  const load = async () => {
+    let rows; try { rows = (await api("menu_fit", { id, edits: S.edits })).rows; } catch (e) { return box.replaceChildren(h("p", { class: "note", style: "margin:0" }, e.message)); }
+    if (S.cur?.id !== id) return;
+    const bad = rows.filter(r => r.state !== "ok"), todo = bad.filter(r => !r.done);
+    if (!rows.length) return box.replaceChildren(h("p", { class: "note", style: "margin:0" }, "Ce mod ne propose pas de réglage de suspension dans le jeu."));
+    const fit = () => {
+      for (const r of todo) for (const s of r.secs) { setIni(r.file, s, "MIN", r.min); setIni(r.file, s, "MAX", r.max); }
+      const pane = $("#pane"), top = pane?.scrollTop || 0; renderMain(); if ($("#pane")) $("#pane").scrollTop = top;
+      toast("Menu adapté. « Appliquer à la voiture » pour l'écrire dans le jeu.");
+    };
+    box.replaceChildren(...[
+      h("p", { class: "note", style: "margin:0" }, todo.length ? `${todo.length} réglage${todo.length > 1 ? "s vont" : " va"} trop loin pour cette voiture :` : bad.length ? "Le menu est adapté à cette voiture." : `Les ${rows.length} réglages du menu ont déjà des limites correctes.`),
+      bad.length ? h("div", { class: "mfit" }, bad.map(r => h("div", null, h("b", null, r.name), h("span", null, r.done ? h("s", null, u(r.from, r)) : u(r.now, r)), h("span", { class: "to" }, u(r.to, r))))) : null,
+      todo.length ? h("button", { class: "btn primary", id: "menuFit", style: "margin-top:12px", onclick: fit }, "Adapter à la voiture") : null,
+    ].filter(Boolean));
+  };
+  load();
+  return h("div", { class: "card", id: "menuCard" }, h("h3", null, "Menu de réglages du jeu", helpIcon("Dans le jeu, chaque réglage du menu de la voiture a un minimum et un maximum choisis par l'auteur du mod. Sur certains mods ils vont beaucoup trop loin et la voiture devient folle.\n\nL'app part des vraies valeurs de la voiture et resserre ce qui dépasse. Elle n'élargit jamais, sauf pour contenir une valeur que tu as changée ici.\n\nAprès ça, dans le jeu, repars du réglage par défaut : un ancien réglage enregistré peut être décalé. En ligne, tout le monde doit avoir la même version de la voiture."), secBtn("menu")), box);
+}
 function fieldRow(f) {
   const row = h("div", { class: "f" }), inp = h("input", { type: "text", value: getIni(f.file, f.sec, f.key) ?? f.base, spellcheck: "false", inputmode: "decimal" });
   fieldInputs.set(key3(f.file, f.sec.toUpperCase(), f.key.toUpperCase()), inp);
   const orig = h("button", { class: "o", title: "Revenir à la valeur d'origine" }, "↺ " + f.base);
-  const refresh = () => row.classList.toggle("mod", !sameVal(inp.value, f.base));
+  const lim = limitBar(f, inp);
+  const refresh = () => { row.classList.toggle("mod", !sameVal(inp.value, f.base)); lim?.draw(); };
   const commit = () => {
     const v = inp.value.trim();
     if (v === "" || sameVal(v, f.base)) delIniAny(f); else setIniAny(f, v);
-    camberLinks(f, v === "" ? f.base : v);
+    camberLinks(f, v === "" ? f.base : v); tyreLinks(f, v === "" ? f.base : v);
     refresh(); renderStats(); renderFooter(); renderTabsDot();
   };
   inp.addEventListener("refresh", refresh);
@@ -1218,6 +1306,7 @@ function fieldRow(f) {
   });
   orig.addEventListener("click", () => { inp.value = f.base; commit(); });
   row.append(h("div", { class: "fcell" }, h("label", { title: `${f.file} [${f.sec}] ${f.key}` }, f.label), helpIcon(f.help)), inp, h("span", { class: "u" }, f.unit || ""), orig);
+  if (lim) row.append(lim.el);
   row.dataset.l = (f.label + " " + f.key + " " + f.sec).toLowerCase();
   refresh(); return row;
 }
@@ -1236,6 +1325,11 @@ function buildTune(pane) {
   const tc = turboCard(); if (tc) grid.append(tc);
   if (d.curve) grid.append(powerCard());
   for (const g of d.groups) grid.append(h("div", { class: "card", "data-g": 1 }, h("h3", null, g.name, helpIcon(g.help), secBtn("g" + d.groups.indexOf(g))), h("div", { class: "body" }, g.fields.map(fieldRow))));
+  // juste apres les suspensions
+  const hc = heatCard(), tg = [...grid.querySelectorAll(".card[data-g]")][d.groups.findIndex(g => g.fields.some(f => f.file.toLowerCase() === "tyres.ini"))];
+  if (hc) { if (tg) tg.before(hc); else grid.append(hc); }
+  const mc = menuCard(), cards = [...grid.querySelectorAll(".card[data-g]")], at = d.groups.findLastIndex(g => g.fields.some(f => f.file.toLowerCase() === "suspensions.ini"));
+  if (mc) { if (at >= 0) cards[at].after(mc); else grid.append(mc); }
   if (!d.groups.length && !d.curve) grid.append(h("div", { class: "empty" }, "Aucun réglage rapide trouvé : utilise l'onglet Avancé."));
   pane.append(tools, grid);
   if (S.tq) tools.firstChild.dispatchEvent(new Event("input"));
@@ -1263,6 +1357,9 @@ function powerCard() {
         h("div", { class: "big" }, fmt(cs.base.hp[0]), h("span", null, "ch")), mod && h("span", { class: "arrow" }, "→"), mod && h("div", { class: "big new" }, fmt(cs.cur.hp[0]), h("span", null, "ch")))),
       h("div", { style: "margin-top:10px" }, h("div", { class: "lbl" }, "Couple max"), h("div", { class: "line" },
         h("div", { style: "font-size:19px;font-weight:300" }, fmt(cs.base.tq[0]) + " Nm"), mod && h("span", { class: "arrow" }, "→"), mod && h("div", { class: "new", style: "font-size:19px;font-weight:300" }, fmt(cs.cur.tq[0]) + " Nm"))));
+    const a = heatFor();
+    if (S.cur.heat?.length && a.r > 1.15 && heatNow() > a.p + 4) info.append(h("div", { class: "heath" }, h("span", { class: "note" }, "Les pneus vont chauffer trop vite."), h("button", { class: "chipb", id: "heatFix", onclick: () => { setHeat(a.p); window.__drawHeat?.(); fillInfo(); renderFooter(); renderTabsDot(); toast(`Chauffe des pneus à ${a.p} %, adaptée à la puissance.`); } }, "Adapter les pneus")));
+    window.__drawHeat?.();
   }
   window.__fillInfo = fillInfo; setTimeout(fillInfo, 0);
   return h("div", { class: "card wide", id: "powerCard" }, h("h3", null, "Puissance · courbe de couple", helpIcon("Couple (en couleur) et puissance (trait clair) à chaque régime. Le curseur multiplie toute la courbe : 110 % = 10 % de puissance en plus partout. Puissance estimée au moteur.")),
@@ -1452,11 +1549,14 @@ function sections() {
   if (c) add("turbo", "Turbo", (f, s, k) => isFile(f, "engine.ini") && (/^TURBO_\d+$/.test(s) || (s === "ACT_BOOST_GEAR" && !c.orig_turbo)));
   // changer de transmission adapte aussi le differentiel et les barres : ils repartent avec
   add("drive", "Transmission (roues motrices)", (f, s, k) => (isFile(f, "drivetrain.ini") && ((s === "TRACTION" && k === "TYPE") || s === "AWD" || (type && s === "DIFFERENTIAL"))) || (type && isFile(f, "suspensions.ini") && s === "ARB"));
-   S.cur.groups.forEach((g, i) => {
+   add("heat", "Pneus · chauffe", (f, s, k) => isFile(f, "tyres.ini") && s.startsWith("THERMAL_") && k === "FRICTION_K");
+  add("menu", "Menu de réglages du jeu", (f, s, k) => isFile(f, "setup.ini") && (k === "MIN" || k === "MAX") && /^(SPRING_RATE|ROD_LENGTH|ARB|DAMP|PACKER|CAMBER|TOE_OUT|BUMP_STOP)/.test(s));
+  S.cur.groups.forEach((g, i) => {
     const keys = new Set(g.fields.map(x => (x.file + "|" + x.sec + "|" + x.key).toUpperCase()));
     // la plage de carrossage du jeu suit le carrossage de base, a droite comme a gauche
     for (const x of g.fields) {
       const sec = x.sec.toUpperCase();
+      for (const [ts] of x.twins || []) keys.add((x.file + "|" + ts + "|" + x.key).toUpperCase());
       if (CAMBER_PAIR[sec]) keys.add((x.file + "|" + CAMBER_PAIR[sec] + "|" + x.key).toUpperCase());
       if (x.key.toUpperCase() === "STATIC_CAMBER") for (const m of ["MIN", "MAX"]) for (const w of sec === "FRONT" ? ["LF", "RF"] : ["LR", "RR"]) keys.add(`SETUP.INI|CAMBER_${w}|${m}`);
     }
@@ -1674,23 +1774,39 @@ async function doGuided(g) {
 }
 
 /* ---------- presets (sauver, charger, partager) ---------- */
+/* preset en cours sur chaque voiture : celui qu'on vient de charger ou de sauvegarder */
+const curPreset = () => { const n = PREFS.lastPreset?.[S.cur?.id]; return n ? S.presets.find(p => p.name === n && isMineCar(p)) : null; };
+function setCurPreset(name) { if (!S.cur) return; const m = { ...(PREFS.lastPreset || {}) }; if (name) m[S.cur.id] = name; else delete m[S.cur.id]; PREFS.lastPreset = m; savePrefs(); }
+async function savePresetAs(name, description, mode, overwrite = true) {
+  const r = await api("preset_save", { name, description, mode, overwrite, edits: S.edits, id: S.cur.id });
+  S.presets = r.presets; setCurPreset(r.saved);
+  if (r.notes?.length) toast(r.notes[0], true);
+  if (r.matches_applied === false) toast("Ce preset ne correspond pas à ce qui est appliqué sur la voiture : applique-le aussi chez toi pour avoir le même fichier que tes potes.", true);
+  renderMain(); return r.saved;
+}
+async function updatePreset(p) {
+  if (!nEdits()) return toast("Aucun réglage modifié à enregistrer.", true);
+  try { await savePresetAs(p.name, p.description || "", p.mode); toast(`Preset « ${p.name} » mis à jour`); } catch (e) { toast(e.message, true); }
+}
 function buildPresets(pane) {
+  const cp = curPreset();
   const nameIn = h("input", { type: "text", placeholder: "Nom du preset (ex : Drift, Grip max…)" });
   const descIn = h("input", { type: "text", placeholder: "Description (facultatif)", style: "width:260px" });
   const modeSel = h("select", null, h("option", { value: "relative" }, "Adaptable (recommandé)"), h("option", { value: "exact" }, "Valeurs exactes"));
   const save = async () => {
-    try {
-      const r = await api("preset_save", { name: nameIn.value, description: descIn.value, mode: modeSel.value, edits: S.edits, id: S.cur.id });
-      S.presets = r.presets; toast(`Preset « ${r.saved} » sauvegardé`); if (r.notes?.length) toast(r.notes[0], true);
-      if (r.matches_applied === false) toast("Ce preset ne correspond pas à ce qui est appliqué sur la voiture : applique-le aussi chez toi pour avoir le même fichier que tes potes.", true);
-      renderMain();
-    } catch (e) { toast(e.message, true); }
+    const n = nameIn.value.trim(), old = S.presets.find(p => p.name.toLowerCase() === n.toLowerCase());
+    // meme nom = on remplace, mais jamais sans le dire
+    if (old && !await confirmBox("Remplacer le preset", `« ${old.name} » existe déjà${isMineCar(old) ? "" : " (créé sur " + (old.source_name || old.source || "une autre voiture") + ")"}. Le remplacer par tes réglages actuels ?`, "Remplacer")) return;
+    try { toast(`Preset « ${await savePresetAs(old ? old.name : n, descIn.value || (old ? old.description || "" : ""), modeSel.value, !!old)} » sauvegardé`); } catch (e) { toast(e.message, true); }
   };
   nameIn.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
   pane.append(
     h("div", { class: "card", style: "margin-bottom:16px" }, h("h3", null, "Sauvegarder les réglages actuels", helpIcon("« Adaptable » enregistre des pourcentages : le preset marche aussi sur d'autres voitures. « Valeurs exactes » garde les chiffres : seulement pour cette voiture.")),
-      h("div", { class: "body", style: "padding:14px" }, h("div", { class: "saveform", style: "margin:0;flex-wrap:wrap" }, nameIn, descIn, modeSel,
-        h("button", { class: "btn primary", disabled: !nEdits(), onclick: save }, "Sauvegarder"),
+      h("div", { class: "body", style: "padding:14px" },
+        cp && h("div", { class: "cpre" }, h("div", null, "Preset en cours : ", h("b", null, cp.name)), h("button", { class: "btn primary", id: "presetUpd", disabled: !nEdits(), onclick: () => updatePreset(cp) }, `Mettre à jour « ${cp.name} »`)),
+        cp && h("div", { class: "note", style: "margin:12px 0 8px" }, "Ou en faire un nouveau :"),
+        h("div", { class: "saveform", style: "margin:0;flex-wrap:wrap" }, nameIn, descIn, modeSel,
+        h("button", { class: "btn" + (cp ? "" : " primary"), disabled: !nEdits(), onclick: save }, cp ? "Enregistrer comme nouveau" : "Sauvegarder"),
         !nEdits() && h("span", { class: "note", style: "align-self:center" }, "Aucun réglage modifié pour l'instant")))),
     h("div", { class: "rowtools" }, h("button", { class: "btn", onclick: importBox }, "Importer…"), h("button", { class: "btn", onclick: exportTunedBox }, "Exporter une voiture tunée…"),
       S.presets.length > 0 && h("button", { class: "btn ghost", onclick: presetManager }, "Gérer les presets"),
@@ -1705,6 +1821,7 @@ function presetCard(p) {
     h("small", { class: "tpl" }, `${p.count} réglage${p.count > 1 ? "s" : ""} · ${p.mode === "exact" ? "valeurs exactes" : "adaptable"}` + (!isMineCar(p) && (p.source_name || p.source) ? " · créé sur " + (p.source_name || p.source) : "") + (p.created ? " · " + p.created : "")),
     h("div", { class: "a" }, h("button", { class: "btn primary", onclick: () => loadPreset(p, p.mode === "relative" ? lv.value : "normal") }, "Charger"),
       p.mode === "relative" && lv,
+      isMineCar(p) && h("button", { class: "btn ghost", disabled: !nEdits(), title: "Remplace ce preset par tes réglages actuels", onclick: async () => { if (curPreset()?.name === p.name || await confirmBox("Remplacer le preset", `« ${p.name} » est remplacé par tes réglages actuels sur ${S.cur.name}.`, "Remplacer")) updatePreset(p); } }, "Remplacer"),
       h("button", { class: "btn ghost", onclick: () => exportBox([p.name]) }, "Exporter"),
       h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer le preset", `Supprimer « ${p.name} » ?`, "Supprimer")) { S.presets = (await api("preset_delete", { name: p.name })).presets; renderMain(); } } }, "Supprimer")));
 }
@@ -1767,7 +1884,7 @@ async function loadPreset(p, level = "normal") {
       if (!await modal({ title: `Preset « ${p.name} » · copie exacte`, wide: true, scroll: true,
         body: [h("div", { class: "okbox", style: "margin-top:0" }, h("b", null, "Copie exacte"), h("p", { style: "margin:4px 0 0" }, `Même voiture, même version : même fichier que l'auteur${r.code ? " (code " + r.code + ")" : ""}. Tes réglages actuels sur cette voiture sont remplacés.`)), stepTable(r.changes), warnBox(r.warnings)],
         actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Charger", kind: "primary", value: true }] })) return;
-      S.edits = normEdits(r.edits); recomputeCurve(); renderMain(); return toast(`Preset « ${p.name} » chargé : clique sur « Appliquer à la voiture »`);
+      S.edits = normEdits(r.edits); setCurPreset(p.name); recomputeCurve(); renderMain(); return toast(`Preset « ${p.name} » chargé : clique sur « Appliquer à la voiture »`);
     }
     if (r.blocked) return void await modal({ title: "Preset incompatible", wide: true,
       body: [h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Impossible de le charger ici"), h("p", { style: "margin:6px 0 0" }, r.compat.msg))],
@@ -1780,7 +1897,7 @@ async function loadPreset(p, level = "normal") {
       body: [h("p", null, `${r.changes.length} réglage${r.changes.length > 1 ? "s" : ""} vont changer sur ${S.cur.name} :`), stepTable(r.changes), r.compat?.msg ? h("div", { class: "warnbox" }, h("b", null, "Info"), h("p", { style: "margin:4px 0 0" }, r.compat.msg)) : null, warnBox(r.warnings), skippedBox(r.skipped)], actions });
     if (!ok) return;
     if (ok === "replace") r = await api("preset_load", { name: p.name, id: S.cur.id, edits: S.edits, level, replace: true });
-    S.edits = normEdits(r.edits); recomputeCurve(); renderMain(); toast(`Preset « ${p.name} » chargé : clique sur « Appliquer à la voiture »`);
+    S.edits = normEdits(r.edits); if (isMineCar(p)) setCurPreset(p.name); recomputeCurve(); renderMain(); toast(`Preset « ${p.name} » chargé : clique sur « Appliquer à la voiture »`);
   } catch (e) { toast(e.message, true); }
 }
 async function deleteAllPresets() {
@@ -1893,7 +2010,7 @@ async function installPresetDialog(name) {
     if (r.acd) {
       try {
         const x = await api("preset_install_acd", { name, id: S.cur.id });
-        S.edits = normEdits(r.edits); S.saved = JSON.stringify(S.edits); S.cur.code = x.code || ""; applyRow(x.row); recomputeCurve(); S.tab = "tune"; renderMain();
+        setCurPreset(name); S.edits = normEdits(r.edits); S.saved = JSON.stringify(S.edits); S.cur.code = x.code || ""; applyRow(x.row); recomputeCurve(); S.tab = "tune"; renderMain();
         await modal({ title: x.same ? "Installé, identique à l'auteur" : "Installé, mais différent",
           body: [h("div", { class: x.same ? "okbox" : "warnbox bad", style: "margin-top:0" }, h("b", null, "Code " + x.code), h("p", { style: "margin:4px 0 0" }, x.same ? "Même fichier que l'auteur : si son serveur l'a aussi, vous pouvez rouler ensemble." : "Le fichier obtenu n'est pas celui de l'auteur."))].concat(x.sync ? [h("p", { class: "note", style: "margin-top:10px" }, x.sync)] : []),
           actions: [{ label: "OK", kind: "primary", value: true }] });
@@ -1901,6 +2018,7 @@ async function installPresetDialog(name) {
       return;
     }
     if (ok === "replace") r = await api("preset_load", { name, id: S.cur.id, edits: S.edits, level: lvl, replace: true });
+    if (!other) setCurPreset(name);
     S.edits = normEdits(r.edits); recomputeCurve(); S.tab = "tune"; renderMain();
     const md5 = await doApply(true);
     if (md5 && p.result_md5 && !other) {
@@ -2009,7 +2127,7 @@ async function doReset() {
   return resetNow();
 }
 async function resetNow() {
-  try { const r = await api("reset", { id: S.cur.id }); applyRow(r.row); frResync(); toast("Voiture remise d'origine" + (r.sync ? " · " + r.sync : "")); await openCar(S.cur.id, true); return ""; } catch (e) { toast(e.message, true); }
+  try { const r = await api("reset", { id: S.cur.id }); applyRow(r.row); setCurPreset(""); frResync(); toast("Voiture remise d'origine" + (r.sync ? " · " + r.sync : "")); await openCar(S.cur.id, true); return ""; } catch (e) { toast(e.message, true); }
 }
 function toggleMode() { return S.online ? doSolo() : doOnline(); }
 function setMode(r) { S.cars = r.cars; S.online = r.online; S.stash = r.stash; renderList(); }
@@ -2248,12 +2366,36 @@ async function checkUpdate(manual) {
   if (r.error) { setVerState("Mises à jour"); if (manual) toast("Vérification impossible : " + r.error, true); return; }
   if (!r.available) { setVerState("À jour"); if (manual) toast("Tu as la dernière version (v" + r.current + ")"); return; }
   setVerState("v" + r.release.version + " dispo", true);
-  if (!manual && PREFS.skipUpdate === r.release.version) return;
+  if (r.required) return forceUpdate(r);
+  if (!manual && (PREFS.skipUpdate === r.release.version || PREFS.autoUpdate === false)) return;
   offerUpdate(r);
 }
 function notesBlock(list) {
   return h("div", null, list.map(x => h("div", { class: "rel" }, h("div", { class: "rh" }, h("b", null, "v" + x.version), x.date ? h("span", { class: "tpl" }, x.date) : null),
     x.notes ? h("div", { class: "notes" }, x.notes) : h("div", { class: "note" }, "Pas de notes pour cette version."))));
+}
+/* mise a jour obligatoire : telechargee, installee et relancee sans rien demander.
+   Si elle echoue (pas de reseau, dossier protege), l'app reste utilisable et reessaie au prochain demarrage. */
+function forceUpdate(r) {
+  const v = r.release.version;
+  if (document.querySelector(".ov.force")) return;
+  if (dirty()) { toast("Mise à jour obligatoire v" + v + " : applique ou annule tes changements, elle s'installe juste après.", true); clearTimeout(S.updT); S.updT = setTimeout(() => forceUpdate(r), 20000); return; }
+  const msg = h("p", { class: "note", style: "margin:0" }), bar = h("div", { class: "skel", style: "height:6px;border-radius:6px;margin:6px 0 12px" }), foot = h("div", { class: "btnrow", style: "margin-top:14px;justify-content:flex-end" });
+  const scr = h("div", { class: "ov force" }, h("div", { class: "md", style: "min-width:min(460px,90vw)", role: "dialog", "aria-modal": "true" }, h("h4", null, "Mise à jour obligatoire · v" + v),
+    h("div", { class: "mb" }, bar, msg, foot)));
+  const ask = t => {
+    bar.style.display = "none"; msg.textContent = t;
+    foot.replaceChildren(h("button", { class: "btn ghost", onclick: () => scr.remove() }, "Continuer sans pour l'instant"), h("button", { class: "btn primary", onclick: go }, "Réessayer"));
+  };
+  const go = async () => {
+    bar.style.display = ""; foot.replaceChildren(); msg.textContent = "Téléchargement et vérification. L'app redémarre toute seule. Tes voitures, presets et réglages sont conservés.";
+    PREFS.updTry = v; savePrefs();
+    try { await api("update_install", { tag: r.release.tag }); msg.textContent = "Installée. Redémarrage…"; }
+    catch (e) { PREFS.updTry = ""; savePrefs(); ask("Impossible de l'installer : " + e.message + ". Nouvel essai au prochain démarrage."); }
+  };
+  document.body.append(scr);
+  // deja tentee et toujours sur l'ancienne version : on ne redemarre pas en boucle
+  if (PREFS.updTry === v) ask("La mise à jour n'est pas passée la dernière fois. Ferme les autres fenêtres d'AC Car Tuner et réessaie."); else go();
 }
 async function offerUpdate(r) {
   const v = await modal({ title: "Mise à jour disponible", wide: true, scroll: true, body: [
@@ -2339,7 +2481,7 @@ async function showSettings() {
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.confirmApply, onchange: e => { PREFS.confirmApply = e.target.checked; savePrefs(); } }), "Demander confirmation avant d'appliquer"),
     h("h5", null, "Mises à jour"),
     h("div", { class: "rw" }, h("span", null, "Version installée"), h("b", null, "v" + APPV)),
-    h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.autoUpdate !== false, onchange: e => { PREFS.autoUpdate = e.target.checked; savePrefs(); } }), "Vérifier à chaque démarrage"),
+    h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.autoUpdate !== false, onchange: e => { PREFS.autoUpdate = e.target.checked; savePrefs(); } }), "Proposer les mises à jour au démarrage (les obligatoires s'installent toujours)"),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.news !== false, onchange: e => { PREFS.news = e.target.checked; savePrefs(); } }), "Montrer les nouveautés après une mise à jour"),
     h("div", { class: "rw" }, h("button", { class: "btn", onclick: closeThen(() => checkUpdate(true)) }, "Rechercher maintenant"), h("button", { class: "btn ghost", onclick: closeThen(showVersions) }, "Autres versions")),
     h("h5", null, "Serveur privé"),
@@ -2725,7 +2867,7 @@ function renderFriends(m) {
     h("button", { class: "btn primary", onclick: () => checkUpdate(true) }, "Mettre à jour"))));
   if (FR.st?.logged && FR.maint !== null && !FR.me?.admin) return m.replaceChildren(frMaintEl());
   if (!FR.st || (FR.st.logged && !FR.loaded)) { m.replaceChildren(frSkeleton()); return; }
-  if (!FR.st.logged) { FR.authEl ||= frAuthBox(); return m.replaceChildren(FR.authEl); }
+  if (!FR.st.logged) { FR.authEl ||= frAuthBox(); if (m.children.length !== 1 || m.firstElementChild !== FR.authEl) m.replaceChildren(FR.authEl); return; } // deja la : la remettre ferait perdre le clic et le curseur
   FR.authEl = null;
   if (FR.maint !== null && !FR.me?.admin) return m.replaceChildren(frMaintEl());
   const offb = FR.offline ? h("div", { class: "offb" }, h("b", null, "Serveur d'amis injoignable."),
@@ -3101,6 +3243,8 @@ function frAuthBox() {
       if (mode !== "login" && pw.value !== pw2.value) return toast("Les deux mots de passe sont différents.", true);
       try {
         const r = await api("fr_auth", { mode, name: name.value, password: pw.value, code: code.value });
+        // une verification partie avant la connexion repond « pas connecte » : la laisser finir avant de relire l'etat
+        while (FR.refreshing) await FR.refreshing.catch(() => { });
         FR.st = await api("fr_status");
         if (r.recovery_code) await showRecoveryCode(r.recovery_code);
         FR.me = r; FR.authEl = null; FR.synced = false;
@@ -3121,7 +3265,7 @@ function frAuthBox() {
         h("button", { class: "btn primary", onclick: go }, { login: "Se connecter", register: "Créer mon compte", recover: "Changer le mot de passe" }[mode]),
         mode === "login" ? [sw("register", "Créer un compte"), sw("recover", "Mot de passe oublié ?")] : sw("login", "J'ai déjà un compte")),
     ));
-    setTimeout(() => name.focus(), 50);
+    setTimeout(() => { if (!box.contains(document.activeElement)) name.focus(); }, 50);
   };
   draw(); return box;
 }
@@ -3515,7 +3659,7 @@ async function frSendPresets(target, names, msg) {
   let n = 0;
   for (const name of names) {
     try {
-      const ex = await api("preset_export", { names: [name] });
+      const ex = await api("preset_export", { names: [name], share: true });
       const body = { kind: "preset", preset: JSON.parse(ex.text), nonce: crypto.randomUUID() };
       const r = target.to ? await frCall("POST", "/v1/messages/send", { to: target.to, ...body }) : await frCall("POST", "/v1/groups/send", { id: target.group.id, ...body });
       if (r) n++;
@@ -3910,7 +4054,7 @@ async function init() {
   if (firstRun) await showIntro();
   else if (S.version && PREFS.seenVersion !== S.version && PREFS.news !== false) await showNews(S.news, PREFS.seenVersion, S.version);
   if (S.version && PREFS.seenVersion !== S.version) { PREFS.seenVersion = S.version; savePrefs(); }
-  if (PREFS.autoUpdate !== false) setTimeout(() => checkUpdate(false), 1200);
+  setTimeout(() => checkUpdate(false), 600);
   setTimeout(() => frRefresh(), 1500);
 }
 function applyInit(d) {
