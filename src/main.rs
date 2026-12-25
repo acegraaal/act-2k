@@ -207,7 +207,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             let key = b.get("key").and_then(|v| v.as_str()).unwrap_or("");
             let mode = b.get("mode").and_then(|v| v.as_str()).unwrap_or("");
             let folder = match Some(mode) {
-                Some("install") | Some("replace") => None,
+                Some("install") | Some("replace") | Some("sound") => None,
                 Some("folder") => {
                     let d = PathBuf::from(b.get("folder").and_then(|v| v.as_str()).unwrap_or(""));
                     if !d.is_dir() {
@@ -220,7 +220,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                     None => return Ok(json!({"cancelled": true})),
                 },
             };
-            return friends::place_received(&root, &ac, key, folder, mode == "replace").map_err(E);
+            return friends::place_received(&root, &ac, key, folder, mode).map_err(E);
         }
         "pick_dir" => {
             return Ok(match platform::pick_folder("Choisis un dossier") {
@@ -311,7 +311,9 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             if to.is_empty() {
                 return Err(E("choisis au moins une personne".into()));
             }
-            return Ok(friends::send_car(root, to, g("car_id"), name, dir));
+            // son : "" = sans, "avec" = joint a la voiture, "seul" = juste le son
+            let son = match g("sound").as_str() { "seul" => friends::Son::Seul, "avec" => friends::Son::Avec, _ => friends::Son::Sans };
+            return Ok(friends::send_car(root, to, g("car_id"), name, dir, son));
         }
         "fr_receive" => {
             let t = b.get("transfer").cloned().unwrap_or(json!({}));
@@ -332,6 +334,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                     friends::Dest::Folder(d)
                 }
                 Some("ask") => friends::Dest::Ask,
+                Some("sound") => friends::Dest::Sound,
                 _ => friends::Dest::Install,
             };
             let r = friends::receive_car(root, ac, t, dest);
@@ -449,6 +452,8 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "fx_info" => s.api_fx_info(b),
         "menu_fit" => s.api_menu_fit(b),
         "smoke" => s.api_smoke(b),
+        "presets_auto" => s.api_presets_auto(b),
+        "preset_back" => s.api_preset_back(b),
         "sound" => s.api_sound(b),
         "sound_set" => s.api_sound_set(b),
         "sound_cars" => s.api_sound_cars(b),
@@ -458,7 +463,6 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "studio" => s.api_studio(b),
         "livery_delete" => s.api_livery_delete(b),
         "prefs" => s.api_prefs(b),
-        "tuned" => s.api_tuned(b),
         "server_pack" => s.api_server_pack(b),
         "server_status" => s.api_server_status(b),
         _ => Err(E("__404".into())),

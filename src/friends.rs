@@ -703,10 +703,19 @@ fn sha_file(p: &Path) -> std::io::Result<String> {
     Ok(format!("{:x}", h.finalize()))
 }
 
+/// Son mis par l'app : laisse de cote, joint a la voiture, ou envoye tout seul
+#[derive(Clone, Copy, PartialEq)]
+pub enum Son {
+    Sans,
+    Avec,
+    Seul,
+}
+/// Fin du nom d'un envoi qui ne contient que le son
+pub const SON_SEUL: &str = " · son";
 /// Zip d'une voiture : dossier <id>/ avec seulement les fichiers d'une voiture AC.
 /// Zippe la voiture D'ORIGINE : si tes reglages sont appliques, on remet a leur place le data.acd
 /// et le dossier data d'origine (mis de cote par l'app), jamais la version tunee.
-fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u64, String> {
+fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path, avec: Son) -> Result<u64, String> {
     use std::io::Write;
     let backups = root.join("backups");
     let marked = dir.join("data").join(crate::car::MARKER).is_file();
@@ -731,8 +740,8 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
     let mut guard = Temps(vec![]);
     let temps = &mut guard.0;
     let mut files: Vec<(String, PathBuf)> = vec![];
-    let mut stack = vec![dir.to_path_buf()];
-    let son = crate::sound::to_send(root, dir);
+    let mut stack = if avec == Son::Seul { vec![] } else { vec![dir.to_path_buf()] };
+    let son = crate::sound::to_send(root, dir).filter(|_| avec != Son::Seul);
     while let Some(d) = stack.pop() {
         for e in std::fs::read_dir(&d).map_err(|e| e.to_string())?.flatten() {
             let ft = e.file_type().map_err(|e| e.to_string())?;
@@ -773,10 +782,20 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
         files.extend(b.map(|p| (format!("sfx/{id}.bank"), p)));
         files.extend(g.map(|p| ("sfx/GUIDs.txt".to_string(), p)));
     }
-    if let Some(a) = orig_acd {
+    // ton son a part : l'original reste a sa place, et ton pote peut y revenir
+    if avec != Son::Sans {
+        let t = tmp_file("son");
+        temps.push(t.clone());
+        let l = crate::sound::pack(root, dir, crate::api::volumes_of(dir), &t)?;
+        if l.is_empty() && avec == Son::Seul {
+            return Err("cette voiture a le son du mod : rien à envoyer".into());
+        }
+        files.extend(l);
+    }
+    if let Some(a) = orig_acd.filter(|_| avec != Son::Seul) {
         files.push(("data.acd".into(), a));
     }
-    if marked {
+    if marked && avec != Son::Seul {
         let od = backups.join(id).join("orig_data");
         let st: Value = std::fs::read(root.join("state").join(format!("{id}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
         let had = st.get("had_data_dir").and_then(|v| v.as_bool()).unwrap_or(od.is_dir());
@@ -798,7 +817,7 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
             }
         }
     }
-    if !files.iter().any(|(r, _)| r == "data.acd" || r.starts_with("data/")) {
+    if avec != Son::Seul && !files.iter().any(|(r, _)| r == "data.acd" || r.starts_with("data/")) {
         return Err("données d'origine de la voiture introuvables : remets-la d'origine avant de l'envoyer".into());
     }
     files.sort();
@@ -949,10 +968,12 @@ pub fn get_report(root: &Path, id: i64, from: &str, sha: &str) -> Result<PathBuf
     res.map(|_| out)
 }
 
-pub fn send_car(root: PathBuf, targets: Vec<(String, i64)>, car_id: String, car_name: String, dir: PathBuf) -> Value {
+pub fn send_car(root: PathBuf, targets: Vec<(String, i64)>, car_id: String, car_name: String, dir: PathBuf, son: Son) -> Value {
+    let car_name = if son == Son::Seul { car_name + SON_SEUL } else { car_name };
     let mut go: Vec<(String, i64, String)> = vec![];
     for (to, group) in targets {
-        let key = format!("send:{to}:{car_id}");
+        // en direct et dans un groupe : deux envois differents
+        let key = format!("send:{to}:{car_id}{}{}", if group > 0 { format!(":{group}") } else { String::new() }, if son == Son::Seul { ":son" } else { "" });
         let busy = jobs().lock().unwrap().get(&key).map_or(false, |j| !matches!(j["phase"].as_str(), Some("done") | Some("error") | Some("cancelled")));
         if busy || go.iter().any(|g| g.2 == key) {
             continue;
@@ -984,7 +1005,7 @@ pub fn send_car(root: PathBuf, targets: Vec<(String, i64)>, car_id: String, car_
                 }
                 if ready.is_none() {
                     job_set(key, json!({"phase": "zip", "since": now_s()}));
-                    let size = zip_car(&dir, &car_id, &zp, key, &root)?;
+                    let size = zip_car(&dir, &car_id, &zp, key, &root, son)?;
                     ready = Some((size, sha_file(&zp).map_err(|e| e.to_string())?));
                 }
                 let (size, sha) = ready.clone().unwrap();
@@ -1195,6 +1216,47 @@ pub enum Dest {
     Folder(PathBuf),
     /// on telecharge d'abord, puis l'app demande
     Ask,
+    /// envoi qui ne contient que le son
+    Sound,
+}
+/// Son joint : le sort du dossier de la voiture et le met en place. Un son illisible ne bloque pas la voiture.
+fn adopt_sound(root: &Path, ac: &Path, dir: &Path, car: Option<&Path>, from: &str) -> Result<bool, String> {
+    if !dir.join("son.json").is_file() {
+        return Ok(false);
+    }
+    let r = crate::sound::adopt(root, ac, dir, car, from).and_then(|vol| match car {
+        Some(c) => crate::api::set_volumes(&root.join("backups"), c, &vol).map(|_| ()).map_err(|e| e.0),
+        None => Ok(()),
+    });
+    let _ = std::fs::remove_dir_all(dir);
+    r.map(|_| true)
+}
+/// Prend seulement le son d'un zip recu
+fn sound_only(root: &Path, ac: &Path, zp: &Path, car_id: &str, name: &str) -> Result<PathBuf, String> {
+    let t = tmp_file("pack").with_extension("d");
+    let res = (|| {
+        std::fs::create_dir_all(&t).map_err(|e| e.to_string())?;
+        let mut z = zip::ZipArchive::new(std::fs::File::open(zp).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+            let n = f.enclosed_name().map(|p| p.to_string_lossy().replace('\\', "/").to_lowercase()).unwrap_or_default();
+            // deux noms connus, rien d'autre
+            for k in ["son.json", "son.bank"] {
+                if n == format!("{}/{}/{k}", car_id.to_lowercase(), crate::sound::PACK) {
+                    let mut o = std::fs::File::create(t.join(k)).map_err(|e| e.to_string())?;
+                    std::io::copy(&mut (&mut f).take(500 << 20), &mut o).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        let car = ac.join("content").join("cars").join(car_id);
+        let have = car.is_dir();
+        if !adopt_sound(root, ac, &t, have.then_some(car.as_path()), name)? {
+            return Err("aucun son dans cet envoi".into());
+        }
+        Ok(if have { car } else { root.join("sons") })
+    })();
+    let _ = std::fs::remove_dir_all(&t);
+    res
 }
 pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
     let id = t["id"].as_i64().unwrap_or(0);
@@ -1301,7 +1363,7 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
             if matches!(dest, Dest::Ask) {
                 // l'app demande ou la mettre ; le zip attend dans le dossier temporaire
                 std::fs::rename(&zp, ready_zip(id)).or_else(|_| std::fs::copy(&zp, ready_zip(id)).map(|_| ())).map_err(|e| e.to_string())?;
-                job_set(&k2, json!({"phase": "choose", "since": now_s(), "done": size, "total": size, "exists": ac.join("content").join("cars").join(&car_id).exists()}));
+                job_set(&k2, json!({"phase": "choose", "since": now_s(), "done": size, "total": size, "exists": ac.join("content").join("cars").join(&car_id).exists(), "sound": has_sound(&zp_of(&zp, id))}));
                 return Ok(CHOOSE.into());
             }
             job_set(&k2, json!({"phase": "install", "since": now_s()}));
@@ -1316,13 +1378,17 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
                     std::fs::copy(&zp, &out).map_err(|e| format!("copie impossible : {e}"))?;
                     out
                 }
+                Dest::Sound => sound_only(&root, &ac, &zp, &car_id, car_name.trim_end_matches(SON_SEUL))?,
                 _ => {
                     let cars = ac.join("content").join("cars");
                     if cars.join(&car_id).exists() {
                         return Err("une voiture avec ce dossier existe déjà".into());
                     }
                     extract_new(&zp, &cars, &car_id)?;
-                    cars.join(&car_id)
+                    let c = cars.join(&car_id);
+                    crate::sound::check(&root, &c);
+                    let _ = adopt_sound(&root, &ac, &c.join(crate::sound::PACK), Some(&c), &car_name);
+                    c
                 }
             };
             let _ = agent(30).post(&format!("{base}/v1/transfer/done")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
@@ -1336,9 +1402,15 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
             // annule : le serveur le garde encore 1 h, l'envoyeur le voit comme refuse
             let _ = agent(20).post(&format!("{base}/v1/transfer/refuse")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
         }
-        finish(&root, &k2, res.map(|place| json!({"place": place, "installed": matches!(dest, Dest::Install)})));
+        finish(&root, &k2, res.map(|place| json!({"place": place, "installed": matches!(dest, Dest::Install | Dest::Sound)})));
     });
     json!({"key": key})
+}
+fn zp_of(zp: &Path, id: i64) -> PathBuf {
+    if zp.exists() { zp.to_path_buf() } else { ready_zip(id) }
+}
+fn has_sound(zp: &Path) -> bool {
+    std::fs::File::open(zp).ok().and_then(|f| zip::ZipArchive::new(f).ok()).map_or(false, |z| z.file_names().any(|n| n.map_or(false, |n| n.ends_with("/actuner/son.json"))))
 }
 const CHOOSE: &str = "__choisir__";
 /// Zips recus et jamais ranges depuis plus de 3 jours (l'envoi a expire sur le serveur).
@@ -1356,7 +1428,7 @@ fn ready_zip(id: i64) -> PathBuf {
     std::env::temp_dir().join(format!("actuner-ready-{id}.zip"))
 }
 /// Range une voiture deja telechargee (phase « choose ») : installee dans AC, ou zip copie dans un dossier.
-pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>, replace: bool) -> Result<Value, String> {
+pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>, mode: &str) -> Result<Value, String> {
     let j = jobs().lock().unwrap().get(key).cloned().ok_or("transfert introuvable")?;
     if j["phase"].as_str() != Some("choose") {
         return Err("cette voiture n'attend pas de choix".into());
@@ -1370,6 +1442,8 @@ pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>
     }
     job_set(key, json!({"phase": "install", "since": now_s()}));
     let installed = folder.is_none();
+    let replace = mode == "replace";
+    let car_name = j["car"].as_str().unwrap_or(&car_id).to_string();
     let res = (|| -> Result<String, String> {
         let place = match &folder {
             Some(dir) => {
@@ -1382,6 +1456,7 @@ pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>
                 std::fs::copy(&zp, &out).map_err(|e| format!("copie impossible : {e}"))?;
                 out
             }
+            None if mode == "sound" => sound_only(root, ac, &zp, &car_id, &car_name)?,
             None => {
                 let cars = ac.join("content").join("cars");
                 let cur = cars.join(&car_id);
@@ -1412,6 +1487,8 @@ pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>
                     }
                     return Err(e);
                 }
+                crate::sound::check(root, &cur);
+                let _ = adopt_sound(root, ac, &cur.join(crate::sound::PACK), Some(&cur), &car_name);
                 cur
             }
         };
@@ -1426,6 +1503,9 @@ pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>
     let st = load(root);
     if let Some(tok) = st.get("token").and_then(|t| t.as_str()) {
         let _ = agent(30).post(&format!("{}/v1/transfer/done", base_url(&st))).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
+    }
+    if mode == "sound" {
+        job_set(key, json!({"sound_only": true}));
     }
     let place = res.unwrap();
     finish(root, key, Ok(json!({"place": place, "installed": installed})));
@@ -1486,7 +1566,7 @@ mod zip_tests {
         std::fs::write(car.join("sfx").join("GUIDs.txt"), g("ks_test")).unwrap();
         crate::sound::install_from(&root, &cars, &car, &o, "Autre").unwrap();
         let z = t.join("out.zip");
-        zip_car(&car, "ks_test", &z, "k", &root).unwrap();
+        zip_car(&car, "ks_test", &z, "k", &root, Son::Sans).unwrap();
         let mut a = zip::ZipArchive::new(std::fs::File::open(&z).unwrap()).unwrap();
         let names: Vec<String> = (0..a.len()).map(|i| a.by_index(i).unwrap().name().unwrap().to_string()).collect();
         assert!(names.contains(&"ks_test/data.acd".to_string()), "{names:?}");
@@ -1495,6 +1575,14 @@ mod zip_tests {
         use std::io::Read;
         a.by_name("ks_test/data.acd").unwrap().read_to_string(&mut s).unwrap();
         assert_eq!(s, "ORIGACD");
+        // avec le son : l'original ET le son a part ; seul : rien que lui
+        let list = |son| {
+            zip_car(&car, "ks_test", &t.join("s.zip"), "k", &root, son).unwrap();
+            zip::ZipArchive::new(std::fs::File::open(t.join("s.zip")).unwrap()).unwrap().file_names().map(|n| n.unwrap().to_string()).collect::<Vec<_>>()
+        };
+        let w = list(Son::Avec);
+        assert!(w.iter().filter(|n| n.contains("/sfx/")).count() == 2 && w.iter().filter(|n| n.contains("/actuner/")).count() == 2 && has_sound(&t.join("s.zip")), "{w:?}");
+        assert_eq!(list(Son::Seul).len(), 2);
         let mut b = vec![];
         a.by_name("ks_test/sfx/ks_test.bank").unwrap().read_to_end(&mut b).unwrap();
         assert!(b == crate::sound::tests::bank(1) && names.iter().filter(|n| n.contains("/sfx/")).count() == 2, "{names:?}");

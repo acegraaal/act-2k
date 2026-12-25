@@ -112,25 +112,13 @@ function poseOf(e) {
 
 /* decors qui ont un sens : ils pointent vers l'avant des deux cotes */
 const SYM = ["side", "diag", "fade", "sill", "check"], FREE = d => d.type !== "stripes" && d.type !== "sill";
-/* styles tout prets : couleurs, jantes et decors, a modifier ensuite */
-const STYLES = [
-  { n: "Bandes blanches", c: "#1f3f73", r: "#c9ccd1", d: [["stripes", "#f1f2f4"]] },
-  { n: "Noir et bronze", c: "#17191c", r: "#8d6b3c", f: "matte", d: [] },
-  { n: "Rallye", c: "#e9eaec", r: "#e9eaec", d: [["diag", "#b3262b"], ["sill", "#1b1e22"]] },
-  { n: "Damier", c: "#d8b13a", r: "#17191c", d: [["check", "#15171a"]] },
-  { n: "Dégradé", c: "#c3c8ce", r: "#2c3036", f: "metal", d: [["fade", "#12315e"]] },
-  { n: "Course", c: "#a81f26", r: "#d5d8dc", d: [["side", "#f1f2f4"], ["num", "#f1f2f4", { text: "7" }]] },
-  { n: "Vert anglais", c: "#1d3b2c", r: "#b08d4a", f: "metal", d: [["stripes", "#d9c48a", { size: .42 }]] },
-  { n: "Titane", c: "#565b61", r: "#17191c", f: "satin", d: [["sill", "#c9662a"], ["side", "#c9662a"]] },
-];
 class Studio3D {
-  /* share : une deuxieme voiture dans la meme image (test 400 m) */
-  constructor(cv, share) {
-    const gl = this.gl = share ? share.gl : cv.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" }); this.cv = cv;
+  constructor(cv) {
+    const gl = this.gl = cv.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" }); this.cv = cv;
     if (!gl) throw new Error("La 3D n'est pas disponible sur ce PC (WebGL 2).");
     this.xt = { s3: gl.getExtension("WEBGL_compressed_texture_s3tc"), bp: gl.getExtension("EXT_texture_compression_bptc"), rg: gl.getExtension("EXT_texture_compression_rgtc"), an: gl.getExtension("EXT_texture_filter_anisotropic") };
     const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error("3D : " + gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.linkProgram(p); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; };
-    this.prog = prog; this.pg = share ? share.pg : { car: prog(VS, FS), floor: prog(VS_F, FS_F), bake: prog(VS_B, FS_B), quad: prog(VS_Q, FS_Q) };
+    this.pg = { car: prog(VS, FS), floor: prog(VS_F, FS_F), bake: prog(VS_B, FS_B), quad: prog(VS_Q, FS_Q) };
     const qb = gl.createBuffer(); this.quad = gl.createVertexArray(); gl.bindVertexArray(this.quad); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     this.tex = new Map(); this.white = this.mkTex(1, 1, new Uint8Array([255, 255, 255, 255]));
@@ -416,19 +404,6 @@ function buildStudio(pane, mini) {
     if (D.decals.length >= 24) return toast("24 éléments maximum sur une livrée.", true);
     const d = decal(type, extra, Math.cos(e.goal.a - 1.5708) >= 0 ? 1 : -1); await mkDecal(d); D.decals.push(d); D.sel = d; D.place = FREE(d); if (type !== "stripes") { e.goal.a = (d.p[0] > 0 ? 1.35 : -1.35) + Math.round((e.goal.a - (d.p[0] > 0 ? 1.35 : -1.35)) / 6.28319) * 6.28319; e.goal.e = .1; } draw(); apply(true);
   };
-  // ---- styles tout prets
-  const styleData = async t => { const col = { [e.paint]: t.c }, rim = parts.find(p => p[0] === "Jantes"); if (rim) col[rim[1]] = t.r; const L = t.d.map(([k, c, x]) => decal(k, { color: c, ...x })); for (const d of L) await mkDecal(d); return { col, fin: t.f && (t.f === "metal" || D.canMat) ? t.f : "gloss", decals: L }; };
-  const useStyle = async t => { const x = await styleData(t); if (e.dead) return; Object.assign(D, x, { base: "", edit: null, name: t.n, sel: null, tab: "paint" }); draw(); apply(); };
-  // vraie image de chaque style sur cette voiture, calculee une fois
-  const styleShots = async () => {
-    const C = (S.sty ||= {}), k = id; if (C[k] || !e.paint) return; const o = C[k] = [];
-    for (const t of STYLES) {
-      while (!e.dead && (e.mini || e.wave < 1 || e.pit || document.hidden || busyA)) await new Promise(r => setTimeout(r, 250)); if (e.dead || S.slow3d) { if (o.length < STYLES.length) delete C[k]; return; }
-      const x = await styleData(t), s = mkSet(""); await e.loadSet(s); if (e.dead) return void delete C[k]; for (const [n, c] of Object.entries(x.col)) s.tint[n] = hexRgb(c); s.fin = { ...FINISH[x.fin][1] };
-      const old = e.set, pv = e.prev; e.bake(s, x.decals); e.set = s; e.prev = null; const c = e.shot(400, 225); e.set = old; e.prev = pv; e.drop(s); for (const d of x.decals) e.gl.deleteTexture(d.tex); wake();
-      o.push(c.toDataURL("image/jpeg", .86)); const im = side.querySelector(`[data-sty="${o.length - 1}"] img`); if (im) { im.src = o.at(-1); im.style.visibility = ""; } await new Promise(r => setTimeout(r, 60));
-    }
-  };
   const pickImg = () => { const i = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp" }); i.onchange = async () => { const f = i.files[0]; if (!f) return; try { const im = await createImageBitmap(f), k = Math.min(1, 512 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); await addDecal("img", { img: c.toDataURL("image/png") }); } catch (x) { toast("Image illisible.", true); } }; i.click(); };
   const save = async (btn, name) => {
     if (!name.trim()) return toast("Donne un nom à ta livrée.", true); btn.disabled = true; btn.textContent = "Création…"; await new Promise(r => setTimeout(r, 40));
@@ -464,7 +439,6 @@ function buildStudio(pane, mini) {
     if (D.tab === "liv") {
       const pick = PREFS.skin?.[id];
       box.append(h("button", { class: "btn primary", id: "newLiv", disabled: !e.paint, onclick: () => { D.edit = null; D.name = ""; D.tab = "paint"; draw(); } }, "Créer ma livrée"),
-        ...(e.paint ? [h("div", { class: "s3r" }, h("b", null, "Styles tout prêts"), helpIcon("Des livrées déjà faites, montrées sur ta voiture.\nClique sur une pour la mettre, change ce que tu veux dans Peinture, puis enregistre-la.\nRien n'est écrit dans le jeu tant que tu n'enregistres pas.")), h("div", { class: "s3g" }, STYLES.map((t, i) => h("div", { class: "s3k sty", role: "button", tabindex: 0, "data-sty": i, onclick: () => useStyle(t), onkeydown: ev => { if (ev.key === "Enter") useStyle(t); } }, h("img", { alt: "", src: S.sty?.[id]?.[i] || "", style: "background:" + t.c + (S.sty?.[id]?.[i] ? "" : ";visibility:visible") }), h("span", null, t.n)))), h("div", { class: "s3r" }, h("b", null, "Livrées du mod"))] : []),
         D.skins.length ? h("div", { class: "s3g" }, D.skins.map(s => h("div", { class: "s3k" + (pick === s.id ? " on" : ""), role: "button", tabindex: 0, title: s.name, onclick: () => choose(s), onkeydown: ev => { if (ev.key === "Enter") choose(s); } }, s.preview ? h("img", { src: skinImg(id, s.id, "preview.jpg") + (s.mine ? "?" + (s.recipe?.recipe ? JSON.stringify(s.recipe.recipe.col || {}).length + (s.recipe.recipe.decals?.length || 0) : 0) : ""), loading: "lazy", alt: "" }) : h("div", { class: "noimg" }), h("span", null, s.name),
           s.mine ? h("div", { class: "s3a" }, h("button", { class: "chipb", onclick: ev => { ev.stopPropagation(); editSkin(s); } }, "Modifier"), h("button", { class: "chipb", onclick: async ev => { ev.stopPropagation(); if (!await confirmBox("Supprimer la livrée", `« ${s.name} » est supprimée du jeu. Les livrées du mod ne bougent pas.`, "Supprimer")) return; try { D.skins = (await api("livery_delete", { id, skin: s.id })).skins; if (PREFS.skin?.[id] === s.id) { const m = { ...PREFS.skin }; delete m[id]; PREFS.skin = m; savePrefs(); } if (D.edit === s.id) D.edit = null; draw(); toast("Livrée supprimée"); } catch (x) { toast(x.message, true); } } }, "Supprimer")) : null))) : h("p", { class: "note" }, "Ce mod n'a aucune livrée."), h("p", { class: "note" }, "Pour rouler avec une livrée, choisis-la dans Content Manager, sur la page de la voiture."));
     } else {
@@ -487,15 +461,15 @@ function buildStudio(pane, mini) {
     const top = side.querySelector(".s3b")?.scrollTop || 0, same = side.dataset.t === D.tab; side.dataset.t = D.tab; side.replaceChildren(tabs, box); if (same) box.scrollTop = top;
   };
   e.el = root; e.id = id; e.sync = m => {
-    e.mini = !!m; root.classList.toggle("mini", e.mini); if (!e.m) return void (e.mini || draw()); pose(); if (e.mini) { e.rolling = e.auto = false; D.sel = null; ready(); e.look(S.zone); } else { e.goal.d = e.len * 1.28; e.goal.e = .16; bump(-.3); draw(); drawTools(); setTimeout(styleShots, 1500); } wake();
+    e.mini = !!m; root.classList.toggle("mini", e.mini); if (!e.m) return void (e.mini || draw()); pose(); if (e.mini) { e.rolling = e.auto = false; D.sel = null; ready(); e.look(S.zone); } else { e.goal.d = e.len * 1.28; e.goal.e = .16; bump(-.3); draw(); drawTools(); } wake();
   };
   // la photo laisse la place au modele une fois ses matieres chargees
   const ready = () => { if (!e.mini) return; root.parentElement?.classList.add("on"); e.shown = true; drawZones(); placeSpots(); };
-  window.__studio = { D, e, apply, choose, addDecal, draw, useStyle };
+  window.__studio = { D, e, apply, choose, addDecal, draw };
   draw(); drawTools();
   (async () => {
     try {
-      const [st] = await Promise.all([api("studio", { id }), e.load(id)]); if (e.dead) return; D.skins = st.skins; D.shop = st.shop; findParts(); const want = skinOf(PREFS.skin?.[id]) || D.skins[0]; D.base = want?.id || ""; const s = mkSet(D.base); e.set = s; pose(); Object.assign(e.cur, e.pose); D.ready = true; draw(); if (!e.mini) setTimeout(styleShots, 2500); info.querySelector("span").textContent = "Peinture et matières…"; info.classList.add("mini"); wake(); await e.loadSet(s, v => { bar_.style.width = v * 100 + "%"; wake(); }); info.style.display = "none"; ready(); if (e.mini) e.look(S.zone); wake();
+      const [st] = await Promise.all([api("studio", { id }), e.load(id)]); if (e.dead) return; D.skins = st.skins; D.shop = st.shop; findParts(); const want = skinOf(PREFS.skin?.[id]) || D.skins[0]; D.base = want?.id || ""; const s = mkSet(D.base); e.set = s; pose(); Object.assign(e.cur, e.pose); D.ready = true; draw(); info.querySelector("span").textContent = "Peinture et matières…"; info.classList.add("mini"); wake(); await e.loadSet(s, v => { bar_.style.width = v * 100 + "%"; wake(); }); info.style.display = "none"; ready(); if (e.mini) e.look(S.zone); wake();
     } catch (x) { if (e.dead) return; if (!D.ready) return leave(); info.classList.remove("mini"); info.style.display = ""; info.replaceChildren(h("span", null, x.message)); try { D.skins = (await api("studio", { id })).skins; } catch (y) { } draw(); }
   })();
 }

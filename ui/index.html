@@ -332,6 +332,7 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 .ppage>input{width:100%;max-width:1000px;margin-bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--text);outline:none}.ppage>input:focus{border-color:var(--accent)}.ppage .pmbar{max-width:1000px}.ppage .hhead{max-width:1000px}.ppage .pman{max-width:1000px}.ppage .hhead .btn{margin-left:auto}.pma{display:flex;gap:6px;flex:none;flex-wrap:wrap}.pmr small{display:block}
 @container main (max-width:760px){.pmr{flex-wrap:wrap}.pma{width:100%;padding-left:26px}}
 .tn{margin-left:6px;font-size:11px;font-weight:650;padding:1px 6px;border-radius:9px;background:var(--panel3);color:var(--text2)}.inuse{color:var(--accent-t,var(--accent));font-weight:600}
+.ptag{font-style:normal;font-size:11px;font-weight:600;margin-left:8px;padding:1px 7px;border-radius:8px;background:var(--panel3);color:var(--text2)}.ptag.on{color:var(--accent-t,var(--accent))}.ppane{max-width:1080px}.ppane .rowtools{margin-top:14px}.psave{border-top:1px solid var(--line);margin-top:6px;padding-top:14px;display:grid;gap:8px}.psave b{font-size:13px}.ppane .pmr{cursor:default;border-top:1px solid var(--line2)}.ppane .body>.pmr:first-child{border-top:0}
 .pmr.on{background:var(--accent-soft)}
 .pmr span{display:block;font-weight:600;font-size:13px}
 .recvset{display:grid;gap:8px}
@@ -901,20 +902,11 @@ aside{background:var(--bar)}
 .sp{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;border:0;border-radius:20px;padding:5px 12px 5px 9px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;color:#e6e9ee;background:rgba(12,14,17,.86);box-shadow:inset 0 0 0 1px rgba(236,239,245,.28);transition:background .15s,color .15s}
 .sp::before{content:"";width:6px;height:6px;border-radius:50%;background:#9aa1ab;flex:none}.sp[hidden]{display:none}.sp.chg::before{background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
 .sp:hover{background:rgba(40,44,51,.9)}.sp.on{background:#ecedef;color:#101215;box-shadow:none}.sp.on::before{background:#101215}
-.run{display:grid;gap:18px;max-width:1080px}
-.rview{position:relative;aspect-ratio:21/9;border-radius:var(--r);overflow:hidden;background:#0b0f13;min-height:240px;width:100%}.rview canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.rtags{position:absolute;inset:0;pointer-events:none;overflow:hidden}.rtag{position:absolute;left:0;top:0;padding:3px 9px;border-radius:7px;background:rgba(12,15,19,.72);color:#eef0f3;font-size:11.5px;font-weight:600;white-space:nowrap;border-bottom:2px solid var(--accent)}.rtag.b{border-bottom-color:#9aa1ab}
-.rhud{position:absolute;left:16px;bottom:12px;display:flex;gap:16px;align-items:baseline;color:#c9ced6;font-size:13px;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(0,0,0,.7)}.rhud b{font-size:22px;color:#fff;font-weight:650}
+.run{display:grid;gap:18px;margin-top:16px}
+.pfl{display:grid;gap:14px}.pfr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}.pfh{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px}.pfh b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pfh span{font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}.pfb{height:10px;border-radius:5px;background:var(--line3);overflow:hidden}.pfb i{display:block;height:100%;border-radius:5px;background:var(--muted)}.win .pfb i{background:var(--accent)}.win .pfh span{color:var(--accent-t,var(--accent))}.pfr small{display:block;margin-top:5px}
 .push{position:absolute;left:12px;bottom:12px;z-index:3}.push[hidden]{display:none}
-.rs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rs select{background:var(--panel3);border:0;border-radius:9px;padding:8px 12px;outline:none;max-width:300px}.rs .btn{margin-left:auto}
-.rn{display:grid;gap:12px}.rl{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:center;background:var(--panel);border-radius:var(--r);overflow:hidden;padding-right:20px}
-.rl img{display:block;width:190px;height:106px;object-fit:cover;background:var(--panel3)}
-.rh{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:10px}.rh>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.rv{white-space:nowrap;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}.rv b{font-size:24px;font-weight:650;color:var(--text);margin-right:7px}
-.rbar{height:8px;border-radius:8px;background:var(--line3);overflow:hidden}.rbar i{display:block;height:100%;width:0;border-radius:8px;background:var(--muted)}.rl.ok .rbar i{background:var(--ok)}.rl.ok .rv b{color:var(--ok)}
-.rk{display:flex;justify-content:space-between;padding:0 20px 0 208px;color:var(--dim);font-size:11.5px}
+.rs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rs select{background:var(--panel3);border:0;border-radius:9px;padding:8px 12px;outline:none;max-width:300px}
 .run .dl.good{color:var(--ok)}.run .dl.bad{color:var(--warn-t)}
-@container main (max-width:700px){.rl{grid-template-columns:110px minmax(0,1fr);gap:12px}.rl img{width:110px;height:78px}.rk{padding-left:122px}}
 @container main (max-width:1180px){.atl .f{grid-template-columns:minmax(0,1fr) 88px 40px 74px;gap:4px 8px}.atl .f>input,.atl .f>.swc{grid-column:2}.atl .f>.u{grid-column:3}.atl .f>.o{grid-column:4}.atl .f .lim input{grid-column:1/-1;grid-row:2;margin:3px 0 5px}.atl .limt.l1,.atl .limt.l2{grid-row:3}}
 .f>input[hidden]{display:none}
 .f>.o em{font-style:normal;margin-left:7px;color:var(--accent-t);font-weight:600}
@@ -926,7 +918,6 @@ aside{background:var(--bar)}
 .zn button:first-child{grid-column:1/-1}
 @container main (max-width:780px){.atl{grid-template-columns:minmax(0,1fr)}.xr{position:static}.xv{aspect-ratio:16/6.8}.zn{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.zn small{display:none}.zn button{min-height:40px}
   .f{grid-template-columns:minmax(0,1fr) 70px 84px 40px 78px;gap:8px}.stat{padding:0 10px}.stat .was{display:none}.stat b{font-size:14.5px}}
-@container main (max-width:640px){.stat:nth-child(4){display:none}}
 .hhead{display:flex;align-items:center;gap:14px;margin:20px 0 20px}.hhead h2{margin:0;font-size:24px;font-weight:680;letter-spacing:-.02em}.hhead span{color:var(--muted);white-space:nowrap}.hhead .btn{min-width:0;overflow:hidden;text-overflow:ellipsis}.hhead .btn{margin-left:auto}
 .toast::before{background:var(--ok)}
 body.paddock main{grid-template-columns:0 1fr}body.paddock aside{opacity:0;pointer-events:none;border-right:0}
@@ -936,7 +927,7 @@ body.paddock #sideBtn{visibility:hidden}
 :root[data-theme=light] .stat b.m{color:var(--accent)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tab{white-space:nowrap;flex:none}
 @container main (max-width:700px){.tabs{padding:0 10px}.tab{padding:11px 9px;font-size:12.5px}}
-@container main (max-width:640px){.tab{padding:11px 7px;font-size:12px}.sendcar{padding:5px 6px}.stats .stat:nth-child(n+4){display:none}}
+@container main (max-width:640px){.tab{padding:11px 7px;font-size:12px}.sendcar{padding:5px 6px}.stats .stat:first-child,.stats .stat:nth-child(n+5){display:none}.stats .stat:nth-child(2){padding-left:0;border-left:0}}
 @media (max-height:760px){.xv{max-height:190px!important}}
 /* bulles d'aide : une ligne par idee */
 #tip{max-width:390px;padding:13px 16px;font-size:12.5px;line-height:1.5;border-radius:12px;white-space:normal}
@@ -1160,15 +1151,15 @@ const SORTS = [["name", "Nom A → Z"], ["brand", "Marque"], ["mod", "Modifiées
 const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
 function renderList() {
   const q = S.q.trim().toLowerCase();
-  const cnt = { all: S.cars.length, fav: S.cars.filter(c => isFav(c.id)).length, mod: S.cars.filter(c => c.status === "modifiee").length, bad: S.cars.filter(c => c.status === "illisible").length };
+  const cnt = { all: S.cars.length, fav: S.cars.filter(c => isFav(c.id)).length, mod: S.cars.filter(isMod).length, bad: S.cars.filter(c => c.status === "illisible").length };
   $("#chips").replaceChildren(...[["all", "Toutes"], ["fav", "★"], ["mod", "Modifiées"], ["bad", "Illisibles"]].map(([k, l]) =>
     h("button", { class: "chip" + (S.filter === k ? " on" : ""), onclick: () => { S.filter = k; renderList(); } }, `${l} ${cnt[k]}`)).filter((_, i) => i < 2 || [0, 0, cnt.mod, cnt.bad][i] || S.filter === ["", "", "mod", "bad"][i]));
-  const ok = c => (S.filter === "all" || (S.filter === "fav" && isFav(c.id)) || (S.filter === "mod" && c.status === "modifiee") || (S.filter === "bad" && c.status === "illisible"))
+  const ok = c => (S.filter === "all" || (S.filter === "fav" && isFav(c.id)) || (S.filter === "mod" && isMod(c)) || (S.filter === "bad" && c.status === "illisible"))
     && (!q || (c.name + " " + c.id + " " + c.brand).toLowerCase().includes(q));
   const sortKey = {
     name: byName,
     brand: (a, b) => (a.brand || "~").localeCompare(b.brand || "~", "fr", { sensitivity: "base" }) || byName(a, b),
-    mod: (a, b) => (b.status === "modifiee") - (a.status === "modifiee") || byName(a, b),
+    mod: (a, b) => isMod(b) - isMod(a) || byName(a, b),
     fav: (a, b) => isFav(b.id) - isFav(a.id) || byName(a, b),
   }[PREFS.sort] || byName;
   const rows = S.cars.filter(ok).sort(sortKey), twins = {}; for (const c of S.cars) twins[c.name] = (twins[c.name] || 0) + 1; // le dossier ne sert qu'a distinguer deux voitures du meme nom
@@ -1177,7 +1168,7 @@ function renderList() {
   const sel = h("select", { title: "Trier la liste", onchange: e => { PREFS.sort = e.target.value; savePrefs(); renderList(); } }, SORTS.map(([v, l]) => h("option", { value: v, selected: v === PREFS.sort }, l)));
   $("#count").replaceChildren(...[q ? h("span", null, `${rows.length} voiture${rows.length > 1 ? "s" : ""}`) : null, sel].filter(Boolean));
   $("#list").replaceChildren(...(rows.length ? rows.map(c => {
-    const st = STATUS[c.status], fav = isFav(c.id);
+    const st = tagOf(c), fav = isFav(c.id);
     return h("div", { class: "row" + (S.cur?.id === c.id ? " sel" : "") + (c.status === "illisible" ? " bad" : ""), onclick: () => openCar(c.id), title: c.id },
       h("div", { class: "badge" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : (c.name[0] || "?").toUpperCase()),
       h("div", { class: "rt" }, h("b", null, c.name), twins[c.name] > 1 ? h("small", null, c.id) : null),
@@ -1208,7 +1199,7 @@ async function openCar(id, force) {
     clearTimeout(slow);
     S.enter = true;
     S.cur = d; S.page = null; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
-    if (!["presets", "guided", "studio", "run", "fx"].includes(S.tab)) S.tab = "tune";
+    if (!["presets", "guided", "studio", "fx"].includes(S.tab)) S.tab = "tune";
     if (S.back3d && S.tab === "tune" && !no3d(d)) { S.tab = "studio"; S.back3d = false; }
     S.perfKey = "";
     S.file = null; S.fileData = null; S.tq = "";
@@ -1274,13 +1265,13 @@ function renderMain0() {
     renderStats(); return;
   }
   const mods = nEdits(), nPre = S.presets.filter(p => isMineCar(p) || nearPreset(p)).length;
-  const tabs = h("div", { class: "tabs" }, [no3d(d) ? null : ["studio", "Voiture 3D"], ["guided", "Assistant"], ["tune", "Réglages"], ["run", "Test 400 m"], ["presets", "Presets"], ["adv", "Fichiers"], ["fx", "Expérimental"]].filter(Boolean).map(([k, l]) =>
+  const tabs = h("div", { class: "tabs" }, [no3d(d) ? null : ["studio", "Voiture 3D"], ["guided", "Assistant"], ["tune", "Réglages"], ["presets", "Presets"], ["adv", "Fichiers"], ["fx", "Expérimental"]].filter(Boolean).map(([k, l]) =>
     h("div", { class: "tab" + (S.tab === k ? " on" : ""), onclick: () => { S.tab = k; S.back3d = false; renderMain(); } }, l,
       k === "presets" && nPre ? h("span", { class: "tn", title: nPre + (nPre > 1 ? " presets vont" : " preset va") + " sur cette voiture" }, nPre) : null,
       ((k === "adv" && S.cur.files.some(fileChanged)) || (k === "tune" && JSON.stringify(S.edits) !== S.saved)) && h("span", { class: "dot", title: "Réglages modifiés, pas encore appliqués" }))),
     h("div", { style: "margin-left:auto;display:flex;align-items:center" }, h("button", { class: "btn ghost sendcar", title: "Envoyer cette voiture à des amis ou à un groupe", onclick: () => sendCarToFriend(S.cur) }, "Envoyer…")));
   const pane = h("div", { class: "pane" + (S.online ? " paused" : ""), id: "pane", style: S.tab === "adv" ? "display:flex;flex-direction:column;padding-bottom:18px" : "" });
-  if (S.tab === "guided") buildGuided(pane); else if (S.tab === "tune") buildTune(pane); else if (S.tab === "adv") buildAdv(pane); else if (S.tab === "fx") buildFx(pane); else if (S.tab === "studio") buildStudio(pane); else if (S.tab === "run") buildRun(pane); else buildPresets(pane);
+  if (S.tab === "guided") buildGuided(pane); else if (S.tab === "tune") buildTune(pane); else if (S.tab === "adv") buildAdv(pane); else if (S.tab === "fx") buildFx(pane); else if (S.tab === "studio") buildStudio(pane); else buildPresets(pane);
   const footer = h("div", { class: "footer" },
     h("div", { class: "st", id: "fstatus" }),
     h("div", { id: "fwarn" }),
@@ -1296,14 +1287,14 @@ function renderHome() {
   const cars = S.visible || S.cars;
   const filt = { all: "Toutes les voitures", fav: "Favorites", mod: "Voitures modifiées", bad: "Voitures illisibles" }[S.filter] || "Toutes les voitures";
   const grid = h("div", { class: "cgrid" }, cars.slice(0, 600).map(c => {
-    const st = STATUS[c.status];
+    const st = tagOf(c);
     const ph = () => c.badge ? h("img", { class: "ph", src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, alt: "" }) : h("span");
     const im = h("div", { class: "im" }, h("img", { src: carImg(c), loading: "lazy", alt: "", onerror: e => { const u = `/img/${TOKEN}/preview/${encodeURIComponent(c.id)}`; if (!e.target.src.endsWith(u)) e.target.src = u; else e.target.replaceWith(ph()); } }));
     return h("div", { "data-id": c.id, class: "cc" + (c.status === "illisible" ? " bad" : ""), title: c.id, onclick: () => openCar(c.id) }, im,
       st && h("span", { class: "tag " + st[1] }, st[0]),
       h("div", { class: "bt" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : null, h("b", null, c.name)));
   }));
-  const all = S.filter === "all" && !S.q.trim(), last = PREFS.lastCar && S.cars.find(c => c.id === PREFS.lastCar && c.status !== "illisible"), nm_ = S.cars.filter(c => c.status === "modifiee").length;
+  const all = S.filter === "all" && !S.q.trim(), last = PREFS.lastCar && S.cars.find(c => c.id === PREFS.lastCar && c.status !== "illisible"), nm_ = S.cars.filter(isMod).length;
   const n = cars.length, head = h("div", { class: "hhead" }, h("h2", null, all ? "Tes voitures" : filt), h("span", null, `${n} voiture${n > 1 ? "s" : ""}${all && nm_ ? ` · ${nm_} modifiée${nm_ > 1 ? "s" : ""}` : ""}`),
     all && last ? h("button", { class: "btn", id: "resumeBtn", onclick: () => openCar(last.id) }, "Reprendre " + last.name) : null);
   box.replaceChildren(head, n ? grid : h("div", { class: "empty" }, "Aucune voiture."));
@@ -1336,22 +1327,24 @@ function renderStats() {
   if (perfOf()) { const p = S.perf, o = p.base?.t100, n = p.cur?.t100; if (n) items.push(["0 à 100", "≈ " + secs(n), o && Math.abs(o - n) >= .05, o ? "≈ " + secs(o) : ""]); }
   const ts = turboState();
   if (ts) { const now = ts.any ? "Turbo " + bar(ts.now) : "Atmo", was = ts.orig ? "Turbo " + bar(ts.origMax) : "Atmo"; items.push(["Moteur", now, now !== was, was]); }
-  el.replaceChildren(...items.map(([l, v, mod, was]) => h("div", { class: "stat" + (l === "Transmission" || l === "Moteur" ? " btnlike" : ""), title: l === "Transmission" ? "Changer la transmission (propulsion, traction, 4 roues motrices)" : l === "Moteur" ? "Atmo ou turbo : régler la suralimentation" : "",
-    onclick: l === "Transmission" ? goDrive : l === "Moteur" ? goTurbo : null }, h("small", null, l), h("b", { class: mod ? "m" : "" }, v), mod && was ? h("span", { class: "was" }, was) : null)));
+  el.replaceChildren(...items.map(([l, v, mod, was]) => h("div", { class: "stat" + (l === "Transmission" || l === "Moteur" || l === "0 à 100" ? " btnlike" : ""), title: l === "Transmission" ? "Changer la transmission (propulsion, traction, 4 roues motrices)" : l === "Moteur" ? "Atmo ou turbo : régler la suralimentation" : l === "0 à 100" ? "Voir et comparer les accélérations : 400 m, 1 000 m, vitesse max" : "",
+    onclick: l === "Transmission" ? goDrive : l === "Moteur" ? goTurbo : l === "0 à 100" ? perfBox : null }, h("small", null, l), h("b", { class: mod ? "m" : "" }, v), mod && was ? h("span", { class: "was" }, was) : null)));
 }
 function renderFooter() {
   const st = $("#fstatus"); if (!st) return;
   const n = nEdits(), marked = S.cars.find(c => c.id === S.cur.id)?.status === "modifiee";
   const parts = [];
   if (n) parts.push(h("button", { class: "lnk", title: "Voir ce qui change par rapport à l'origine", onclick: showChanges }, `${n} réglage${n > 1 ? "s" : ""} modifié${n > 1 ? "s" : ""}`));
-  else parts.push(h("span", null, "D'origine"));
+  const xs = extrasOf(), xt = xs.join(", ");
+  if (xs.length) parts.push(h("span", { title: "Déjà dans le jeu. « Remettre d'origine » les enlève aussi." }, n ? "+ " + xt : xt[0].toUpperCase() + xt.slice(1) + " modifié" + (xs.length > 1 ? "s" : xs[0] === "volumes" ? "s" : xs[0] === "fumée" ? "e" : "")));
+  else if (!n) parts.push(h("span", null, marked ? "Modifiée" : "D'origine"));
   if (S.online) parts.push(h("span", { class: "pill todo" }, h("i"), "en pause"));
   else if (dirty()) parts.push(h("span", { class: "pill todo" }, h("i"), h("span", null, h("span", { class: "lg" }, "pas encore "), h("span", { class: "sh" }, "à "), "appliqu", h("span", { class: "lg" }, "é"), h("span", { class: "sh" }, "er"))));
   else if (marked) parts.push(h("span", { class: "pill live" }, h("i"), "dans le jeu"));
   if (S.cur.code) parts.push(h("button", { class: "lnk code", style: "margin-left:6px", title: "Empreinte du data.acd envoyée au serveur : elle doit être la même chez toi, tes potes et sur le serveur", onclick: codeHelp }, "Code " + S.cur.code));
   st.replaceChildren(...parts);
   $("#applyBtn").disabled = S.online || (n ? !dirty() && marked : !(dirty() && marked));
-  $("#resetBtn").disabled = S.online || (!marked && !n);
+  $("#resetBtn").disabled = S.online || (!marked && !n && !xs.length);
   refreshSecBtns();
   $("#undoBtn").style.display = dirty() ? "" : "none";
   scheduleWarn();
@@ -1987,7 +1980,7 @@ function smokeCard(info) {
       row("Activer", swt(on, e => { on = e.target.checked; opts.style.display = on ? "" : "none"; })), opts,
       h("div", { class: "a", style: "margin-top:14px" }, h("button", { class: "btn primary", onclick: async e => {
         const b = e.currentTarget; b.disabled = true;
-        try { await api("smoke", { id: S.cur.id, on, ...o }); info.smoke = on ? { ...o } : null; toast(on ? "Fumée enregistrée. Relance le jeu pour la voir." : "Fumée retirée"); } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
+        const id = S.cur.id; try { const r = await api("smoke", { id, on, ...o }); setExtra(id, r.extra); info.smoke = on ? { ...o } : null; toast(on ? "Fumée enregistrée. Relance le jeu pour la voir." : "Fumée retirée"); } catch (er) { toast(er.message, true); } finally { b.disabled = false; }
       } }, "Enregistrer")));
   };
   draw(false);
@@ -2078,34 +2071,56 @@ async function savePresetAs(name, description, mode, overwrite = true) {
   const r = await api("preset_save", { name, description, mode, overwrite, edits: S.edits, id: S.cur.id });
   S.presets = r.presets; setCurPreset(r.saved);
   if (r.notes?.length) toast(r.notes[0], true);
-  if (r.matches_applied === false) toast("Applique-le aussi chez toi pour avoir le même fichier que tes potes.", true);
   renderMain(); return r.saved;
 }
 async function updatePreset(p) {
-  if (!nEdits()) return toast("Aucun réglage modifié à enregistrer.", true);
-  try { await savePresetAs(p.name, p.description || "", p.mode); toast(`Preset « ${p.name} » mis à jour`); } catch (e) { toast(e.message, true); }
+  if (!nEdits()) return toast("Aucun réglage à enregistrer.", true);
+  try { await savePresetAs(p.name, p.description || "", p.mode); const now = S.presets.find(x => x.name === p.name); toast(now?.back ? `« ${p.name} » mis à jour. L'ancienne version est gardée.` : `« ${p.name} » mis à jour`); if (S.tab === "presets") renderMain(); } catch (e) { toast(e.message, true); }
 }
+/* onglet Presets d'une voiture : seulement les siens */
 function buildPresets(pane) {
-  const cp = curPreset();
-  const nameIn = h("input", { type: "text", placeholder: "Nom" });
-  const descIn = h("input", { type: "text", placeholder: "Description" });
-  const modeSel = h("select", null, h("option", { value: "relative" }, "Adaptable"), h("option", { value: "exact" }, "Valeurs exactes"));
+  const n = nEdits(), cp = curPreset(), nameIn = h("input", { type: "text", placeholder: "Nom du preset", maxlength: 60 });
+  const modeSel = h("select", { "aria-label": "Type de preset" }, h("option", { value: "relative" }, "Adaptable"), h("option", { value: "exact" }, "Valeurs exactes"));
   const save = async () => {
-    const n = nameIn.value.trim(), old = S.presets.find(p => p.name.toLowerCase() === n.toLowerCase());
-    // meme nom = on remplace, mais jamais sans le dire
-    if (old && !await confirmBox("Remplacer le preset", `« ${old.name} » existe déjà${isMineCar(old) ? "" : " (créé sur " + (old.source_name || old.source || "une autre voiture") + ")"}. Le remplacer par tes réglages actuels ?`, "Remplacer")) return;
-    try { toast(`Preset « ${await savePresetAs(old ? old.name : n, descIn.value || (old ? old.description || "" : ""), modeSel.value, !!old)} » sauvegardé`); } catch (e) { toast(e.message, true); }
+    const nm_ = nameIn.value.trim(), old = S.presets.find(p => p.name.toLowerCase() === nm_.toLowerCase()); if (!nm_) return nameIn.focus();
+    if (old && isMineCar(old)) return updatePreset(old);
+    if (old) return toast(`« ${old.name} » existe déjà pour une autre voiture : choisis un autre nom.`, true);
+    try { toast(`Preset « ${await savePresetAs(nm_, "", modeSel.value, false)} » enregistré`); } catch (e) { toast(e.message, true); }
   };
   nameIn.addEventListener("keydown", e => { if (e.key === "Enter") save(); });
-  pane.append(
-    h("div", { class: "card", style: "margin-bottom:16px" }, h("h3", null, "Nouveau preset", helpIcon("Un preset garde tes réglages pour les remettre plus tard ou les partager.\n• Adaptable : enregistre des pourcentages. Il marche aussi sur d'autres voitures.\n• Valeurs exactes : garde les vrais chiffres. Seulement pour cette voiture, à choisir pour rouler en ligne avec le même fichier.")),
-      h("div", { class: "body", style: "padding:14px" },
-        cp && h("div", { class: "cpre" }, h("button", { class: "btn primary", id: "presetUpd", disabled: !nEdits(), onclick: () => updatePreset(cp) }, `Mettre à jour « ${cp.name} »`)),
-        h("div", { class: "saveform", style: "margin:" + (cp ? "12px 0 0" : "0") + ";flex-wrap:wrap" }, nameIn, descIn, modeSel,
-        h("button", { class: "btn" + (cp ? "" : " primary"), disabled: !nEdits(), onclick: save }, cp ? "Créer" : "Sauvegarder")))),
-    h("div", { class: "rowtools" }, h("button", { class: "btn", onclick: importBox }, "Importer…"), h("button", { class: "btn", onclick: exportTunedBox }, "Exporter une voiture tunée…"),
-      S.presets.length > 0 && h("button", { class: "btn ghost", onclick: goPresets }, "Tous mes presets")),
-    presetSections());
+  const near = S.presets.filter(p => nearPreset(p) && (p.mode !== "exact" || nearPreset(p) === 3)), mine = [...S.presets.filter(isMineCar).sort((a, b) => (b.name === cp?.name) - (a.name === cp?.name) || (b.auto ? 1 : 0) - (a.auto ? 1 : 0) || a.name.localeCompare(b.name)), ...near];
+  const other = async () => {
+    const rows = S.presets.filter(p => !mine.includes(p) && p.mode !== "exact").sort((a, b) => (a.source_name || a.source || "").localeCompare(b.source_name || b.source || "") || a.name.localeCompare(b.name)).map(p => ({ v: p, l: p.name, s: p.source_name || p.source || "", car: p.source || "?", k: p.source }));
+    const p = await pickList("Prendre un preset de quelle voiture ?", rows, true); if (p) loadPreset(p);
+  }, hasOther = S.presets.some(p => !mine.includes(p) && p.mode !== "exact");
+  pane.append(h("div", { class: "ppane" },
+    h("div", { class: "card" }, h("h3", null, "Presets de cette voiture", helpIcon("Un preset garde tes réglages pour les remettre plus tard ou les partager.\n• « mes réglages » se crée tout seul quand tu appliques, et suit tes derniers réglages.\n• Mettre à jour : le preset prend tes réglages actuels.\n• Version d'avant : annule la dernière mise à jour du preset. Clique encore pour revenir.\n• Charger ne touche pas au jeu tant que tu n'as pas appliqué.")),
+      h("div", { class: "body", style: "padding:6px 14px 14px" },
+        mine.length ? mine.map(p => presetRow(p)) : h("p", { class: "note", style: "margin:8px 0" }, "Aucun pour l'instant. Règle la voiture puis applique : un preset se crée tout seul."),
+        h("div", { class: "psave" }, h("b", null, "Enregistrer sous un nouveau nom"), n ? h("div", { class: "saveform", style: "margin:0;flex-wrap:wrap" }, nameIn, modeSel, helpIcon("• Adaptable : enregistre des pourcentages. Il marche aussi sur d'autres voitures.\n• Valeurs exactes : garde les vrais chiffres. Seulement pour cette voiture."), h("button", { class: "btn", onclick: save }, "Enregistrer")) : h("p", { class: "note", style: "margin:0" }, "Change d'abord un réglage.")))),
+    h("div", { class: "rowtools" }, h("button", { class: "btn", onclick: importBox }, "Importer…"), hasOther ? h("button", { class: "btn", onclick: other }, "Prendre un preset d'une autre voiture…") : "", h("button", { class: "btn ghost", onclick: goPresets }, "Tous mes presets"))));
+}
+/* revient a la version d'avant ; sur la voiture ouverte, la charge aussitot */
+async function backPreset(p, after) {
+  try { S.presets = (await api("preset_back", { name: p.name })).presets; const q = S.presets.find(x => x.name === p.name); if (after) { toast(`« ${p.name} » : version d'avant remise`); return after(); }
+    const r = await api("preset_load", { name: p.name, id: S.cur.id, edits: S.edits, level: "normal", replace: true }); if (r.edits && !r.blocked) { S.edits = normEdits(r.edits); setCurPreset(q.name); recomputeCurve(); }
+    renderMain(); toast(`« ${p.name} » : version d'avant remise. Il reste à appliquer.`);
+  } catch (e) { toast(e.message, true); }
+}
+async function renamePreset(p) {
+  const inp = h("input", { type: "text", value: p.name, maxlength: 60, "data-auto": "1" }), ok = modal({ title: "Renommer le preset", body: [h("div", { class: "fx" }, inp), p.auto ? h("p", { class: "note" }, "Ce preset ne suivra plus tes réglages. Un nouveau se créera à la prochaine application.") : null], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Renommer", kind: "primary", value: true }] });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") document.querySelector(".ov .ma .btn.primary")?.click(); }); inp.focus(); inp.select();
+  if (!await ok || !inp.value.trim() || inp.value.trim() === p.name) return null;
+  try { const r = await api("preset_rename", { name: p.name, to: inp.value.trim() }); S.presets = r.presets; for (const k in PREFS.lastPreset || {}) if (PREFS.lastPreset[k] === p.name) { PREFS.lastPreset = { ...PREFS.lastPreset, [k]: r.saved }; savePrefs(); } toast(`Renommé en « ${r.saved} »`); return r.saved; } catch (e) { toast(e.message, true); return null; }
+}
+function presetRow(p) {
+  const own = isMineCar(p), used = curPreset()?.name === p.name, near = nearPreset(p), n = nEdits();
+  return h("div", { class: "pmr", "data-p": p.name }, h("div", { style: "flex:1;min-width:0" }, h("span", null, p.name, used ? h("em", { class: "ptag on" }, "utilisé") : null, p.auto ? h("em", { class: "ptag" }, "automatique") : null),
+      h("small", { class: "note" }, [near ? { 3: "Même voiture, même version", 2: "Même voiture", 1: "Voiture proche" }[near] + " : " + (p.source_name || p.source) : "", p.description, p.count + " réglage" + (p.count > 1 ? "s" : ""), p.mode === "exact" ? "valeurs exactes" : "", p.created].filter(Boolean).join(" · "))),
+    h("div", { class: "pma" }, h("button", { class: "btn primary", onclick: () => loadPreset(p) }, "Charger"), own && !p.auto ? h("button", { class: "btn", disabled: !n, title: "Le preset prend tes réglages actuels. La version d'avant est gardée.", onclick: () => updatePreset(p) }, "Mettre à jour") : null,
+      p.back ? h("button", { class: "btn", title: "Annule la dernière mise à jour de ce preset", onclick: () => backPreset(p) }, "Version d'avant") : null,
+      h("button", { class: "btn ghost", onclick: () => exportBox([p.name]) }, "Envoyer"), h("button", { class: "btn ghost", onclick: async () => { if (await renamePreset(p)) renderMain(); } }, "Renommer"),
+      h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer le preset", `Supprimer « ${p.name} » ? La voiture ne change pas.`, "Supprimer")) { try { S.presets = (await api("preset_delete", { name: p.name })).presets; renderMain(); } catch (e) { toast(e.message, true); } } } }, "Supprimer")));
 }
 /* meme voiture sous un autre nom de dossier : memes fichiers d'origine, ou memes mots dans le nom (« R5 Peugeot 208 » = « Peugeot 208 R5 ») */
 const carWords = t => [...new Set(String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(w => w && !["ks", "the", "de", "ac", "car", "mod", "by"].includes(w)))];
@@ -2120,32 +2135,6 @@ function carMatch(name, id, car) { // 0 : rien, 1 : proche, 2 : meme nom
 const nearCars = (name, id) => S.cars.map(c => [carMatch(name, id, c), c]).filter(x => x[0]).sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name)).map(x => x[1]);
 const nearPreset = p => !isMineCar(p) && !!S.cur && (S.cur.fp && p.fp === S.cur.fp ? 3 : carMatch(p.source_name, p.source, S.cur));
 const isMineCar = p => (p.source || "").toLowerCase() === (S.cur?.id || "").toLowerCase();
-function presetCard(p) {
-  const lv = h("select", { title: "Intensité" }, ["leger", "normal", "fort"].map(k => h("option", { value: k, selected: k === "normal" }, LEVEL_TXT[k][0])));
-  return h("div", { class: "pc" }, h("b", null, p.name),
-    p.description && h("small", null, p.description),
-    curPreset()?.name === p.name ? h("small", { class: "inuse" }, "Utilisé sur cette voiture") : null,
-    nearPreset(p) ? h("small", { class: "inuse" }, { 3: "Même voiture, même version", 2: "Même voiture", 1: "Voiture proche" }[nearPreset(p)]) : null,
-    h("small", { class: "tpl" }, `${p.count} réglage${p.count > 1 ? "s" : ""}${p.mode === "exact" ? " · exact" : ""}` + (!isMineCar(p) && (p.source_name || p.source) ? " · " + (p.source_name || p.source) : "")),
-    h("div", { class: "a" }, h("button", { class: "btn primary", onclick: () => loadPreset(p, p.mode === "relative" ? lv.value : "normal") }, "Charger"),
-      p.mode === "relative" && lv,
-      isMineCar(p) && h("button", { class: "btn ghost", disabled: !nEdits(), title: "Remplace ce preset par tes réglages actuels", onclick: async () => { if (curPreset()?.name === p.name || await confirmBox("Remplacer le preset", `« ${p.name} » est remplacé par tes réglages actuels sur ${S.cur.name}.`, "Remplacer")) updatePreset(p); } }, "Remplacer"),
-      h("button", { class: "btn ghost", onclick: () => exportBox([p.name]) }, "Exporter"),
-      h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer le preset", `Supprimer « ${p.name} » ?`, "Supprimer")) { S.presets = (await api("preset_delete", { name: p.name })).presets; renderMain(); } } }, "Supprimer")));
-}
-function presetSections() {
-  const near = S.presets.filter(p => nearPreset(p) && (p.mode !== "exact" || nearPreset(p) === 3)), mine = [...S.presets.filter(isMineCar), ...near];
-  const others = S.presets.filter(p => !mine.includes(p) && p.mode !== "exact");
-  const out = [h("div", { class: "psec" }, h("h4", null, "Pour cette voiture", h("span", { class: "n" }, mine.length)),
-    mine.length ? h("div", { class: "pcards" }, mine.map(presetCard)) : h("div", { class: "empty sm" }, "Aucun preset pour l'instant. Change des réglages, puis donne-leur un nom au-dessus."))];
-  if (others.length) {
-    const open = !!PREFS.presetsOthersOpen;
-    out.push(h("details", { class: "psec", open, ontoggle: e => { if (!!PREFS.presetsOthersOpen !== e.target.open) { PREFS.presetsOthersOpen = e.target.open; savePrefs(); } } },
-      h("summary", null, h("h4", null, "Créés sur d'autres voitures", h("span", { class: "n" }, others.length))),
-      h("div", { class: "pcards" }, others.map(presetCard))));
-  }
-  return h("div", null, out);
-}
 /* onglet Presets : tous les presets, ranges par voiture */
 async function goPresets() {
   if (S.page === "presets") return;
@@ -2159,12 +2148,7 @@ function renderPresets(m) {
     if (!await confirmBox(names.length > 1 ? "Supprimer les presets" : "Supprimer le preset", `Supprimer ${names.length > 1 ? names.length + " presets" : "« " + names[0] + " »"} ? Tes voitures ne changent pas.`, "Supprimer")) return;
     try { for (const n of names) { S.presets = (await api("preset_delete", { name: n })).presets; sel.delete(n); } toast(names.length > 1 ? "Presets supprimés" : "Preset supprimé"); } catch (e) { toast(e.message, true); } draw();
   };
-  const rename = async p => {
-    const inp = h("input", { type: "text", value: p.name, maxlength: 80, "data-auto": "1" }), ok = modal({ title: "Renommer le preset", body: [h("div", { class: "fx" }, inp)], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Renommer", kind: "primary", value: true }] });
-    inp.addEventListener("keydown", e => { if (e.key === "Enter") document.querySelector(".ov .ma .btn.primary")?.click(); }); inp.focus(); inp.select();
-    if (!await ok || !inp.value.trim() || inp.value.trim() === p.name) return;
-    try { const r = await api("preset_rename", { name: p.name, to: inp.value.trim() }); S.presets = r.presets; sel.delete(p.name); for (const k in PREFS.lastPreset || {}) if (PREFS.lastPreset[k] === p.name) { PREFS.lastPreset = { ...PREFS.lastPreset, [k]: r.saved }; savePrefs(); } toast(`Renommé en « ${r.saved} »`); } catch (e) { toast(e.message, true); } draw();
-  };
+  const rename = async p => { if (await renamePreset(p)) { sel.delete(p.name); draw(); } };
   const use = async p => { S.tab = "presets"; if (await openForPreset(p)) loadPreset(p, "normal"); };
   const draw = () => {
     const groups = new Map();
@@ -2177,15 +2161,15 @@ function renderPresets(m) {
       return h("div", { class: "pmg" }, h("div", { class: "pmh" }, carThumb(g.id, g.name, "sm"), h("div", { style: "flex:1;min-width:0" }, h("b", null, own?.name || g.name), h("small", { class: "note" }, eq ? "Va sur ta « " + eq.name + " »" : car ? g.list.length + " preset" + (g.list.length > 1 ? "s" : "") : "Voiture pas installée")),
         car ? h("button", { class: "btn ghost", onclick: () => { S.tab = "tune"; openCar(car.id); } }, "Ouvrir la voiture") : null),
         g.list.map(p => h("div", { class: "pmr" + (sel.has(p.name) ? " on" : ""), "data-p": p.name, onclick: e => { if (e.target.closest("button,input")) return; sel.has(p.name) ? sel.delete(p.name) : sel.add(p.name); draw(); } }, h("input", { type: "checkbox", checked: sel.has(p.name), "aria-label": "Choisir " + p.name, onchange: e => { e.target.checked ? sel.add(p.name) : sel.delete(p.name); draw(); } }),
-          h("div", { style: "flex:1;min-width:0" }, h("span", null, p.name), h("small", { class: "note" }, [p.description, p.count + " réglage" + (p.count > 1 ? "s" : ""), p.mode === "exact" ? "valeurs exactes" : "adaptable", p.created].filter(Boolean).join(" · "))),
-          h("div", { class: "pma" }, h("button", { class: "btn primary", title: "Ouvre la voiture et charge ce preset", onclick: () => use(p) }, "Charger"), h("button", { class: "btn", onclick: () => exportBox([p.name]) }, "Envoyer"), h("button", { class: "btn ghost", onclick: () => rename(p) }, "Renommer"), h("button", { class: "btn ghost", onclick: () => drop([p.name]) }, "Supprimer")))));
-    }) : [h("div", { class: "empty" }, q ? "Aucun résultat." : "Pas encore de preset. Ouvre une voiture, change des réglages, puis enregistre-les dans son onglet Presets.")]));
+          h("div", { style: "flex:1;min-width:0" }, h("span", null, p.name, p.auto ? h("em", { class: "ptag" }, "automatique") : null), h("small", { class: "note" }, [p.description, p.count + " réglage" + (p.count > 1 ? "s" : ""), p.mode === "exact" ? "valeurs exactes" : "", p.created].filter(Boolean).join(" · "))),
+          h("div", { class: "pma" }, h("button", { class: "btn primary", title: "Ouvre la voiture et charge ce preset", onclick: () => use(p) }, "Charger"), p.back ? h("button", { class: "btn ghost", title: "Annule la dernière mise à jour de ce preset", onclick: () => backPreset(p, draw) }, "Version d'avant") : null, h("button", { class: "btn", onclick: () => exportBox([p.name]) }, "Envoyer"), h("button", { class: "btn ghost", onclick: () => rename(p) }, "Renommer"), h("button", { class: "btn ghost", onclick: () => drop([p.name]) }, "Supprimer")))));
+    }) : [h("div", { class: "empty" }, q ? "Aucun résultat." : "Pas encore de preset. Règle une voiture puis applique : il se crée tout seul.")]));
     const seen = new Set(), dup = [...S.presets].sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name)).filter(p => p.same && (seen.has(p.same) || !seen.add(p.same))).map(p => p.name);
     bar.replaceChildren(...(sel.size ? [h("span", { style: "flex:1" }, sel.size + " choisi" + (sel.size > 1 ? "s" : "")), h("button", { class: "btn ghost", onclick: () => { sel.clear(); draw(); } }, "Annuler"), h("button", { class: "btn", onclick: () => exportBox([...sel]) }, "Envoyer"), h("button", { class: "btn", onclick: () => drop([...sel]) }, "Supprimer")]
       : [h("span", { class: "note", style: "flex:1" }, S.presets.length + " preset" + (S.presets.length > 1 ? "s" : "")), dup.length ? h("button", { class: "btn", title: "Garde un seul exemplaire de chaque preset identique", onclick: () => drop(dup) }, dup.length > 1 ? `Supprimer les ${dup.length} doublons` : "Supprimer le doublon") : "", S.presets.length ? h("button", { class: "btn ghost", onclick: () => { for (const p of [...groups.values()].flatMap(g => g.list)) sel.add(p.name); draw(); } }, "Tout choisir") : ""]));
   };
   search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
-  m.replaceChildren(h("div", { class: "home ppage" }, h("div", { class: "hhead" }, h("h2", null, "Mes presets"), helpIcon("Un preset garde les réglages d'une voiture pour les remettre ou les partager.\n• Charger : ouvre la voiture avec ces réglages. Il reste à appliquer.\n• Envoyer : à des amis, à un groupe, en fichier ou en code.\nPour en créer un : ouvre une voiture, change des réglages, puis va dans son onglet Presets."), h("button", { class: "btn", onclick: importBox }, "Importer…")), search, bar, body));
+  m.replaceChildren(h("div", { class: "home ppage" }, h("div", { class: "hhead" }, h("h2", null, "Mes presets"), helpIcon("Un preset garde les réglages d'une voiture pour les remettre ou les partager.\n• Charger : ouvre la voiture avec ces réglages. Il reste à appliquer.\n• Envoyer : à des amis, à un groupe, en fichier ou en code.\nChaque voiture que tu règles en a un, créé tout seul quand tu appliques."), h("button", { class: "btn", onclick: importBox }, "Importer…")), search, bar, body));
   draw();
 }
 async function loadPreset(p, level = "normal") {
@@ -2206,9 +2190,10 @@ async function loadPreset(p, level = "normal") {
     const actions = [{ label: "Annuler", kind: "ghost", value: false }];
     if (mine) actions.push({ label: "Remplacer mes réglages", value: "replace" });
     actions.push({ label: mine ? "Ajouter" : "Charger", kind: "primary", value: true });
+    const lv = p.mode === "relative" && !isMineCar(p) ? h("div", { class: "rs", style: "margin-bottom:12px" }, h("span", { class: "note" }, "Intensité"), h("div", { class: "seg" }, ["leger", "normal", "fort"].map(k => h("button", { class: k === level ? "on" : "", onclick: e => e.target.closest(".ov").close("lv:" + k) }, LEVEL_TXT[k][0])))) : null;
     const ok = await modal({ title: `Preset « ${p.name} »`, wide: true, scroll: true,
-      body: [stepTable(r.changes), r.compat?.msg ? h("div", { class: "warnbox" }, h("b", null, "Info"), h("p", { style: "margin:4px 0 0" }, r.compat.msg)) : null, warnBox(r.warnings), skippedBox(r.skipped)], actions });
-    if (!ok) return;
+      body: [lv, stepTable(r.changes), r.compat?.msg ? h("div", { class: "warnbox" }, h("b", null, "Info"), h("p", { style: "margin:4px 0 0" }, r.compat.msg)) : null, warnBox(r.warnings), skippedBox(r.skipped)], actions });
+    if (!ok) return; if (String(ok).startsWith("lv:")) return loadPreset(p, ok.slice(3));
     if (ok === "replace") r = await api("preset_load", { name: p.name, id: S.cur.id, edits: S.edits, level, replace: true });
     S.edits = normEdits(r.edits); if (isMineCar(p)) setCurPreset(p.name); recomputeCurve(); renderMain(); toast(`Preset « ${p.name} » chargé. Il reste à appliquer.`);
   } catch (e) { toast(e.message, true); }
@@ -2222,30 +2207,6 @@ async function forgetAll() {
   if (!await confirmBox("Tout remettre d'origine", `${n || "Toutes les"} voiture${n > 1 || !n ? "s" : ""} repasse${n > 1 || !n ? "nt" : ""} d'origine dans le jeu. Tes presets sont conservés : tu peux réinstaller tes réglages quand tu veux.`, "Tout remettre d'origine")) return;
   try { const r = await api("forget"); setMode(r); toast(`${r.done.length} voiture(s) remise(s) d'origine`); if (S.cur) await openCar(S.cur.id, true); } catch (e) { toast(e.message, true); }
 }
-async function exportTunedBox() {
-  let r; try { r = await api("tuned"); } catch (e) { return toast(e.message, true); }
-  if (!r.cars.length) return void await modal({ title: "Exporter une voiture tunée", body: h("p", null, "Aucune voiture tunée pour l'instant."), actions: [{ label: "OK", kind: "primary", value: true }] });
-  let pick = r.cars[0].id;
-  const name = h("input", { type: "text", value: r.cars[0].name }), desc = h("input", { type: "text", placeholder: "Description (facultatif)" });
-  const modeSel = h("select", null, h("option", { value: "relative" }, "Adaptable (aussi pour d'autres voitures)"), h("option", { value: "exact" }, "Valeurs exactes (cette voiture seulement)"));
-  const list = h("div", { class: "plist", style: "max-height:220px" }, r.cars.map(c => h("label", { class: "ck" },
-    h("input", { type: "radio", name: "tc", checked: c.id === pick, onchange: () => { pick = c.id; name.value = c.name; } }),
-    c.name, h("small", { class: "tpl" }, ` · ${c.count} réglage${c.count > 1 ? "s" : ""}${c.paused ? " · en pause" : ""}`))));
-  const v = await modal({ title: "Exporter une voiture tunée", wide: true, scroll: true,
-    body: h("div", { class: "set" }, h("h5", null, "Voiture"), list,
-      h("h5", null, "Preset"), h("div", { class: "rw" }, name), h("div", { class: "rw" }, desc), h("div", { class: "rw" }, modeSel),
-      h("p", { class: "note", style: "margin:0" }, "Il est aussi ajouté à ta liste de presets.")),
-    actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Copier le code", value: "code" }, { label: "Exporter en fichier", kind: "primary", value: "file" }] });
-  if (v === null || v === false) return;
-  try {
-    const o = await api("open", { id: pick });
-    const sv = await api("preset_save", { name: name.value, description: desc.value, mode: modeSel.value, edits: o.edits, id: pick });
-    S.presets = sv.presets;
-    const ex = await api("preset_export", { names: [sv.saved] });
-    if (v === "code") copyText(ex.code); else { downloadText(ex.filename, ex.text); toast(`« ${sv.saved} » enregistré dans Téléchargements`); }
-    if (S.cur && !S.cur.unreadable && S.tab === "presets") renderMain();
-  } catch (e) { toast(e.message, true); }
-}
 async function exportBox(names) {
   try {
     const r = await api("preset_export", { names });
@@ -2253,9 +2214,10 @@ async function exportBox(names) {
     if (FR.st?.logged && !FR.loaded) await frRefresh();
     const pick = FR.st?.logged && feat("chat") ? targetPicker(() => { sendBtn.disabled = !pick.size(); }) : null, friends = pick?.any;
     const noAcd = names.length === 1 && !(S.presets.find(x => x.name === names[0]) || {}).acd;
-    const sendBtn = h("button", { class: "btn primary", disabled: !pick?.size(), onclick: e => sendBtnDo(() => frSendPresetsTo(pick, names), "Envoyé ✓")(e) }, "Envoyer");
+    const sc = [...new Set(names.map(n => S.presets.find(p => p.name === n)?.source))].map(x => S.cars.find(c => c.id.toLowerCase() === String(x || "").toLowerCase())).filter(c => c && hasSound(c.id)), incS = h("input", { type: "checkbox", checked: true });
+    const sendBtn = h("button", { class: "btn primary", disabled: !pick?.size(), onclick: e => sendBtnDo(async () => { const n = await frSendPresetsTo(pick, names); if (n && sc.length && incS.checked && feat("transfers")) await frSendCars(pick.people(), sc.map(c => c.id), "seul"); return n; }, "Envoyé ✓")(e) }, "Envoyer");
     const body = h("div", { class: "xbox" },
-      friends ? h("div", { class: "xsec" }, pick.el, sendBtn) : null,
+      friends ? h("div", { class: "xsec" }, pick.el, sc.length && feat("transfers") ? h("label", { style: "display:flex;gap:8px;align-items:center" }, incS, "Joindre aussi le son de la voiture") : null, sendBtn) : null,
       h("div", { class: "xsec" }, h("div", { class: "xl" }, friends ? "Ou autrement" : "Partager"),
         h("div", { class: "btnrow" }, h("button", { class: "btn", onclick: () => downloadText(r.filename, r.text) }, "Télécharger le fichier"),
           r.code ? h("button", { class: "btn", onclick: () => copyText(r.code) }, "Copier le code") : null)),
@@ -2429,7 +2391,7 @@ async function doApply(skipConfirm) {
   if (!ok) return;
   try {
     const r = await api("apply", { id: S.cur.id, edits: S.edits });
-    S.cur.code = r.code || ""; S.saved = JSON.stringify(S.edits); applyRow(r.row); renderFooter();
+    S.cur.code = r.code || ""; S.saved = JSON.stringify(S.edits); if (r.presets) S.presets = r.presets; applyRow(r.row); renderFooter(); if (S.tab === "presets") renderMain();
     frResync();
     toast("Appliqué sur " + S.cur.name + (r.sync ? " · " + r.sync : ""));
     if (r.skipped.length) await modal({ title: "Réglages ignorés", body: [h("p", null, "Absents de cette voiture, non écrits :"), h("ul", null, r.skipped.slice(0, 30).map(s => h("li", null, s)))], actions: [{ label: "OK", kind: "primary", value: true }] });
@@ -2441,13 +2403,14 @@ async function doUndo() {
   S.edits = normEdits(JSON.parse(S.saved)); recomputeCurve(); renderMain(); toast("Changements annulés");
 }
 async function doReset() {
+  const xs = extrasOf();
   const marked = S.cars.find(c => c.id === S.cur.id)?.status === "modifiee";
-  if (!await confirmBox("Remettre d'origine", `« ${S.cur.name} » repasse entièrement d'origine${marked ? " dans le jeu" : ""}. Tes presets sont conservés.`, "Remettre d'origine")) return;
-  if (!marked) { S.edits = emptyEdits(); recomputeCurve(); renderMain(); return toast("D'origine"); }
-  return resetNow();
+  if (!await confirmBox("Remettre d'origine", `« ${S.cur.name} » repasse entièrement d'origine${marked ? " dans le jeu" : ""}${xs.length ? ", " + xs.join(", ") + " compris" : ""}. Tes presets sont conservés : tu pourras remettre tes réglages.`, "Remettre d'origine")) return;
+  if (!marked && !xs.length) { S.edits = emptyEdits(); recomputeCurve(); renderMain(); return toast("D'origine"); }
+  return resetNow(true);
 }
-async function resetNow() {
-  try { const r = await api("reset", { id: S.cur.id }); applyRow(r.row); setCurPreset(""); frResync(); toast("Voiture remise d'origine" + (r.sync ? " · " + r.sync : "")); await openCar(S.cur.id, true); return ""; } catch (e) { toast(e.message, true); }
+async function resetNow(all) {
+  try { const r = await api("reset", { id: S.cur.id, all: !!all }); applyRow(r.row); setCurPreset(""); frResync(); toast("Voiture remise d'origine" + (r.sync ? " · " + r.sync : "")); await openCar(S.cur.id, true); return ""; } catch (e) { toast(e.message, true); }
 }
 function toggleMode() { return S.online ? doSolo() : doOnline(); }
 function setMode(r) { S.cars = r.cars; S.online = r.online; S.stash = r.stash; renderList(); }
@@ -2592,7 +2555,7 @@ function showHelp() {
       h("li", null, h("b", null, "Réglages"), " : clique sur une partie de la voiture, ses réglages s'affichent à côté. ↑ ↓ dans une case ajuste la valeur, Maj va plus vite."),
       h("li", null, h("b", null, "Presets"), " : garder tes réglages et les partager."),
       h("li", null, h("b", null, "Fichiers"), " : tous les fichiers de la voiture, pour les habitués."),
-      h("li", null, h("b", null, "Test 400 m"), " : l'accélération avec tes réglages, contre l'origine ou une autre voiture."),
+      h("li", null, h("b", null, "Accélérations"), " : clique sur « 0 à 100 » en haut d'une voiture pour la comparer à l'origine ou à une autre."),
       h("li", null, h("b", null, "Expérimental"), " : rupteur, turbo par vitesse, fumée.")),
     h("h5", null, "Bon à savoir"),
     h("ul", null,
@@ -2820,6 +2783,11 @@ async function showSettings() {
 /*__STUDIO__*/
 /*__RACE__*/
 /*__SOUND__*/
+const curRow = () => S.cars.find(c => c.id === S.cur?.id), extrasOf = () => curRow()?.extra || [];
+/* son, volumes, fumee : l'etat change sans passer par « Appliquer » */
+function setExtra(id, x) { const c = S.cars.find(k => k.id === id); if (!c || !x || JSON.stringify(c.extra || []) === JSON.stringify(x)) return; c.extra = x; renderList(); if (S.cur?.id === id) renderFooter(); }
+const tagOf = c => STATUS[c.status] || (c.extra?.length ? STATUS.modifiee : null);
+const isMod = c => c.status === "modifiee" || !!c.extra?.length;
 /* ---------- demarrage ---------- */
 const ACCENTS = ["#2dd4bf", "#5b8cff", "#a78bfa", "#f05d6c", "#ff8a1f", "#facc15"], ACCENT_N = ["Turquoise", "Bleu", "Violet", "Rouge", "Orange", "Jaune"], OLD_ACCENTS = ["#a9bfd6", "#c9ccd1", "#8fb8a0", "#cf8288", "#cda47c", "#aca8d4"];
 const APPV = "__VERSION__";
@@ -3267,7 +3235,11 @@ function msgInner(x, fresh) {
 /* voiture envoyee ou recue : son etat reste visible dans la discussion, meme apres un echec */
 function carMsg(x) {
   const c = x.content || {}, all = FR.pending || [], el = h("div", { class: "mcar" }); el._x = x;
-  const t = x.mine ? null : all.find(t => !t.mine && (c.transfer ? t.id === c.transfer : t.sha === c.sha && t.group === FR.gsel)), sent = x.mine ? all.filter(t => t.mine && (c.transfer ? t.id === c.transfer : t.sha === c.sha && t.group === FR.gsel)) : [];
+  // en groupe, le meme fichier a pu m'arriver en direct : c'est la meme voiture, sa ligne doit marcher aussi
+  const best = L => L.sort((a, b) => (["ready", "accepted", "refused", "done"].indexOf(b.status) >= 0) - (["ready", "accepted", "refused", "done"].indexOf(a.status) >= 0) || (b.group === FR.gsel) - (a.group === FR.gsel) || b.id - a.id)[0];
+  const t = x.mine ? null : c.transfer ? all.find(t => !t.mine && t.id === c.transfer) : best(all.filter(t => !t.mine && t.sha === c.sha && (!x.from || t.from === x.from)));
+  const mates = new Set((FR.groups.find(g => g.id === FR.gsel)?.members || []).map(m => m.name)), sent = !x.mine ? [] : c.transfer ? all.filter(t => t.mine && t.id === c.transfer) : [...new Set(all.filter(t => t.mine && t.sha === c.sha && (t.group === FR.gsel || !t.group && mates.has(t.to))).map(t => t.to))].map(n => best(all.filter(t => t.mine && t.sha === c.sha && t.to === n && (t.group === FR.gsel || !t.group))));
+  const son = / · son$/.test(c.car_name || "");
   const job = t && FR.jobs.find(j => j.key === "recv:" + t.id), live = job && !["done", "error", "cancelled"].includes(job.phase), have = S.cars.some(k => k.id.toLowerCase() === String(c.car_id).toLowerCase());
   let line, extra = null, acts = [];
   const old = Date.now() / 1000 - x.time > 7 * 86400;
@@ -3278,14 +3250,15 @@ function carMsg(x) {
     if (sent.length > 1) extra = h("small", { class: "note" }, sent.map(t => t.to + " : " + (one[t.status] || "").toLowerCase()).join(" · "));
   } else if (live) { extra = progressEl(job); line = ""; if (job.phase !== "choose") acts = [h("button", { class: "btn ghost", onclick: () => api("fr_cancel", { key: job.key }) }, "Annuler")]; }
   else if (!t) line = have ? "Tu l'as déjà" : FR.pending ? old ? "L'envoi n'est plus disponible" : "Plus disponible : redemande-la" : "";
+  else if (son && t.status === "done") line = "Son installé";
   else if (t.status === "done") line = have ? "Installée" : "Téléchargée";
   else if (t.status === "cancelled") line = "L'envoi a été annulé"; else if (t.status === "expired") line = "Plus disponible : l'envoi a expiré";
   else {
-    const err = (FR.jobErr ||= {})[t.id]; line = err ? "Échec : " + err : t.status === "refused" ? "Tu l'as refusée" : have ? "Tu as déjà cette voiture" : "Prête à télécharger"; el.classList.toggle("bad", !!err);
-    acts = [h("button", { class: "btn primary", onclick: e => { const b = e.currentTarget; b.disabled = true; delete FR.jobErr[t.id]; frReceive(t, have && (PREFS.recvMode || "ask") === "install" ? "ask" : undefined).then(() => setTimeout(() => { b.disabled = false; carCards(); }, 300)); } }, err ? "Réessayer" : "Télécharger"),
+    const err = (FR.jobErr ||= {})[t.id]; line = err ? "Échec : " + err : t.status === "refused" ? "Tu l'as refusée" : son ? have ? "Le son de sa voiture, prêt à mettre sur la tienne" : "Le son de sa voiture (tu n'as pas la voiture : il ira dans « Mes sons »)" : have ? "Tu as déjà cette voiture" : "Prête à télécharger"; el.classList.toggle("bad", !!err);
+    acts = [h("button", { class: "btn primary", onclick: e => { const b = e.currentTarget; b.disabled = true; delete FR.jobErr[t.id]; frReceive(t, son ? "sound" : have && (PREFS.recvMode || "ask") === "install" ? "ask" : undefined).then(() => setTimeout(() => { b.disabled = false; carCards(); }, 300)); } }, err ? "Réessayer" : son ? "Mettre ce son" : "Télécharger"),
       t.status !== "refused" ? h("button", { class: "btn ghost", onclick: async () => { try { await frCall("POST", "/v1/transfer/refuse", { id: t.id }); } catch (e) { toast(e.message, true); } frLoadTx(); } }, "Refuser") : null].filter(Boolean);
   }
-  el.append(h("div", { class: "sendhd", style: "margin:0" }, carThumb(c.car_id, c.car_name, "sm"), h("div", { style: "min-width:0" }, h("b", null, c.car_name || c.car_id), h("small", { class: "note" }, "Voiture · " + fmtSize(c.size || 0)))),
+  el.append(h("div", { class: "sendhd", style: "margin:0" }, carThumb(c.car_id, c.car_name, "sm"), h("div", { style: "min-width:0" }, h("b", null, c.car_name || c.car_id), h("small", { class: "note" }, (son ? "Son · " : "Voiture · ") + fmtSize(c.size || 0)))),
     line ? h("div", { class: "ln" }, line) : "", extra || "", acts.length ? h("div", { class: "a" }, acts) : "");
   el._sig = [line, live && job.phase, live ? "" : extra?.textContent, acts.map(a => a.textContent), have].join("|");
   return el;
@@ -3636,24 +3609,26 @@ function targetPicker(onchange) {
     groups.length ? h("div", { class: "xl" }, "Groupes") : null, groups.length ? h("div", { class: "flpick" }, groups.map(g => chip("g:" + g.id, h("div", { class: "av sm grp" }, g.name[0].toUpperCase()), g.name, mem(g).length + (mem(g).length > 1 ? " personnes" : " personne")))) : null].filter(Boolean));
   draw();
   return { el, any: friends.length + groups.length > 0, size: () => sel.size, friends: () => friends.filter(f => sel.has("f:" + f.name)).map(f => f.name), groups: () => groups.filter(g => sel.has("g:" + g.id)),
-    // une voiture part une seule fois par personne, meme choisie en direct et dans un groupe
-    people() { const m = new Map(); for (const g of this.groups()) for (const x of mem(g)) if (!m.has(x.name)) m.set(x.name, { to: x.name, group: g.id }); for (const n of this.friends()) if (!m.has(n)) m.set(n, { to: n, group: 0 }); return [...m.values()]; } };
+    // en direct d'abord ; dans un groupe, seulement ceux qui ne l'ont pas deja. Un groupe choisi a toujours sa ligne dans sa discussion.
+    people() { const m = new Map(this.friends().map(n => [n, { to: n, group: 0 }])), extra = []; for (const g of this.groups()) { let n = 0; for (const x of mem(g)) if (!m.has(x.name)) { m.set(x.name, { to: x.name, group: g.id }); n++; } if (!n && mem(g).length) extra.push({ to: mem(g)[0].name, group: g.id }); } return [...m.values(), ...extra]; },
+    heads() { return new Set(this.people().map(x => x.to)).size; } };
 }
+const hasSound = id => !!S.cars.find(c => c.id === id)?.extra?.some(x => x !== "fumée");
 async function sendCarToFriend(car) {
   if (!FR.st?.logged) { FR.st = await api("fr_status").catch(() => null); if (!FR.st?.logged) return toast("Connecte-toi d'abord dans « Social ».", true); }
   if (!FR.loaded) await frRefresh();
   if (!feat("transfers")) return toast("L'envoi de voitures est désactivé pour le moment.", true);
-  const upd = () => { const b = document.querySelector(".ov .ma .btn.primary"); if (b) { const n = pick.people().length; b.disabled = !n; b.textContent = n > 1 ? `Envoyer à ${n} personnes` : "Envoyer"; } }, pick = targetPicker(upd);
+  const upd = () => { const b = document.querySelector(".ov .ma .btn.primary"); if (b) { const n = pick.heads(); b.disabled = !n; b.textContent = n > 1 ? `Envoyer à ${n} personnes` : "Envoyer"; } }, pick = targetPicker(upd);
   if (!pick.any) return toast("Ajoute d'abord un ami dans « Social ».", true);
-  const linked = presetsForCars([car.id]), inc = h("input", { type: "checkbox", checked: true });
+  const linked = presetsForCars([car.id]), inc = h("input", { type: "checkbox", checked: true }), snd = hasSound(car.id), incS = h("input", { type: "checkbox", checked: true });
   const done = modal({ title: "Envoyer cette voiture", body: [h("div", { class: "sendhd" }, carThumb(car.id, car.name), h("div", null, h("b", null, car.name), h("small", { class: "note" }, car.id))), pick.el,
     h("p", { class: "note", style: "margin-top:12px" }, "La voiture part d'origine. Ne partage pas de mods payants."),
-    linked.length ? h("label", { style: "display:flex;gap:8px;align-items:center;margin-top:6px" }, inc, `Joindre mes presets de cette voiture (${linked.map(p => p.name).join(", ")})`) : null],
+    linked.length ? h("label", { style: "display:flex;gap:8px;align-items:center;margin-top:6px" }, inc, `Joindre mes presets de cette voiture (${linked.map(p => p.name).join(", ")})`) : null, snd ? h("label", { style: "display:flex;gap:8px;align-items:center;margin-top:6px" }, incS, "Joindre mon son : il se met tout seul chez lui") : null],
     actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Envoyer", kind: "primary", value: true }] });
   upd();
   if (!await done) return;
   const to = pick.people(); if (!to.length) return;
-  await frSendCars(to, [car.id]);
+  await frSendCars(to, [car.id], snd && incS.checked ? "avec" : "");
   if (linked.length && inc.checked) await frSendPresetsTo(pick, linked.map(p => p.name));
 }
 /* presets vers plusieurs amis et groupes : un seul message a la fin */
@@ -3673,10 +3648,10 @@ function carThumb(id, name, cls) {
   return el;
 }
 /* lance les envois. `to` : un pseudo, ou une liste { to, group } */
-async function frSendCars(to, ids) {
-  const targets = Array.isArray(to) ? to : [{ to, group: 0 }], who = targets.length > 1 ? targets.length + " personnes" : targets[0]?.to; let n = 0, going = 0;
+async function frSendCars(to, ids, sound = "") {
+  const targets = Array.isArray(to) ? to : [{ to, group: 0 }], nb = new Set(targets.map(t => t.to)).size, who = nb > 1 ? nb + " personnes" : targets[0]?.to; let n = 0, going = 0;
   for (const id of ids) {
-    try { const r = await api("fr_send_car", { targets, car_id: id }); going++; if (r.count) n++; } catch (e) { toast(e.message, true); }
+    try { const r = await api("fr_send_car", { targets, car_id: id, sound }); going++; if (r.count) n++; } catch (e) { toast(e.message, true); }
   }
   if (n) toast(n > 1 ? `${n} voitures en route vers ${who}` : `Envoi vers ${who} lancé`);
   frJobsTick();
@@ -3872,6 +3847,7 @@ async function frReceive(t, mode) {
   // sans choix explicite : la preference (demander apres le telechargement, installer, ou dossier)
   mode = mode || PREFS.recvMode || "ask";
   if (mode === "folder" && !PREFS.recvFolder) mode = "ask";
+  if (/ · son$/.test(t.car_name || "")) mode = "sound";
   try {
     const r = await api("fr_receive", { transfer: t, mode, folder: PREFS.recvFolder || "" });
     if (r.cancelled) return;
@@ -3885,17 +3861,17 @@ async function frChoosePlace(j, manual) {
   const remember = h("input", { type: "checkbox" });
   const opts = [];
   if (!j.exists) opts.push({ label: "Installer dans Assetto Corsa", kind: "primary", value: "install" });
-  else opts.push({ label: "Remplacer ma version", kind: "primary", value: "replace" });
-  if (PREFS.recvFolder) opts.push({ label: "Dans « " + PREFS.recvFolder.split(/[\\/]/).filter(Boolean).pop() + " »", kind: j.exists ? "primary" : "", value: "folder" });
+  else { if (j.sound) opts.push({ label: "Garder ma voiture, prendre le son", kind: "primary", value: "sound" }); opts.push({ label: "Remplacer ma version", kind: j.sound ? "" : "primary", value: "replace" }); }
+  if (PREFS.recvFolder) opts.push({ label: "Dans « " + PREFS.recvFolder.split(/[\\/]/).filter(Boolean).pop() + " »", kind: "", value: "folder" });
   opts.push({ label: "Autre dossier…", kind: "", value: "pick" });
-  const v = await modal({ title: `« ${j.car} » est arrivée`, body: [h("div", { class: "sendhd" }, carThumb(j.car_id, j.car), h("div", null, h("b", null, j.car), h("small", { class: "note" }, "De " + j.from + " · " + fmtSize(j.total || 0)))),
-    j.exists ? h("p", { class: "note" }, "Tu as déjà cette voiture. L'ancienne version est gardée de côté.") : null,
+  const v = await modal({ title: `« ${j.car} » est arrivée`, body: [h("div", { class: "sendhd" }, carThumb(j.car_id, j.car), h("div", null, h("b", null, j.car), h("small", { class: "note" }, "De " + j.from + " · " + fmtSize(j.total || 0) + (j.sound ? " · avec son son" : "")))),
+    j.exists ? h("p", { class: "note" }, "Tu as déjà cette voiture. Si tu la remplaces, l'ancienne est gardée de côté.") : null,
     j.error_hint ? h("p", { class: "note", style: "color:var(--danger)" }, j.error_hint) : null,
     h("label", { class: "chk", style: "display:flex;gap:8px;align-items:center;margin-top:8px" }, remember, "Toujours faire ça (modifiable dans Paramètres)")],
     actions: [{ label: "Plus tard", kind: "ghost", value: null }, ...opts.reverse()] });
   FR.chooseOpen.delete(j.key);
   if (!v) { FR.chooseLater = FR.chooseLater || new Set(); FR.chooseLater.add(j.key + j.started); return; }
-  if (remember.checked && v !== "pick" && v !== "replace") { PREFS.recvMode = v; savePrefs(); }
+  if (remember.checked && v !== "pick" && v !== "replace" && v !== "sound") { PREFS.recvMode = v; savePrefs(); }
   try {
     const r = await api("fr_place", { key: j.key, mode: v, folder: PREFS.recvFolder || "" });
     if (r.cancelled) return;
@@ -3926,7 +3902,7 @@ async function frGroupShare(g) { return frShare({ group: g }); }
 const uniqPresets = () => { const seen = new Set(); return [...S.presets].sort((a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name)).filter(p => !p.same || !seen.has(p.same) && seen.add(p.same)); };
 async function frShare(target) {
   const dm = !!target.to, title = dm ? "Envoyer à " + target.to : "Partager dans « " + target.group.name + " »";
-  const sel = new Set(); let tab = "car", q = "", srv = null, servers = null, withPresets = true;
+  const sel = new Set(); let tab = "car", q = "", srv = null, servers = null, withPresets = true, withSound = true;
   const theirs = dm && FR.cols[target.to]?.cars ? new Set(FR.cols[target.to].cars.map(c => c.id.toLowerCase())) : null;
   const grid = h("div", { class: "pkgrid" }), count = h("div", { class: "note", style: "margin-top:8px" });
   const search = h("input", { type: "text", placeholder: "Rechercher…", style: "flex:1" });
@@ -3966,7 +3942,8 @@ async function frShare(target) {
       sel.size || srv !== null ? h("span", null, [sel.size ? `${sel.size} sélectionné${sel.size > 1 ? "s" : ""}` : null, srv !== null ? "serveur « " + servers[srv].name + " »" : null].filter(Boolean).join(" · ")) : "",
       nCars ? h("div", { style: "margin-top:6px" }, "Les voitures partent d'origine.") : null,
       nCars && linked.length ? h("label", { style: "display:flex;gap:8px;align-items:center;margin-top:6px" }, h("input", { type: "checkbox", checked: withPresets, onchange: e => { withPresets = e.target.checked; } }),
-        `Joindre mes presets de ${nCars > 1 ? "ces voitures" : "cette voiture"} (${linked.length})`) : null].filter(Boolean));
+        `Joindre mes presets de ${nCars > 1 ? "ces voitures" : "cette voiture"} (${linked.length})`) : null,
+      [...sel].some(k => k.startsWith("car:") && hasSound(k.slice(4))) ? h("label", { style: "display:flex;gap:8px;align-items:center;margin-top:6px" }, h("input", { type: "checkbox", checked: withSound, onchange: e => { withSound = e.target.checked; } }), "Joindre mon son") : null].filter(Boolean));
   };
   search.addEventListener("input", () => { q = search.value.trim().toLowerCase(); draw(); });
   draw();
@@ -3976,7 +3953,7 @@ async function frShare(target) {
   const cars = [], presets = [];
   for (const k of sel) { const [kind, ...rest] = k.split(":"); (kind === "car" ? cars : presets).push(rest.join(":")); }
   if (cars.length && withPresets) for (const p of presetsForCars(cars)) if (!presets.includes(p.name)) presets.push(p.name);
-  if (cars.length) { if (!feat("transfers")) toast("L'envoi de voitures est désactivé pour le moment.", true); else await frSendCars(dm ? target.to : target.group.members.filter(m => m.status === "member" && m.name !== FR.me?.name).map(m => ({ to: m.name, group: target.group.id })), cars); }
+  if (cars.length) { if (!feat("transfers")) toast("L'envoi de voitures est désactivé pour le moment.", true); else await frSendCars(dm ? target.to : target.group.members.filter(m => m.status === "member" && m.name !== FR.me?.name).map(m => ({ to: m.name, group: target.group.id })), cars, withSound ? "avec" : ""); }
   if (presets.length) await frSendPresets(target, presets);
   if (srv !== null) await frSendServer(target, servers[srv]);
   if (dm) { frLoadDeals(target.to); if (FR.sel === target.to) frLoadMsgs(false); } else frLoadGMsgs(false);
@@ -4030,7 +4007,8 @@ async function frSendPresets(target, names, msg) {
   for (const name of names) {
     try {
       const ex = await api("preset_export", { names: [name], share: true });
-      const body = { kind: "preset", preset: JSON.parse(ex.text), nonce: crypto.randomUUID() };
+      const pj = JSON.parse(ex.text); if (S.presets.find(p => p.name === name)?.auto && FR.me?.name) pj.name = (pj.source_name || pj.name).slice(0, 34) + " - réglages de " + FR.me.name; // « mes reglages » n'a pas de sens chez l'autre
+      const body = { kind: "preset", preset: pj, nonce: crypto.randomUUID() };
       const r = target.to ? await frCall("POST", "/v1/messages/send", { to: target.to, ...body }) : await frCall("POST", "/v1/groups/send", { id: target.group.id, ...body });
       if (r) n++;
     } catch (e) { toast(e.message, true); }
@@ -4125,13 +4103,13 @@ async function frJobsTick() {
   const fin = FR.jobs.filter(j => ["done", "error", "cancelled"].includes(j.phase) && !FR.seenJobs.has(j.key + j.phase + j.started));
   for (const j of fin) {
     FR.seenJobs.add(j.key + j.phase + j.started);
-    if (j.phase === "done" && j.kind === "recv") { toast(j.installed ? `« ${j.car} » installée dans AC` : `« ${j.car} » enregistrée`); if (j.installed) api("rescan").then(d => { applyInit(d); frResync(); carCards(); }).catch(() => { }); }
+    if (j.phase === "done" && j.kind === "recv") { const sn = / · son$/.test(j.car) || j.sound_only; toast(sn ? `Son de « ${j.car.replace(/ · son$/, "")} » installé` : j.installed ? `« ${j.car} » installée dans AC` : `« ${j.car} » enregistrée`); if (j.installed) api("rescan").then(d => { applyInit(d); frResync(); carCards(); }).catch(() => { }); }
     if (j.phase === "error") { if (j.kind === "recv") { (FR.jobErr ||= {})[j.id] = j.msg; toast(`« ${j.car} » n'a pas pu être reçue : ${j.msg}. Elle reste dans la discussion, tu peux réessayer.`, true); } else toast(`${j.car} : ${j.msg}`, true); }
     if (j.phase === "cancelled") toast(`Transfert de « ${j.car} » annulé`);
   }
   // une voiture envoyee a plusieurs : un seul message quand tout est parti
-  for (const j of fin) if (j.phase === "done" && j.kind === "send") { const m = FR.sentTo ||= {}; (m[j.car_id] ||= { car: j.car, to: [] }).to.push(j.to); }
-  for (const id in FR.sentTo || {}) if (!FR.jobs.some(j => j.kind === "send" && j.car_id === id && !["done", "error", "cancelled"].includes(j.phase))) { const x = FR.sentTo[id]; delete FR.sentTo[id]; toast(`« ${x.car} » envoyée à ${x.to.length > 2 ? x.to.length + " personnes" : x.to.join(" et ")}`); }
+  for (const j of fin) if (j.phase === "done" && j.kind === "send") { const m = FR.sentTo ||= {}; const x = m[j.car] ||= { car: j.car, to: [] }; if (!x.to.includes(j.to)) x.to.push(j.to); }
+  for (const id in FR.sentTo || {}) if (!FR.jobs.some(j => j.kind === "send" && j.car === id && !["done", "error", "cancelled"].includes(j.phase))) { const x = FR.sentTo[id]; delete FR.sentTo[id]; toast(`« ${x.car} » envoyée à ${x.to.length > 2 ? x.to.length + " personnes" : x.to.join(" et ")}`); }
   if (fin.length && S.page === "friends" && FR.view === "tx") frTxLoad();
   if (fin.length && S.page === "friends" && FR.sel) frLoadDeals(FR.sel); else if (fin.length && S.page === "friends" && FR.gsel) frLoadTx();
   if (S.page === "friends" && FR.sel && FR.view === "chat" && FR.jobs.some(j => j.kind === "send" && j.to === FR.sel)) { const box = $(".deals"); if (box && (fin.length || !box.querySelector(".prog"))) dealSwap(box, FR.sel); }
@@ -4415,6 +4393,7 @@ async function init() {
   window.addEventListener("resize", drawChart);
   window.addEventListener("beforeunload", e => { if (dirty() && document.querySelector("#main")) { e.preventDefault(); e.returnValue = ""; } });
   try { applyInit(await api("init")); } catch (e) { toast(e.message, true); }
+  api("presets_auto").then(r => { S.presets = r.presets; if (S.tab === "presets" && S.cur) renderMain(); }).catch(() => {});
   renderMain();
   const firstRun = !PREFS.intro;
   if (firstRun) await showIntro();

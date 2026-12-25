@@ -4,6 +4,18 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.8]
+! Mise à jour obligatoire
++ Un preset se crée tout seul pour chaque voiture que tu règles, et suit tes derniers réglages.
++ « Mettre à jour » un preset garde l'ancienne version : un clic sur « Version d'avant » pour y revenir avant d'appliquer.
++ Envoie ton son avec la voiture ou le preset : il se met tout seul chez ton ami, qui peut revenir à celui du mod.
++ Accélérations en 2D, tout de suite : clique sur « 0 à 100 » en haut d'une voiture.
+- « Remettre d'origine » enlève aussi le son, les volumes et la fumée.
+- Onglet Presets plus simple : seulement ceux de la voiture ouverte.
+- Voiture envoyée à un ami et à son groupe en même temps : visible et téléchargeable dans les deux discussions.
+- Livrées : les styles tout prêts sont retirés, et choisir une livrée ne change plus d'onglet.
+- L'onglet Test 400 m est retiré.
+
 ## [2.11.7]
 ! Mise à jour obligatoire
 + Expérimental : change le son de chaque voiture. Dépose le zip, le 7z ou le rar du mod, l'app l'adapte et l'installe toute seule.

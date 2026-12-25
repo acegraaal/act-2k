@@ -32,7 +32,7 @@ async function soundDrop(files) {
   const c = S.cur; if (!c) return toast("Ouvre d'abord la voiture qui doit recevoir ce son.", true);
   if (!files.length) return toast("Aucun son trouvé : il faut un zip, un 7z, un rar ou un .bank.", true);
   toast("Installation du son…");
-  try { if (await putSound(await sendSounds(files), c.id) && S.cur?.id === c.id) { S.tab = "fx"; renderMain(); toast("Son installé. Relance la session pour l'entendre."); } } catch (e) { toast(cap1(e.message), true); }
+  try { const r = await putSound(await sendSounds(files), c.id); if (r) setExtra(c.id, r.extra); if (r && S.cur?.id === c.id) { S.tab = "fx"; renderMain(); toast("Son installé. Relance la session pour l'entendre."); } } catch (e) { toast(cap1(e.message), true); }
 }
 function pickList(title, rows, search) {
   return new Promise(res => {
@@ -54,7 +54,7 @@ function soundCard(id) {
   /* une seule action a la fois ; la carte se redessine avec le vrai etat du disque */
   const run = async (f, ok) => {
     if (busy) return; busy = true; box.classList.add("wait");
-    try { const r = await f(); if (r) { I = r; if (ok) toast(ok); } } catch (e) { toast(cap1(e.message), true); } finally { busy = false; box.classList.remove("wait"); if (alive()) draw(); }
+    try { const r = await f(); if (r) { I = r; setExtra(id, r.extra); if (ok) toast(ok); } } catch (e) { toast(cap1(e.message), true); } finally { busy = false; box.classList.remove("wait"); if (alive()) draw(); }
   };
   const OK = "Son installé. Relance la session pour l'entendre.", take = files => run(async () => { const a = await sendSounds(files); return putSound(a, id); }, OK);
   const file = h("input", { type: "file", multiple: true, accept: ".zip,.7z,.rar,.bank,.txt", style: "display:none", onchange: e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) take(f); } });
@@ -75,12 +75,12 @@ function soundCard(id) {
   };
   const drop = h("div", { class: "sdrop", role: "button", tabindex: 0, onclick: () => file.click(), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); } } }, h("b", null, "Dépose le zip du son ici"), h("span", null, "ou clique pour le choisir. zip, 7z, rar, ou .bank avec son GUIDs.txt"));
   /* volumes : enregistres tout seuls quand on lache le curseur */
-  const volume = v => { clearTimeout(timer); timer = setTimeout(async () => { try { const r = await api("sound_set", { id, do: "volume", vol: v }); if (I) I.vol = r.vol; toast("Volume enregistré. Relance la session pour l'entendre."); } catch (e) { toast(cap1(e.message), true); } }, 500); };
+  const volume = v => { clearTimeout(timer); timer = setTimeout(async () => { try { const r = await api("sound_set", { id, do: "volume", vol: v }); if (I) I.vol = r.vol; setExtra(id, r.extra); toast("Volume enregistré. Relance la session pour l'entendre."); } catch (e) { toast(cap1(e.message), true); } }, 500); };
   const vols = () => {
     const V = { ...I.vol }, all = h("div", { class: "svol" });
     const rows = SVOL.slice(0, more ? 99 : 5).map(([k, l, ev]) => {
       const none = ev && I.events.length && !I.events.some(e => e.startsWith(ev)), v = Math.round((V[k] ?? 1) * 100), out = h("span", { class: "gv" }, none ? "absent" : v + " %");
-      return h("div", { class: "vrow" + (none ? " off" : ""), title: none ? "Ce son n'a pas ce bruit" : null }, h("span", null, l), h("input", { type: "range", min: 0, max: 300, step: 5, value: v, disabled: none || !I.csp, "aria-label": "Volume : " + l, oninput: e => { out.textContent = e.target.value + " %"; }, onchange: e => { V[k] = e.target.value / 100; I.vol = { ...V }; volume(V); }, ondblclick: e => { e.target.value = 100; out.textContent = "100 %"; V[k] = 1; I.vol = { ...V }; volume(V); } }), out);
+      return h("div", { class: "vrow" + (none ? " off" : ""), title: none ? "Ce son n'a pas ce bruit" : null }, h("span", null, l), h("input", { type: "range", min: 0, max: 300, step: 5, value: v, disabled: none || !I.csp, "aria-label": "Volume : " + l, oninput: e => { out.textContent = e.target.value + " %"; }, onchange: e => { V[k] = e.target.value / 100; I.vol = { ...V }; volume(V); draw(); }, ondblclick: e => { e.target.value = 100; out.textContent = "100 %"; V[k] = 1; I.vol = { ...V }; volume(V); draw(); } }), out);
     });
     all.append(...rows, h("div", { class: "btnrow" }, h("button", { class: "chipb", onclick: () => { more = !more; draw(); } }, more ? "Moins de volumes" : "Plus de volumes"), Object.values(V).some(x => Math.abs(x - 1) > .001) ? h("button", { class: "chipb", onclick: () => { I.vol = {}; volume({}); draw(); } }, "Tout remettre à 100 %") : ""));
     return all;
@@ -102,7 +102,7 @@ function soundCard(id) {
       h("div", { class: "scols" },
         h("div", null,
           h("div", { class: "snow" + (c ? " on" : "") }, h("div", null, h("b", null, c ? c.name || "Son ajouté" : I.bank ? "Son d'origine" : "Cette voiture n'a pas de son"), parts.length ? h("small", { class: "note" }, parts.join(", ")) : ""),
-            c || I.cabin ? h("button", { class: "btn", title: "Remet exactement le son livré avec la voiture", onclick: () => run(() => api("sound_set", { id, do: "restore" }), "Son d'origine remis") }, "Son d'origine") : ""),
+            c || I.cabin || Object.keys(I.vol).length ? h("button", { class: "btn", title: "Remet le son livré avec la voiture et tous les volumes à 100 %", onclick: () => run(() => api("sound_set", { id, do: "restore" }), "Son d'origine remis") }, "Son d'origine") : ""),
           gap ? h("p", { class: "note" }, `Ce son vient d'un moteur qui monte à ${fmt(I.from_limiter)} tr/min, le tien coupe à ${fmt(I.limiter)}. Il peut sonner trop grave ou trop aigu.`) : "",
           drop, file,
           dl?.length ? h("div", { class: "sdl" }, h("small", { class: "note" }, "Trouvé dans tes téléchargements"), dl.map(n => h("div", { class: "slib" }, h("div", null, h("b", null, n)), h("button", { class: "btn primary", onclick: () => run(async () => { const a = (await api("sound_get", { name: n })).added, r = await putSound(a, id); if (r) { (S.dlSeen ||= []).push(n); dl = dl.filter(x => x !== n); } return r; }, OK) }, "Installer")))) : "",
@@ -112,10 +112,10 @@ function soundCard(id) {
           sec("Pétarades", "Les « pops » à l'échappement quand tu lèves le pied.\n• À partir de : le régime moteur minimum.\n• Pédale maxi pour péter : il faut être en dessous. Plus haut, ça pète même sans lever complètement.\n• Pédale à dépasser avant : il faut avoir accéléré au moins autant.\nÇa change les fichiers de la voiture : clique ensuite sur « Appliquer à la voiture ». Sur un serveur, il faut que tout le monde ait les mêmes réglages.", pops())),
         h("div", null, sec("Volumes", "Le volume de chaque bruit, pour cette voiture seulement.\n100 % : comme le mod l'a prévu. 0 % : coupé.\nDouble-clic sur un curseur pour revenir à 100 %.\nIl faut Custom Shaders Patch. Ça s'enregistre tout seul et ça ne change rien pour les serveurs.", I.csp ? "" : h("p", { class: "note", style: "margin:0 0 8px" }, "Il faut Custom Shaders Patch pour régler les volumes."), vols()))));
   };
-  api("sound", { id }).then(r => { I = r; if (alive()) draw(); }).catch(e => { box.firstChild.textContent = e.message; });
+  api("sound", { id }).then(r => { I = r; setExtra(id, r.extra); if (alive()) draw(); }).catch(e => { box.firstChild.textContent = e.message; });
   /* un son telecharge pendant que la carte est ouverte apparait tout seul */
   const look = async () => { try { const seen = new Set([...(S.dlSeen || []), ...(I?.lib || []).map(x => x.name)]), f = (await api("sound_downloads")).files.filter(n => !seen.has(n) && !seen.has(n.replace(/\.[^.]+$/, "").replace(/[_+]/g, " ").replace(/\s+/g, " ").trim())); if (alive() && !busy && JSON.stringify(f) !== JSON.stringify(dl)) { dl = f; if (I && !box.querySelector("input[type=range]:active")) draw(); } } catch (e) { } };
   const back = () => { if (!alive()) return window.removeEventListener("focus", back); look(); };
   setTimeout(() => { if (alive()) { look(); window.addEventListener("focus", back); } }, 50);
-  return h("div", { class: "card snd", id: "sndCard" }, h("h3", null, "Son", helpIcon("Change le son de cette voiture.\n• Zip : dépose le mod tel que tu l'as téléchargé. L'app trouve les bons fichiers et les adapte à ta voiture.\n• Autre voiture : prend le son d'une voiture que tu as déjà.\n• Son d'origine : revient en un clic, l'original est toujours gardé.\nÇa marche aussi sur les voitures protégées. Toi seul entends ce son, et un ami à qui tu envoies la voiture reçoit celui du mod.\nConseil : ferme la session en cours avant de changer un son.")), h("div", { class: "body", style: "padding:14px" }, box));
+  return h("div", { class: "card snd", id: "sndCard" }, h("h3", null, "Son", helpIcon("Change le son de cette voiture.\n• Zip : dépose le mod tel que tu l'as téléchargé. L'app trouve les bons fichiers et les adapte à ta voiture.\n• Autre voiture : prend le son d'une voiture que tu as déjà.\n• Son d'origine : revient en un clic, l'original est toujours gardé.\nÇa marche aussi sur les voitures protégées. Toi seul entends ce son, et tu peux le joindre quand tu envoies la voiture à un ami.\nConseil : ferme la session en cours avant de changer un son.")), h("div", { class: "body", style: "padding:14px" }, box));
 }

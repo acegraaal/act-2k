@@ -674,6 +674,56 @@ pub fn info(root: &Path, ac: &Path, car: &Path) -> Value {
     json!({"bank": live_bank(car).is_some(), "custom": st["info"].clone(), "cabin": st["cabin"].as_str().unwrap_or(""), "events": events(&g)})
 }
 
+/// La voiture vient d'etre remplacee : un ancien etat qui ne correspond plus est mis de cote
+pub fn check(root: &Path, car: &Path) {
+    let _ = current(root, car);
+}
+/// Son ou cockpit change par l'app ?
+pub fn changed(root: &Path, id: &str) -> bool {
+    keep(root, id).join("son.json").is_file()
+}
+
+// --------------------------------------------------------------------------- //
+//  Son joint a une voiture envoyee : <voiture>/actuner/son.json (+ son.bank)
+// --------------------------------------------------------------------------- //
+pub const PACK: &str = "actuner";
+/// Fichiers a joindre : (nom, chemin). `vol` : volumes choisis. Vide si le son est celui du mod.
+pub fn pack(root: &Path, car: &Path, vol: Value, tmp: &Path) -> R<Vec<(String, PathBuf)>> {
+    let st = current(root, car);
+    if st.is_null() && vol.as_object().map_or(true, |v| v.is_empty()) {
+        return Ok(vec![]);
+    }
+    let mut o = vec![];
+    let mut j = json!({"v": 1, "cabin": st["cabin"].as_str().unwrap_or(""), "vol": vol, "name": Value::Null});
+    if !st.is_null() && st["own_bank"].as_bool() != Some(true) {
+        j["name"] = json!(st["info"]["name"].as_str().unwrap_or("Son"));
+        j["guids"] = st["guids"].clone();
+        o.push((format!("{PACK}/son.bank"), live_bank(car).ok_or("le son de la voiture est introuvable")?));
+    }
+    fs::write(tmp, serde_json::to_vec(&j).unwrap_or_default()).map_err(e2s)?;
+    o.push((format!("{PACK}/son.json"), tmp.to_path_buf()));
+    Ok(o)
+}
+/// Son recu : range dans la bibliotheque, puis mis sur la voiture si elle est la. Rend les volumes a appliquer.
+/// Tout est reverifie : le fichier vient de quelqu'un d'autre.
+pub fn adopt(root: &Path, ac: &Path, dir: &Path, car: Option<&Path>, from: &str) -> R<Value> {
+    let j: Value = fs::read(dir.join("son.json")).ok().filter(|b| b.len() < 4 << 20).and_then(|b| serde_json::from_slice(&b).ok()).ok_or("son reçu illisible")?;
+    let mode = j["cabin"].as_str().filter(|m| ["ext", "int"].contains(m)).unwrap_or("").to_string();
+    if let Some(n) = j["name"].as_str() {
+        let b = fs::read(dir.join("son.bank")).map_err(|_| "le fichier son manque")?;
+        let g = pick_guids(&j["guids"].as_str().unwrap_or("").replace(ANY, "voiture"), "voiture", ANY).filter(|g| !events(g).is_empty());
+        let (true, Some(g)) = (is_bank(&b) && b.len() as u64 <= MAX_BANK, g) else { return Err("son reçu illisible".into()) };
+        let n: String = n.chars().filter(|c| !c.is_control()).take(80).collect();
+        let a = add(root, if n.trim().is_empty() { from } else { n.trim() }, from, &b, &g)?;
+        if let Some(c) = car {
+            place(root, ac, c, Some((b, g, json!({"name": a["name"], "key": a["key"]}))), Some(&mode))?;
+        }
+    } else if let (Some(c), false) = (car, mode.is_empty()) {
+        set_cabin(root, ac, c, &mode)?;
+    }
+    Ok(j["vol"].clone())
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -704,7 +754,7 @@ pub mod tests {
         put(&ac.join("content/sfx/GUIDs.txt"), (guids("ks_autre", 500) + &guids("ks_jeu", 200)).as_bytes()).unwrap();
         (root, ac, a, b)
     }
-    fn pack(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    fn zipped(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
         use std::io::Write;
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
         for (n, b) in files {
@@ -729,7 +779,7 @@ pub mod tests {
     #[test]
     fn zip_puis_origine() {
         let (root, ac, a, _) = setup("zip");
-        let z = pack(&[("Mon Mod/lisez.txt", b"x".to_vec()), ("Mon Mod/content/cars/autre/sfx/autre.bank", bank(9)), ("Mon Mod/content/cars/autre/sfx/GUIDs.txt", guids("autre", 300).into_bytes())]);
+        let z = zipped(&[("Mon Mod/lisez.txt", b"x".to_vec()), ("Mon Mod/content/cars/autre/sfx/autre.bank", bank(9)), ("Mon Mod/content/cars/autre/sfx/GUIDs.txt", guids("autre", 300).into_bytes())]);
         let r = import(&root, &ac, &body(&[("Mon_Mod v2.zip", z)])).unwrap();
         assert_eq!(r["added"][0]["name"], "Mon Mod v2");
         install(&root, &ac, &a, r["added"][0]["key"].as_str().unwrap()).unwrap();
@@ -745,6 +795,31 @@ pub mod tests {
         assert_eq!((rd(a.join("sfx/Ma_Voiture.bank")), rd(a.join("sfx/GUIDs.txt"))), (bank(1), guids("Ma_Voiture", 100).into_bytes()));
         assert!(to_send(&root, &a).is_none() && info(&root, &ac, &a)["custom"].is_null());
         let _ = fs::remove_dir_all(root.parent().unwrap());
+    }
+    #[test]
+    fn son_joint_a_la_voiture() {
+        let (root, ac, a, b) = setup("joint");
+        let t = root.parent().unwrap().join("tmp.json");
+        assert!(pack(&root, &a, json!({}), &t).unwrap().is_empty());
+        install_from(&root, &ac, &a, &b, "V8 du jeu").unwrap();
+        set_cabin(&root, &ac, &a, "ext").unwrap();
+        let l = pack(&root, &a, json!({"turbo": 1.5}), &t).unwrap();
+        // chez l'ami : une autre installation, la meme voiture
+        let (r2, ac2, c2, _) = setup("joint2");
+        let d = c2.join(PACK);
+        for (n, p) in &l {
+            put(&c2.join(n), &fs::read(p).unwrap()).unwrap();
+        }
+        let v = adopt(&r2, &ac2, &d, Some(&c2), "Ma voiture").unwrap();
+        assert_eq!(v["turbo"], 1.5);
+        assert_eq!((rd(c2.join("sfx/Ma_Voiture.bank")), rd(c2.join("sfx/GUIDs.txt"))), (bank(2), rd(a.join("sfx/GUIDs.txt"))));
+        assert_eq!(info(&r2, &ac2, &c2)["custom"]["name"], "V8 du jeu");
+        restore(&r2, &c2).unwrap();
+        assert_eq!(rd(c2.join("sfx/Ma_Voiture.bank")), bank(1));
+        // fichier piege : refuse, rien ne bouge
+        put(&d.join("son.bank"), b"nimporte quoi").unwrap();
+        assert!(adopt(&r2, &ac2, &d, Some(&c2), "x").is_err() && rd(c2.join("sfx/Ma_Voiture.bank")) == bank(1));
+        let _ = (fs::remove_dir_all(root.parent().unwrap()), fs::remove_dir_all(r2.parent().unwrap()));
     }
     #[test]
     fn voiture_du_jeu_et_cockpit() {
@@ -780,16 +855,16 @@ pub mod tests {
     fn fichiers_bizarres() {
         let (root, ac, _, _) = setup("bizarre");
         let im = |f: &[(&str, Vec<u8>)]| import(&root, &ac, &body(f));
-        assert!(im(&[("a.zip", pack(&[("readme.txt", vec![1])]))]).unwrap_err().contains(".bank"));
-        assert!(im(&[("a.zip", pack(&[("sfx/common.bank", bank(3))]))]).unwrap_err().contains("général"));
-        assert!(im(&[("a.zip", pack(&[("sfx/inconnue.bank", bank(3))]))]).unwrap_err().contains("GUIDs"));
-        assert!(im(&[("a.zip", pack(&[("sfx/x.bank", vec![0; 100]), ("sfx/GUIDs.txt", guids("x", 9).into_bytes())]))]).is_err());
+        assert!(im(&[("a.zip", zipped(&[("readme.txt", vec![1])]))]).unwrap_err().contains(".bank"));
+        assert!(im(&[("a.zip", zipped(&[("sfx/common.bank", bank(3))]))]).unwrap_err().contains("général"));
+        assert!(im(&[("a.zip", zipped(&[("sfx/inconnue.bank", bank(3))]))]).unwrap_err().contains("GUIDs"));
+        assert!(im(&[("a.zip", zipped(&[("sfx/x.bank", vec![0; 100]), ("sfx/GUIDs.txt", guids("x", 9).into_bytes())]))]).is_err());
         assert!(im(&[("a.zip", b"PK nimporte quoi".to_vec())]).is_err());
         assert!(import(&root, &ac, &[255, 255, 255, 255, 1]).is_err() && import(&root, &ac, &[]).is_err());
         // .bank seul d'une voiture du jeu, puis fichiers deposes sans zip, puis pack de deux sons
         assert_eq!(im(&[("ks_jeu.bank", bank(3))]).unwrap()["added"][0]["events"].as_array().unwrap().len(), 5);
         assert_eq!(im(&[("GUIDs.txt", guids("zz", 700).into_bytes()), ("zz.bank", bank(4))]).unwrap()["added"][0]["name"], "zz");
-        let two = im(&[("pack.zip", pack(&[("a/sfx/a.bank", bank(5)), ("a/sfx/GUIDs.txt", guids("a", 40).into_bytes()), ("b/sfx/b.bank", bank(6)), ("b/sfx/GUIDs.txt", guids("b", 60).into_bytes())]))]).unwrap();
+        let two = im(&[("pack.zip", zipped(&[("a/sfx/a.bank", bank(5)), ("a/sfx/GUIDs.txt", guids("a", 40).into_bytes()), ("b/sfx/b.bank", bank(6)), ("b/sfx/GUIDs.txt", guids("b", 60).into_bytes())]))]).unwrap();
         assert_eq!(two["added"].as_array().unwrap().len(), 2);
         let k = two["added"][0]["key"].as_str().unwrap().to_string();
         rename_sound(&root, &k, " V8 ").unwrap();

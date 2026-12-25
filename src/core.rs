@@ -324,9 +324,6 @@ impl Edits {
     pub fn get_scale(&self, f: &str) -> f64 {
         self.ops.iter().find(|(x, _)| x == f).map(|(_, v)| *v).unwrap_or(1.0)
     }
-    pub fn count(&self) -> usize {
-        self.ini.values().flat_map(|s| s.values()).map(|k| k.len()).sum::<usize>() + self.lut.len() + self.ops.len()
-    }
     pub fn to_json(&self) -> Value {
         let mut ini = Map::new();
         for (f, secs) in &self.ini {
@@ -2439,6 +2436,7 @@ pub fn clean_preset(it: &Value) -> R<Value> {
         "created": cut(&o.get("created").map(py_str).unwrap_or_default(), 20),
         "source_car": cut(&o.get("source_car").map(py_str).unwrap_or_default(), 80),
         "ops": ops_json(&ops),
+        "auto": o.get("auto").and_then(|v| v.as_bool()).unwrap_or(false),
     }))
 }
 

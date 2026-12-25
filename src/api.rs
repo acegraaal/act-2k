@@ -251,10 +251,29 @@ impl Service {
         t
     }
 
+    /// Ce que l'app a change hors du data : son, volumes, fumee
+    fn extras(&self, i: usize) -> Vec<&'static str> {
+        let id = &self.cars[i].id;
+        let mut o = vec![];
+        if crate::sound::changed(&self.store.root, id) {
+            o.push("son");
+        }
+        // sans copie de l'original, l'app n'a jamais ecrit dans ce fichier : pas la peine de le lire
+        if self.store.backups.join(id).join("ext_config.ini.orig").is_file() {
+            let t = self.ext_text(i);
+            if t.contains(SOUND_START) {
+                o.push("volumes");
+            }
+            if t.contains(SMOKE_START) {
+                o.push("fumée");
+            }
+        }
+        o
+    }
     fn car_row(&mut self, i: usize) -> Value {
         let inf = self.info(i);
         let c = &self.cars[i];
-        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "status": c.status(),
+        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "status": c.status(), "extra": self.extras(i),
                "reason": if c.unreadable { c.unreadable_reason.clone() } else { String::new() },
                "badge": c.path.join("ui").join("badge.png").is_file()})
     }
@@ -497,13 +516,23 @@ impl Service {
         self.invalidate();
         let live = self.cars[i].live();
         let md5 = if live.is_file() { file_md5(&live) } else { String::new() };
+        // un preset se cree (ou se met a jour) tout seul a chaque enregistrement
+        let _ = self.auto_preset(i, &e, false);
         let row = self.car_row(i);
+        let presets = self.presets_detail();
         let c = &self.cars[i];
-        Ok(json!({"skipped": skipped, "status": c.status(), "row": row, "sync": c.sync_note, "md5": md5, "code": code_of_md5(&md5)}))
+        Ok(json!({"presets": presets, "skipped": skipped, "status": c.status(), "row": row, "sync": c.sync_note, "md5": md5, "code": code_of_md5(&md5)}))
     }
 
     pub fn api_reset(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
+        if b.get("all").map(truthy_v).unwrap_or(false) {
+            self.clean_car(i).map_err(ApiError)?;
+            if !self.cars[i].marked() {
+                let row = self.car_row(i);
+                return Ok(json!({"row": row, "sync": "", "status": self.cars[i].status()}));
+            }
+        }
         let res = reset_car(&mut self.cars[i], &self.store).map_err(|m| ApiError(format!("Suppression impossible : {m}")))?;
         self.invalidate();
         let row = self.car_row(i);
@@ -574,22 +603,6 @@ impl Service {
         Ok(json!({"folder": out_dir.to_string_lossy(), "cars": done}))
     }
 
-    pub fn api_tuned(&mut self, _b: &Value) -> AR {
-        let mut out = vec![];
-        for i in 0..self.cars.len() {
-            let (saved, paused) = self.saved_edits(i);
-            let Some(saved) = saved else { continue };
-            let Ok(e) = sanitize_edits(&saved) else { continue };
-            let n = e.count();
-            if n > 0 {
-                let inf = self.info(i);
-                out.push(json!({"id": self.cars[i].id, "name": inf.name, "brand": inf.brand, "count": n, "paused": paused}));
-            }
-        }
-        out.sort_by_key(|x| x["name"].as_str().unwrap_or("").to_lowercase());
-        Ok(json!({"cars": out}))
-    }
-
     pub fn api_online(&mut self, _b: &Value) -> AR {
         let (done, errors) = go_online(&mut self.cars, &self.store);
         self.invalidate();
@@ -597,19 +610,15 @@ impl Service {
     }
     /// Sons, volumes et fumee : tout ce que l'app a mis hors du data revient d'origine
     pub fn clean_extras(&mut self) -> Vec<String> {
-        let mut err = vec![];
-        for i in 0..self.cars.len() {
-            if let Err(e) = crate::sound::restore(&self.store.root, &self.cars[i].path) {
-                err.push(format!("{} (son) : {e}", self.cars[i].id));
-            }
-            let t = self.ext_text(i);
-            if strip_our_blocks(&t) != t {
-                if let Err(e) = self.write_ext(i, strip_our_blocks, |_| String::new()) {
-                    err.push(format!("{} : {}", self.cars[i].id, e.0));
-                }
-            }
+        (0..self.cars.len()).filter_map(|i| self.clean_car(i).err().map(|e| format!("{} : {e}", self.cars[i].id))).collect()
+    }
+    fn clean_car(&self, i: usize) -> Result<(), String> {
+        crate::sound::restore(&self.store.root, &self.cars[i].path)?;
+        let t = self.ext_text(i);
+        if strip_our_blocks(&t) != t {
+            self.write_ext(i, strip_our_blocks, |_| String::new()).map_err(|e| e.0)?;
         }
-        err
+        Ok(())
     }
     pub fn api_forget(&mut self, _b: &Value) -> AR {
         let (done, mut errors) = forget_all(&mut self.cars, &self.store);
@@ -700,44 +709,12 @@ impl Service {
         let on = b.get("on").map(truthy_v).unwrap_or(false);
         let k = b.get("intensity").map(|v| py_float(v).unwrap_or(0.5)).unwrap_or(0.5).clamp(0.05, 1.0);
         let o = Smoke { k, tone: s(b, "tone"), long: b.get("long").and_then(|v| v.as_f64()).unwrap_or(1.0).clamp(0.5, 2.5), side: s(b, "side") }.clean();
-        self.write_ext(i, strip_smoke_block, |nl| if on { smoke_text(&base, &o, nl) } else { String::new() })
+        self.write_ext(i, strip_smoke_block, |nl| if on { smoke_text(&base, &o, nl) } else { String::new() })?;
+        Ok(json!({"ok": true, "extra": self.extras(i)}))
     }
     /// Remplace un de nos blocs dans extension/ext_config.ini. Le texte du mod ressort identique.
     fn write_ext(&self, i: usize, strip: fn(&str) -> String, block: impl Fn(&str) -> String) -> AR {
-        let dir = self.cars[i].path.join("extension");
-        let f = dir.join("ext_config.ini");
-        // lecture octet par octet (latin1) : le texte du mod ressort identique, quel que soit son encodage
-        let raw = fs::read(&f).unwrap_or_default();
-        let old = latin1_decode(&raw);
-        // copie de l'original une seule fois, hors du dossier du jeu, sans aucun de nos blocs
-        let bk = self.store.backups.join(&self.cars[i].id).join("ext_config.ini.orig");
-        if !bk.exists() {
-            let _ = fs::create_dir_all(bk.parent().unwrap());
-            let _ = fs::write(&bk, latin1_encode(&strip_our_blocks(&old)).unwrap_or(raw));
-        }
-        let mut txt = strip(&old);
-        let nl = if txt.contains("\r\n") { "\r\n" } else { "\n" };
-        let add = block(nl);
-        if !add.is_empty() && !txt.is_empty() && !txt.ends_with('\n') {
-            txt.push_str(nl);
-        }
-        txt.push_str(&add);
-        if txt.trim().is_empty() {
-            // le fichier n'existait pas avant nous : on le retire (et le dossier s'il est vide)
-            if f.exists() && fs::read(&bk).map(|b| b.iter().all(|c| c.is_ascii_whitespace())).unwrap_or(false) {
-                let _ = fs::remove_file(&f);
-                let _ = fs::remove_dir(&dir);
-                return Ok(json!({"ok": true}));
-            }
-            if !f.exists() {
-                return Ok(json!({"ok": true}));
-            }
-        }
-        fs::create_dir_all(&dir).map_err(|e| ApiError(e.to_string()))?;
-        let tmp = dir.join("ext_config.ini.actuner_tmp");
-        fs::write(&tmp, latin1_encode(&txt).map_err(ApiError)?).map_err(|e| ApiError(e.to_string()))?;
-        fs::rename(&tmp, &f).map_err(|e| ApiError(e.to_string()))?;
-        Ok(json!({"ok": true}))
+        write_ext_at(&self.store.backups, &self.cars[i].path, strip, block)
     }
 
     // ---------- son ----------
@@ -750,6 +727,7 @@ impl Service {
         let ext = self.ext_text(i);
         let mut o = crate::sound::info(&self.store.root, &self.ac_path, &self.cars[i].path);
         o["vol"] = json!(volumes(&ext));
+        o["extra"] = json!(self.extras(i));
         o["csp"] = json!(self.ac_path.join("extension").join("config").is_dir());
         o["lib"] = crate::sound::library(&self.store.root);
         if !self.cars[i].unreadable {
@@ -780,11 +758,9 @@ impl Service {
                 crate::sound::install_from(&root, &ac, &car, &self.cars[j].path.clone(), &n)
             }
             "cabin" => crate::sound::set_cabin(&root, &ac, &car, &s(b, "mode")),
-            "restore" => crate::sound::restore(&root, &car),
+            "restore" => crate::sound::restore(&root, &car).and_then(|_| set_volumes(&self.store.backups, &car, &json!({})).map(|_| ()).map_err(|e| e.0)),
             "volume" => {
-                let v: Vec<(usize, f64)> = VOLS.iter().enumerate().filter_map(|(n, (k, _))| Some((n, b["vol"].get(k)?.as_f64()?.clamp(0.0, 3.0)))).filter(|(_, x)| (x - 1.0).abs() > 0.001).collect();
-                let mods = strip_our_blocks(&self.ext_text(i));
-                return self.write_ext(i, strip_sound_block, |nl| sound_text(&mods, &v, nl)).and_then(|_| self.api_sound(b));
+                return set_volumes(&self.store.backups, &car, &b["vol"]).and_then(|_| self.api_sound(b));
             }
             _ => Err("action inconnue".into()),
         }
@@ -858,7 +834,7 @@ impl Service {
         for n in self.store.list_presets() {
             match self.store.load_preset_data(&n) {
                 Ok(d) => out.push(json!({"name": n, "created": d["created"], "source": d["source_car"], "count": d["ops"].as_array().map(|a| a.len()).unwrap_or(0),
-                    "mode": d["mode"], "description": d["description"], "source_name": d["source_name"], "fp": d["fingerprint"], "same": preset_key(&d), "result_md5": d["result_md5"],
+                    "mode": d["mode"], "description": d["description"], "source_name": d["source_name"], "fp": d["fingerprint"], "same": preset_key(&d), "back": self.store.has_back(&n), "auto": d["auto"].as_bool().unwrap_or(false), "result_md5": d["result_md5"],
                     "exact": !d["exact"].is_null(), "acd": d["acd"].as_str().map(|a| !a.is_empty()).unwrap_or(false)})),
                 Err(_) => out.push(json!({"name": n, "created": "", "source": "", "count": 0, "mode": "relative", "description": "(fichier illisible)"})),
             }
@@ -866,6 +842,69 @@ impl Service {
         Value::Array(out)
     }
 
+    fn preset_data(&mut self, i: usize, e: &Edits, name: &str, desc: &str, mode: &str) -> Result<(Value, Vec<String>), ApiError> {
+        let base = self.base(i)?;
+        let (ops, notes) = edits_to_ops(&base, e, mode);
+        let inf = self.info(i);
+        let ops = sanitize_ops(&ops_json(&ops))?;
+        let mut data = json!({"app": "ACCarTuner", "v": 2, "name": name, "description": cut(desc, 300), "mode": mode,
+            "created": today(), "source_car": self.cars[i].id, "source_name": inf.name, "fingerprint": fingerprint(&base), "ops": ops_json(&ops)});
+        data["exact"] = e.to_json();
+        data["full_fp"] = json!(full_fingerprint(&base));
+        data["result_md5"] = json!(tuned_acd_md5(&mut self.cars[i], &self.store, e));
+        data["orig_md5"] = json!(original_acd_md5(&self.cars[i]));
+        Ok((data, notes))
+    }
+    /// Un seul preset automatique par voiture, toujours a jour. Rien si ces reglages sont deja dans un preset a toi.
+    /// `again` : au demarrage, un preset automatique supprime expres ne revient pas.
+    fn auto_preset(&mut self, i: usize, e: &Edits, again: bool) -> Result<bool, ApiError> {
+        if e.is_empty() {
+            return Ok(false);
+        }
+        let id = self.cars[i].id.clone();
+        let ex = e.to_json();
+        let sum = sha1_smol::Sha1::from(serde_json::to_vec(&ex).unwrap_or_default()).digest().to_string();
+        let mut cfg = self.store.load_config();
+        let mut seen = cfg.get("auto_presets").and_then(|v| v.as_object()).cloned().unwrap_or_default();
+        if again && seen.get(&id).and_then(|v| v.as_str()) == Some(&sum) {
+            return Ok(false);
+        }
+        let mut old = None;
+        let mut has = false;
+        for n in self.store.list_presets() {
+            let Ok(d) = self.store.load_preset_data(&n) else { continue };
+            if !d["source_car"].as_str().unwrap_or("").eq_ignore_ascii_case(&id) {
+                continue;
+            }
+            if d["auto"].as_bool() == Some(true) {
+                old = Some(n);
+            } else if d["exact"] == ex {
+                has = true;
+            }
+        }
+        if !has {
+            let name = old.clone().unwrap_or_else(|| format!("{} - mes réglages", cut(&self.info(i).name, 42)));
+            let (mut d, _) = self.preset_data(i, e, &name, "", "relative")?;
+            d["auto"] = json!(true);
+            self.store.save_preset_data(&clean_preset(&d)?, old.is_some())?;
+        }
+        seen.insert(id, json!(sum));
+        cfg.insert("auto_presets".into(), Value::Object(seen));
+        let _ = self.store.save_config(&cfg);
+        Ok(!has)
+    }
+    /// Au demarrage : les voitures deja reglees avant cette version ont aussi leur preset
+    pub fn api_presets_auto(&mut self, _b: &Value) -> AR {
+        for i in 0..self.cars.len() {
+            if self.cars[i].unreadable {
+                continue;
+            }
+            if let Some(e) = self.saved_edits(i).0.and_then(|v| sanitize_edits(&v).ok()) {
+                let _ = self.auto_preset(i, &e, true);
+            }
+        }
+        Ok(json!({"presets": self.presets_detail()}))
+    }
     pub fn api_preset_save(&mut self, b: &Value) -> AR {
         let name = py_strip(&s(b, "name")).to_string();
         if name.is_empty() {
@@ -877,17 +916,8 @@ impl Service {
             return err("Aucune modification à sauvegarder.");
         }
         let mode = if b.get("mode").and_then(|v| v.as_str()) == Some("exact") { "exact" } else { "relative" };
-        let base = self.base(i)?;
-        let (ops, notes) = edits_to_ops(&base, &e, mode);
-        let inf = self.info(i);
-        let ops = sanitize_ops(&ops_json(&ops))?;
-        let mut data = json!({"app": "ACCarTuner", "v": 2, "name": name, "description": cut(&s(b, "description"), 300), "mode": mode,
-            "created": today(), "source_car": self.cars[i].id, "source_name": inf.name, "fingerprint": fingerprint(&base), "ops": ops_json(&ops)});
-        data["exact"] = e.to_json();
-        data["full_fp"] = json!(full_fingerprint(&base));
-        let rm = tuned_acd_md5(&mut self.cars[i], &self.store, &e);
-        data["result_md5"] = json!(rm);
-        data["orig_md5"] = json!(original_acd_md5(&self.cars[i]));
+        let (mut data, notes) = self.preset_data(i, &e, &name, &s(b, "description"), mode)?;
+        let rm = data["result_md5"].as_str().unwrap_or("").to_string();
         let c = &self.cars[i];
         let live = c.live();
         if c.marked() && live.is_file() && !rm.is_empty() && file_md5(&live) == rm {
@@ -982,6 +1012,11 @@ impl Service {
         Ok(json!({"presets": self.presets_detail()}))
     }
 
+    /// Revient a la version d'avant la derniere mise a jour (et l'inverse si on recommence)
+    pub fn api_preset_back(&mut self, b: &Value) -> AR {
+        self.store.preset_back(&s(b, "name"))?;
+        Ok(json!({"presets": self.presets_detail()}))
+    }
     pub fn api_preset_rename(&mut self, b: &Value) -> AR {
         let (old, new) = (s(b, "name"), s(b, "to").trim().to_string());
         if new.is_empty() {
@@ -989,6 +1024,7 @@ impl Service {
         }
         let mut d = self.store.load_preset_data(&old)?;
         d["name"] = json!(new);
+        d["auto"] = json!(false); // renomme : il est a toi, l'app n'y touche plus
         // changer seulement les majuscules vise le meme fichier sous Windows
         let same = old.to_lowercase() == new.to_lowercase();
         if same {
@@ -996,6 +1032,7 @@ impl Service {
         }
         let saved = self.store.save_preset_data(&d, same)?;
         if !same {
+            self.store.move_back(&old, &saved);
             self.store.delete_preset(&old);
         }
         Ok(json!({"presets": self.presets_detail(), "saved": saved}))
@@ -1010,6 +1047,7 @@ impl Service {
             },
         };
         let mut items: Vec<Value> = names.iter().map(|n| self.store.load_preset_data(n)).collect::<Result<_, _>>()?;
+        items.iter_mut().for_each(|p| p["auto"] = json!(false));
         if b["share"].as_bool() == Some(true) {
             items.iter_mut().for_each(shrink_for_share);
             if items.iter().any(|p| p.to_string().len() > SHARE_MAX) {
@@ -1035,7 +1073,8 @@ impl Service {
     }
 
     pub fn api_preset_import(&mut self, b: &Value) -> AR {
-        let items = parse_shared(&s(b, "text")).map_err(ApiError)?;
+        let mut items = parse_shared(&s(b, "text")).map_err(ApiError)?;
+        items.iter_mut().for_each(|p| p["auto"] = json!(false)); // seul un preset cree ici est automatique
         let mut names = vec![];
         let mut known = 0;
         for it in &items {
@@ -1058,7 +1097,7 @@ impl Service {
 fn preset_key(d: &Value) -> String {
     let mut d = d.clone();
     if let Some(o) = d.as_object_mut() {
-        for k in ["name", "created", "description"] {
+        for k in ["name", "created", "description", "auto"] {
             o.remove(k);
         }
     }
@@ -1160,6 +1199,54 @@ fn strip_sound_block(ext: &str) -> String {
 /// Le fichier tel que le mod l'a livre
 pub fn strip_our_blocks(ext: &str) -> String {
     strip_sound_block(&strip_smoke_block(ext))
+}
+
+/// Remplace un de nos blocs dans extension/ext_config.ini. Le texte du mod ressort identique.
+pub fn write_ext_at(backups: &Path, car: &Path, strip: fn(&str) -> String, block: impl Fn(&str) -> String) -> AR {
+    let dir = car.join("extension");
+    let f = dir.join("ext_config.ini");
+    // lecture octet par octet (latin1) : le texte du mod ressort identique, quel que soit son encodage
+    let raw = fs::read(&f).unwrap_or_default();
+    let old = latin1_decode(&raw);
+    // copie de l'original une seule fois, hors du dossier du jeu, sans aucun de nos blocs
+    let bk = backups.join(car.file_name().unwrap_or_default()).join("ext_config.ini.orig");
+    if !bk.exists() {
+        let _ = fs::create_dir_all(bk.parent().unwrap());
+        let _ = fs::write(&bk, latin1_encode(&strip_our_blocks(&old)).unwrap_or(raw));
+    }
+    let mut txt = strip(&old);
+    let nl = if txt.contains("\r\n") { "\r\n" } else { "\n" };
+    let add = block(nl);
+    if !add.is_empty() && !txt.is_empty() && !txt.ends_with('\n') {
+        txt.push_str(nl);
+    }
+    txt.push_str(&add);
+    if txt.trim().is_empty() {
+        // le fichier n'existait pas avant nous : on le retire (et le dossier s'il est vide)
+        if f.exists() && fs::read(&bk).map(|b| b.iter().all(|c| c.is_ascii_whitespace())).unwrap_or(false) {
+            let _ = fs::remove_file(&f);
+            let _ = fs::remove_dir(&dir);
+            return Ok(json!({"ok": true}));
+        }
+        if !f.exists() {
+            return Ok(json!({"ok": true}));
+        }
+    }
+    fs::create_dir_all(&dir).map_err(|e| ApiError(e.to_string()))?;
+    let tmp = dir.join("ext_config.ini.actuner_tmp");
+    fs::write(&tmp, latin1_encode(&txt).map_err(ApiError)?).map_err(|e| ApiError(e.to_string()))?;
+    fs::rename(&tmp, &f).map_err(|e| ApiError(e.to_string()))?;
+    Ok(json!({"ok": true}))
+}
+/// Volumes de la voiture (bloc de l'app dans ext_config)
+pub fn volumes_of(car: &Path) -> Value {
+    json!(volumes(&fs::read(car.join("extension").join("ext_config.ini")).map(|b| latin1_decode(&b)).unwrap_or_default()))
+}
+/// Ecrit les volumes choisis ; tout ce qui n'est pas connu est ignore
+pub fn set_volumes(backups: &Path, car: &Path, vol: &Value) -> AR {
+    let v: Vec<(usize, f64)> = VOLS.iter().enumerate().filter_map(|(n, (k, _))| Some((n, vol.get(k)?.as_f64()?.clamp(0.0, 3.0)))).filter(|(_, x)| (x - 1.0).abs() > 0.001).collect();
+    let mods = strip_our_blocks(&fs::read(car.join("extension").join("ext_config.ini")).map(|b| latin1_decode(&b)).unwrap_or_default());
+    write_ext_at(backups, car, strip_sound_block, |nl| sound_text(&mods, &v, nl))
 }
 
 const SOUND_START: &str = "; --- AC Car Tuner : volumes du son (ne pas modifier ce bloc) ---";

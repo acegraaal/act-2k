@@ -142,6 +142,15 @@ impl Store {
             name = path.file_stem().unwrap().to_string_lossy().to_string();
         }
         d.insert("name".into(), Value::String(name.clone()));
+        // mise a jour d'un preset : la version d'avant reste de cote
+        if let (true, Ok(old)) = (overwrite, fs::read(&path)) {
+            let same = serde_json::from_slice::<Value>(&old).map_or(false, |o| o["ops"] == Value::Object(d.clone())["ops"] && o["exact"] == Value::Object(d.clone())["exact"]);
+            if !same {
+                let b = self.back_path(&name);
+                let _ = fs::create_dir_all(b.parent().unwrap());
+                let _ = fs::write(b, old);
+            }
+        }
         write_json(&path, &Value::Object(d), b" ").map_err(|e| e.to_string())?;
         Ok(name)
     }
@@ -159,6 +168,25 @@ impl Store {
     }
     pub fn delete_preset(&self, name: &str) {
         let _ = fs::remove_file(self.preset_path(name));
+        let _ = fs::remove_file(self.back_path(name));
+    }
+    fn back_path(&self, name: &str) -> PathBuf {
+        self.root.join("presets_avant").join(format!("{}.json", Store::safe(name)))
+    }
+    pub fn has_back(&self, name: &str) -> bool {
+        self.back_path(name).is_file()
+    }
+    /// Echange le preset et sa version d'avant : on peut aller et revenir
+    pub fn preset_back(&self, name: &str) -> R<()> {
+        let (p, b) = (self.preset_path(name), self.back_path(name));
+        let (now, old) = (fs::read(&p).map_err(|e| e.to_string())?, fs::read(&b).map_err(|_| "pas de version d'avant pour ce preset")?);
+        let v: Value = serde_json::from_slice(&old).map_err(|_| "la version d'avant est illisible")?;
+        write_json(&p, &v, b" ").map_err(|e| e.to_string())?;
+        fs::write(&b, now).map_err(|e| e.to_string())
+    }
+    /// Nouveau nom : la version d'avant suit
+    pub fn move_back(&self, old: &str, new: &str) {
+        let _ = fs::rename(self.back_path(old), self.back_path(new));
     }
 }
 

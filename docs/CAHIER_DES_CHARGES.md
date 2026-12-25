@@ -43,10 +43,10 @@ Application pour Assetto Corsa (Windows). Elle permet de régler la physique de 
 ### 5.2 Voiture 3D
 
 - Afficher le vrai modèle de la voiture, avec ses livrées.
-- Créer ses propres livrées sans toucher à celles du mod : styles tout prêts montrés sur la voiture, couleurs, finition et décors.
+- Créer ses propres livrées sans toucher à celles du mod : couleurs, finition et décors.
 - Dans Réglages, le modèle suit la hauteur, le carrossage et les pneus choisis.
 - Si le modèle est protégé par son auteur, l'onglet n'est pas proposé. La protection n'est jamais contournée.
-- Vrai modèle ou photo. Seule exception : une voiture simple et sans marque dans le test 400 m quand le modèle est protégé.
+- Vrai modèle ou photo, jamais de voiture dessinée.
 
 ### 5.3 Assistant
 
@@ -81,15 +81,18 @@ Règles :
 - L'app prévient, sans bloquer, quand l'embrayage va patiner, quand le moteur va casser ou quand les ressorts et les amortisseurs ne vont plus ensemble.
 - Un bouton « Origine » par réglage et par carte.
 
-### 5.5 Test 400 m
+### 5.5 Accélérations
 
-- Accélération calculée avec la masse, le couple, le turbo, les rapports, le grip et l'air. C'est une estimation, pas une mesure prise dans le jeu.
-- Comparer la version réglée avec l'origine, ou avec une autre voiture.
-- La course se joue en 3D avec les vrais modèles, sur les vrais temps calculés. Sans 3D ou avec les animations réduites : photos et barres.
+- S'ouvrent en cliquant sur « 0 à 100 » en haut d'une voiture. Pas d'onglet, pas d'animation : le résultat tout de suite, en 2D.
+- 0 à 100, 0 à 200, 400 m, 1 000 m et vitesse max, contre l'origine ou une autre voiture.
+- Calcul avec la masse, le couple, le turbo, les rapports, le grip et l'air. C'est une estimation, pas une mesure prise dans le jeu.
 
 ### 5.6 Presets
 
-- Enregistrer, renommer, remplacer, supprimer et charger des réglages, sans limite de nombre.
+- Chaque voiture réglée a un preset automatique, créé et mis à jour quand on applique. Il reste après une remise d'origine.
+- Enregistrer, renommer, mettre à jour, supprimer et charger des réglages, sans limite de nombre.
+- Mettre à jour garde la version d'avant : un clic pour y revenir, avant d'appliquer.
+- L'onglet Presets d'une voiture ne montre que les siens. Ceux des autres voitures sont derrière un bouton.
 - Une page rassemble tous les presets, par voiture, avec recherche et actions par lot.
 - Reconnaître la voiture d'un preset même si son dossier ou son nom diffère un peu, d'après ses fichiers d'origine ou les mots de son nom.
 - Un preset déjà présent n'est jamais recopié.
@@ -110,7 +113,8 @@ Règles :
   - son du dehors ou du cockpit partout ;
   - volume de chaque bruit (demande Custom Shaders Patch), enregistré dans un bloc à part de `ext_config.ini` ;
   - pétarades : elles changent `sounds.ini`, donc elles s'appliquent comme un réglage.
-  - Le son d'origine est copié hors du jeu avant tout changement et revient en un clic. Un ami qui reçoit la voiture reçoit le son du mod. D'une archive, l'app ne lit que les fichiers de son.
+  - Le son d'origine est copié hors du jeu avant tout changement et revient en un clic. « Remettre d'origine » enlève aussi le son, les volumes et la fumée.
+  - Envoyé avec la voiture ou le preset si on le veut : le son se met tout seul chez l'ami, qui peut revenir à celui du mod. D'une archive, l'app ne lit que les fichiers de son.
 - Rupteur : doux, origine ou hard cut.
 - Boost par rapport : moins de turbo sur les premiers rapports.
 - Fumée à l'échappement (demande Custom Shaders Patch) : quantité, durée du nuage, couleur, et sortie si le mod ne la donne pas. Elle doit rester visible à toutes les vitesses, moteur chaud compris. Elle ne change pas le `data.acd`, donc rien pour les serveurs.
@@ -131,7 +135,7 @@ Règles :
 
 - Compte avec pseudo, code ami et code de récupération. Profil public ou privé.
 - Amis, groupes, discussions, comparaison des voitures, propositions et demandes de voitures.
-- Envoyer une voiture : elle part toujours dans sa version d'origine, avec ses presets si on le veut. 2 Go au maximum, avec reprise et annulation. Plusieurs amis et groupes à la fois.
+- Envoyer une voiture : elle part toujours dans sa version d'origine, avec ses presets si on le veut. 2 Go au maximum, avec reprise et annulation. Plusieurs amis et groupes à la fois ; une personne choisie en direct et dans un groupe la reçoit une fois et la voit dans les deux discussions.
 - Chaque voiture envoyée ou reçue garde sa ligne dans la discussion, avec son état. Un échec se voit et se réessaie. Le serveur garde le fichier 3 jours.
 - Tant que le serveur ne répond pas ou est en maintenance, tout le reste de l'app marche normalement.
 
