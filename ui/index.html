@@ -902,6 +902,16 @@ aside{background:var(--bar)}
 .zn i{flex:none;font-style:normal;font-size:11.5px;font-weight:650;padding:3px 9px;border-radius:20px;background:var(--accent);color:#14181a;white-space:nowrap}
 .f .swc{grid-column:3;grid-row:1;justify-self:end}.s3p .f .swc{grid-column:2}
 .xv{position:relative;aspect-ratio:16/10.5;max-height:max(220px,calc(100vh - 622px));width:100%;border-radius:var(--r);overflow:hidden;background:#090a0c}
+.xv.s{aspect-ratio:auto;height:140px}.xv.s>img{object-fit:contain}.xv.s .sps,.xv.s .s3h{display:none}
+.xb{position:absolute;top:8px;right:8px;z-index:4;display:flex;gap:6px}.xb button{width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:9px;cursor:pointer;color:#eceff5;background:rgba(12,14,17,.78);box-shadow:inset 0 0 0 1px rgba(236,239,245,.22)}.xb button:hover{background:rgba(40,44,52,.95)}.xb svg{width:15px;height:15px}
+.xoff{width:100%;min-height:38px;border:1px dashed var(--line3);border-radius:11px;background:none;color:var(--text2);cursor:pointer;font-size:13px}.xoff:hover{background:var(--hover);color:var(--text)}
+.verchip em{font-style:normal;font-size:10.5px;font-weight:600;color:var(--muted);border:1px solid var(--line3);border-radius:20px;padding:1px 7px;margin-left:7px}
+.bugb{display:flex;flex-direction:column;gap:12px;align-items:stretch}.bugb .seg{align-self:flex-start}.bugb>.btn.primary{align-self:flex-start}.bugb .ck{display:flex;align-items:center;gap:8px}.bugb .ck input{margin:0}.bugb textarea{font:inherit;width:100%;resize:vertical;min-height:120px;background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:10px 12px;line-height:1.5}.bugb .btnrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0}.bugb p{margin:0;line-height:1.55}.bugb .bugok{font-weight:620;font-size:15px}
+.bugf{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto}.bugf:empty{display:none}.bugf>div{display:flex;align-items:center;gap:10px;background:var(--panel3);border-radius:9px;padding:6px 6px 6px 12px;min-height:38px}.bugf span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bugf small{color:var(--muted)}
+.reps{display:grid;gap:10px}.rep{background:var(--panel3);border-radius:11px;padding:13px 15px;display:grid;gap:9px}.rep .reph{justify-content:flex-start;display:flex;align-items:center;gap:9px;flex-wrap:wrap}.rep small{color:var(--muted)}.rep p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;line-height:1.5}
+.bugi{color:var(--muted);font-size:12.5px;line-height:1.5}.hello p{margin:0 0 12px;line-height:1.6}.hello p:last-child{margin:0}
+.gfil{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}.gfil button{border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:6px 13px;font-size:12.5px;color:var(--text2);cursor:pointer}.gfil button:hover{background:var(--hover)}.gfil button.on{background:var(--panel3);border-color:var(--accent);color:var(--text)}
+.gsec{margin:22px 0 10px;font-size:14px;font-weight:650}.gsec:first-child{margin-top:0}
 .xv>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .6s}
 .xv .std{position:absolute;inset:0;display:block;opacity:0;transition:opacity .6s}.xv.on .std{opacity:1}.xv.on>img{opacity:0}
 .std.mini .s3p,.std.mini .s3t,.std.mini .s3h,.std.mini .s3i{display:none}.std.mini .s3w{position:absolute;inset:0}
@@ -993,6 +1003,7 @@ body.paddock #sideBtn{visibility:hidden}
   <div class="spacer"></div>
   <button class="rb txpill" id="txBtn" style="display:none" title="Transferts en cours"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 4v13m0 0-3-3m3 3 3-3M17 20V7m0 0-3 3m3-3 3 3"/></svg><span></span></button>
   <button class="tswitch" id="onlineBtn"></button>
+  <button class="rb" id="bugBtn" title="Signaler un bug, donner ton avis ou une idée"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H11l-4.5 4V16H4z"/><path d="M12 8v3.2"/><circle cx="12" cy="13.4" r=".4" fill="currentColor"/></svg>Signaler</button>
   <button class="rb" id="setBtn" title="Paramètres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Paramètres</button>
   <div class="rsm"><button class="icobtn" id="helpBtn" title="Aide" aria-label="Aide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.8.6-.8 1.1v.3"/><circle cx="8" cy="11.4" r=".4" fill="currentColor"/></svg></button><button class="icobtn" id="themeBtn" title="Thème clair / sombre" aria-label="Changer de thème"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button></div>
   <button class="icobtn" id="sideBtn" title="Masquer / afficher la liste des voitures (Ctrl+B)" aria-label="Masquer ou afficher la liste des voitures"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg></button>
@@ -1005,7 +1016,7 @@ body.paddock #sideBtn{visibility:hidden}
     <div id="modbar"></div>
     <div class="count" id="count"></div>
     <div class="list" id="list"></div>
-    <div class="verbar"><button class="verchip" id="verBtn"><b id="ver">v__VERSION__</b><span id="verState">Mises à jour</span></button></div>
+    <div class="verbar"><button class="verchip" id="verBtn"><b id="ver">v__VERSION__</b><em>bêta</em><span id="verState">Mises à jour</span></button></div>
   </aside>
   <section id="main"></section>
 </main>
@@ -1037,6 +1048,7 @@ async function api(name, body = {}) {
   return j;
 }
 function toast(msg, err) {
+  if (err) noteErr(msg);
   const t = h("div", { class: "toast" + (err ? " err" : "") }, msg);
   $("#toasts").append(t);
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 260); }, err ? 6500 : 3800);
@@ -1544,10 +1556,24 @@ function buildTune(pane) {
   put("susp", menuCard());
   const ord = ZONES.map(z => z[0]); grid.append(...cards.map((c, i) => [c, i]).sort((a, b) => ord.indexOf(a[0].dataset.z) - ord.indexOf(b[0].dataset.z) || a[1] - b[1]).map(x => x[0]));
   if (!cards.length) grid.append(h("div", { class: "empty" }, "Rien ici : utilise l'onglet Fichiers."));
-  const view = h("div", { class: "xv" });
+  const view = h("div", { class: "xw" });
   pane.append(h("div", { class: "atl" }, h("div", { class: "xr" }, view, h("div", { class: "zn", id: "zn" })), h("div", null, tools, grid)));
-  carView(view);
+  carBox(view);
   showZone(pane);
+}
+
+/* photo ou modele 3D a cote des reglages : grande, petite ou masquee, au choix */
+function carBox(wrap) {
+  const size = () => PREFS.carSize || "l", ic = d => { const s = introIcon(d); s.setAttribute("aria-hidden", "true"); return s; };
+  const to = z => { const was = size(); PREFS.carSize = z; savePrefs(); if (was === "off" || z === "off") { if (z === "off") closeStudio(); draw(); } else { box.classList.toggle("s", z === "s"); btns(); } wrap.querySelector("button")?.focus({ preventScroll: true }); };
+  let box, bar;
+  const b = (z, l, d) => h("button", { title: l, "aria-label": l, onclick: () => to(z) }, ic(d));
+  const btns = () => bar.replaceChildren(...(size() === "s" ? [b("l", "Agrandir la voiture", "M12 5v14M5 12h14"), b("off", "Masquer la voiture", "M6 6l12 12M18 6 6 18")] : [b("s", "Réduire la voiture", "M5 12h14"), b("off", "Masquer la voiture", "M6 6l12 12M18 6 6 18")]));
+  const draw = () => {
+    if (size() === "off") return wrap.replaceChildren(h("button", { class: "xoff", onclick: () => to("l") }, "Afficher la voiture"));
+    box = h("div", { class: "xv" + (size() === "s" ? " s" : "") }); wrap.replaceChildren(box); carView(box); bar = h("div", { class: "xb" }); box.append(bar); btns();
+  };
+  draw();
 }
 
 function powerCard() {
@@ -1948,10 +1974,18 @@ async function doDrive(target) {
     S.edits = normEdits(r.edits); recomputeCurve(); renderMain(); toast("Transmission changée. Il reste à appliquer.");
   } catch (e) { toast(e.message, true); }
 }
+const GCATS = ["Styles", "Moteur", "Transmission", "Suspensions", "Pneus et freins", "Poids et aéro"];
 function buildGuided(pane) {
+  const cats = [...GCATS.filter(c => S.guided.some(g => g.tag === c)), ...new Set(S.guided.map(g => g.tag).filter(t => !GCATS.includes(t)))], fil = h("div", { class: "gfil" }), cards = h("div");
+  if (!cats.includes(S.gcat)) S.gcat = "";
+  const draw = () => {
+    fil.replaceChildren(...["", ...cats].map(c => h("button", { class: S.gcat === c ? "on" : "", "aria-pressed": S.gcat === c ? "true" : "false", onclick: () => { S.gcat = c; draw(); } }, c || "Tout")));
+    cards.replaceChildren(...cats.filter(c => !S.gcat || c === S.gcat).flatMap(c => [S.gcat ? null : h("h3", { class: "gsec" }, c), h("div", { class: "gcards" }, S.guided.filter(g => g.tag === c).map(card))]).filter(Boolean));
+  };
   pane.append(
     h("p", { class: "sub" }, "Choisis ce que tu veux, règle l'intensité, et l'app change les bons réglages sans dépasser ce que cette voiture supporte."),
-    h("div", { class: "gcards" }, S.guided.map(g => {
+    fil, cards);
+  function card(g) {
       const R = S.cur.guided?.[g.id], off = S.cur.guided && !R, [lo, hi] = R || [-100, 300], pc = v => (v + 100) / 4;
       const val = h("span", { class: "gv" }), rgn = h("div", { class: "rgn" });
       const rng = h("input", { type: "range", min: -100, max: 300, step: 5, disabled: off, style: `--a:${pc(lo)}%;--b:${pc(hi)}%`, "aria-label": "Intensité : " + g.name });
@@ -1968,7 +2002,8 @@ function buildGuided(pane) {
           h("div", { class: "gq" }, [["leger", "Léger"], ["normal", "Normal"], ["fort", "Fort"]].map(([k, l]) => h("button", { class: "chipb", disabled: off, title: LEVEL_TXT[k][1], onclick: () => set(GL[k]) }, l)),
             h("button", { class: "chipb", disabled: off, title: "Revenir à l'origine pour cette carte", onclick: () => set(0) }, "Origine")), rgn),
         h("div", { class: "a" }, h("button", { class: "btn primary", disabled: off, onclick: () => doGuided(g) }, "Voir les changements")));
-    })));
+  }
+  draw();
 }
 async function doGuided(g) {
   try {
@@ -2241,11 +2276,12 @@ function setupDrop() {
   document.body.append(ov);
   let n = 0;
   const hasFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
-  window.addEventListener("dragenter", e => { if (hasFiles(e)) { n++; ov.style.display = "flex"; } });
+  window.addEventListener("dragenter", e => { if (hasFiles(e)) { n++; ov.firstChild.textContent = document.querySelector(".bugb") ? "Dépose tes fichiers ici" : "Dépose le preset ici"; ov.style.display = "flex"; } });
   window.addEventListener("dragleave", e => { if (hasFiles(e) && --n <= 0) { n = 0; ov.style.display = "none"; } });
   window.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener("drop", async e => {
     if (!hasFiles(e)) return; e.preventDefault(); n = 0; ov.style.display = "none";
+    const bug = document.querySelector(".bugb"); if (bug) return bug.add?.(e.dataTransfer.files);
     for (const f of [...e.dataTransfer.files].slice(0, 20)) {
       if (f.size > 15e6) { toast(f.name + " : fichier trop gros", true); continue; }
       await importText(await f.text());
@@ -2369,7 +2405,8 @@ async function checksumBox() {
   const cutTunes = () => S.online ? null : h("button", { class: "btn", onclick: () => { box.closest(".ov").close(null); doOnline(); } }, "Couper mes tunes…");
   const load = async () => {
     const my = ++n; data = null; draw();
-    try { const r = await api("chk", { server: sel }); if (my === n) { data = r; draw(); } } catch (e) { if (my === n) { data = { servers: [], error: e.message }; draw(); } }
+    try { const r = await api("chk", { server: sel }); if (my !== n) return; data = r; } catch (e) { if (my !== n) return; data = { servers: [], error: e.message }; }
+    if (tab === "host") draw(); // sur l'autre onglet, redessiner effacerait le code colle
   };
   const push = async () => {
     const x = data.servers[sel], bad = data.rows.filter(x => x.state === "diff");
@@ -2390,7 +2427,7 @@ async function checksumBox() {
       bad.length ? h("p", { class: "note", style: "margin:0" }, "Corrige d'abord ici, puis envoie le code : il contient les fichiers du serveur.") : null];
   };
   const joinView = () => {
-    const ta = h("textarea", { rows: 3, placeholder: "Colle ici le code de l'hôte, ou le message du serveur", spellcheck: "false" }); ta.value = text;
+    const ta = h("textarea", { rows: 3, placeholder: "Colle ici le code de l'hôte, ou le message du serveur", spellcheck: "false", oninput: () => { text = ta.value; } }); ta.value = text;
     ta.addEventListener("input", () => { text = ta.value; });
     const go = async () => { if (!text.trim()) return toast("Colle d'abord le code de l'hôte.", true); try { joined = await api("chk", { text }); } catch (e) { joined = null; toast(e.message, true); } draw(); };
     const lg = joined?.log;
@@ -2485,6 +2522,7 @@ function showHelp() {
       h("li", null, h("b", null, "Avec tes potes"), " : exporte ton preset, ils l'importent. Même code en bas = même voiture."),
       h("li", null, h("b", null, "Serveur public"), " : coupe les tunes à gauche."),
       h("li", null, h("b", null, "Checksum failed"), " : ", h("button", { class: "lnk", onclick: () => { document.querySelector(".ov")?.close(null); checksumBox(); } }, "trouver le souci"))),
+    h("h5", null, "Un souci, une idée ?"), h("p", null, "L'app est en bêta. ", h("button", { class: "lnk", onclick: () => { document.querySelector(".ov")?.close(null); bugBox(); } }, "Signaler un bug ou donner ton avis")),
     h("h5", null, "Où est le dossier du jeu ?"), pathHelp(),
     h("p", { style: "margin-top:10px" }, h("button", { class: "btn", onclick: () => { document.querySelector(".ov")?.close(null); setTimeout(showIntro, 200); } }, "Revoir la présentation")),
     h("h5", null, "Tes données"),
@@ -2699,6 +2737,7 @@ async function showSettings() {
   await modal({ title: "Paramètres", wide: true, scroll: true, body, actions: [{ label: "Fermer", kind: "primary", value: true }] });
 }
 
+/*__REPORT__*/
 /*__SHOW__*/
 /*__STUDIO__*/
 /* ---------- demarrage ---------- */
@@ -2766,9 +2805,9 @@ async function frRefresh() {
       if (!FR.st.logged) { FR.friends = []; FR.groups = []; FR.loaded = false; frBadge(); return; }
       const r = await frCall("POST", "/v1/sync");
       const d = r || frCache("sync");
-      const prevF = FR.friends, prevG = FR.groups, prevIn = FR.incoming;
+      const prevF = FR.friends, prevG = FR.groups, prevIn = FR.incoming, prevR = FR.me?.reports || 0;
       if (d) { FR.me = d.me || FR.me; FR.friends = d.friends || []; FR.groups = d.groups || []; FR.loaded = true; }
-      if (r) { FR.incoming = r.incoming || 0; if (FR.notifReady) frNotifyDiff(prevF, prevG, prevIn); FR.notifReady = true; }
+      if (r) { FR.incoming = r.incoming || 0; if (FR.notifReady) { frNotifyDiff(prevF, prevG, prevIn); if (PREFS.notifs !== false && (FR.me?.reports || 0) > prevR) notify("Rapport", "un nouveau rapport est arrivé", async () => { if (S.page !== "friends") await goFriends(); if (S.page !== "friends") return; FR.sel = null; FR.gsel = null; FR.view = "admin"; FR.admin.tab = "rep"; renderMain(); frAdminLoad(); }); } FR.notifReady = true; }
       if (r) { frWaitLoop(); frAuto(r); }
       else if (FR.offline) FR.loaded = true;
       else if (FR.maint !== null) { FR.loaded = true; frWaitLoop(); } // la fin de maintenance arrive en direct
@@ -2843,7 +2882,7 @@ function frBadge() {
   const msgs = FR.friends.reduce((a, f) => a + (f.state === "friend" ? f.unread || 0 : 0), 0) + FR.groups.reduce((a, g) => a + (g.unread || 0) + (g.status === "invited" ? 1 : 0), 0);
   const reqs = FR.friends.filter(f => f.state === "received").length;
   FR.counts = { msgs, reqs };
-  const n = msgs + reqs;
+  const n = msgs + reqs + (FR.me?.admin && FR.st?.logged && FR.me.reports || 0);
   const b = $("#friendsBtn .nb"); if (b) { b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "" : "none"; }
 }
 async function goFriends() {
@@ -3050,7 +3089,7 @@ function frMeEl() {
     h("div", { class: "mtools" },
       h("button", { class: "icobtn" + (FR.view === "tx" ? " on" : ""), title: "Transferts : envois, réceptions, historique", onclick: () => { FR.sel = null; FR.gsel = null; if (FR.view === "tx") { FR.view = null; return renderMain(); } FR.view = "tx"; renderMain(); frTxLoad(); } },
         h("span", { class: "ic" }, "⇅"), nTx ? h("span", { class: "dotn" }, nTx) : null),
-      FR.me?.admin ? h("button", { class: "icobtn adm" + (FR.view === "admin" ? " on" : ""), title: "Administration", onclick: () => { FR.sel = null; FR.gsel = null; if (FR.view === "admin") { FR.view = null; return renderMain(); } FR.view = "admin"; FR.admin.tab ||= "home"; renderMain(); frAdminLoad(); } }, h("span", { class: "ic" }, "A")) : null));
+      FR.me?.admin ? h("button", { class: "icobtn adm" + (FR.view === "admin" ? " on" : ""), title: "Administration", onclick: () => { FR.sel = null; FR.gsel = null; if (FR.view === "admin") { FR.view = null; return renderMain(); } FR.view = "admin"; FR.admin.tab ||= "home"; renderMain(); frAdminLoad(); } }, h("span", { class: "ic" }, "A"), FR.me.reports ? h("span", { class: "dotn" }, FR.me.reports) : null) : null));
 }
 function renderFriends(m) {
   if (FR.needUpdate) return m.replaceChildren(h("div", { class: "maint" }, h("div", { class: "card mcard" }, h("h2", null, "Mise à jour nécessaire"),
@@ -4034,24 +4073,26 @@ async function frNewGroup() {
 }
 /* admin */
 async function frAdminLoad(what) {
-  const A = FR.admin;
+  const A = FR.admin; let redraw = false;
   try {
     const jobs = [];
     if (!what || what === "stats") jobs.push(frCall("POST", "/v1/admin/stats").then(r => { if (r) A.stats = r; }));
     if (!what || what === "users") jobs.push(frCall("POST", "/v1/admin/users", { q: A.q || "" }).then(r => { if (r) A.users = r.users; }));
     if (!what || what === "tx") jobs.push(frCall("POST", "/v1/admin/transfers").then(r => { if (r) A.transfers = r.transfers; }));
+    // demande a part : un serveur plus ancien ne connait pas les rapports. Les ouvrir les marque comme lus.
+    if (!what || what === "rep") { const open = A.tab === "rep"; jobs.push(frCall("POST", "/v1/admin/reports", { seen: open }).then(r => { if (!r) return; A.reports = r; A.repOld = false; if (open && FR.me?.reports) { FR.me.reports = 0; frBadge(); redraw = true; } }).catch(e => { if (/route inconnue/i.test(e.message)) A.repOld = true; else throw e; })); }
     await Promise.all(jobs);
   } catch (e) { toast(e.message, true); }
-  if (S.page === "friends" && FR.view === "admin") { const b = $(".adm-body"); if (b) b.replaceWith(frAdminBody()); else renderMain(); }
+  if (S.page === "friends" && FR.view === "admin") { const b = $(".adm-body"); if (b && !redraw) b.replaceWith(frAdminBody()); else renderMain(); }
 }
 function frAdmin() {
   const A = FR.admin; A.tab ||= "home";
-  const tabs = [["home", "Vue d'ensemble"], ["users", "Joueurs"], ["features", "Fonctions et limites"], ["maint", "Maintenance"], ["tx", "Envois"]];
+  const tabs = [["home", "Vue d'ensemble"], ["users", "Joueurs"], ["features", "Fonctions et limites"], ["maint", "Maintenance"], ["tx", "Envois"], ["rep", "Rapports" + (FR.me?.reports ? ` (${FR.me.reports})` : "")]];
   return h("div", { class: "frr adm" },
     h("div", { class: "hd" }, h("div", { class: "av grp", style: "background:var(--danger)" }, "A"), h("div", { style: "flex:1" }, h("h2", null, "Administration"), h("div", { class: "note" }, "Visible seulement par les comptes admin")),
       A.stats?.settings?.maintenance ? h("span", { class: "tag", style: "background:var(--warn-soft);color:var(--warn-t)" }, "Maintenance active") : null,
       h("button", { class: "btn ghost", onclick: () => frAdminLoad() }, IC_REFRESH(), "Actualiser"), frCloseBtn()),
-    h("div", { class: "tabs", style: "padding:0 12px" }, tabs.map(([k, l]) => h("div", { class: "tab" + (A.tab === k ? " on" : ""), onclick: () => { A.tab = k; A.user = null; renderMain(); } }, l))),
+    h("div", { class: "tabs", style: "padding:0 12px" }, tabs.map(([k, l]) => h("div", { class: "tab" + (A.tab === k ? " on" : ""), onclick: () => { A.tab = k; A.user = null; renderMain(); if (k === "rep") frAdminLoad("rep"); } }, l))),
     frAdminBody());
 }
 const OLD_SRV = "Ton serveur est trop ancien pour cette fonction : installe la dernière version avec serveur.bat.";
@@ -4108,10 +4149,23 @@ function frAdminBody() {
       "maint_at" in se ? frAdminSchedule(se, msg, set) : null,
       "announce" in se ? frAdminAnnounce(se, set) : null,
       fsec("Aperçu côté joueurs", null, prev)];
-  } else body = fsec("Envois en cours", "Voitures stockées sur le serveur en attente.", (A.transfers || []).length ? h("div", null, A.transfers.map(t => h("div", { class: "srow" },
+  } else if (A.tab === "rep") body = frAdminReports();
+  else body = fsec("Envois en cours", "Voitures stockées sur le serveur en attente.", (A.transfers || []).length ? h("div", null, A.transfers.map(t => h("div", { class: "srow" },
     h("div", { class: "l" }, `${t.car_name}`, h("small", null, `${t.from} → ${t.to} · ${fmtSize(t.size)} · ${t.status} · expire ${new Date(t.expires * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`)),
     h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer l'envoi", `Supprimer « ${t.car_name} » du serveur ?`, "Supprimer")) { await frCall("POST", "/v1/admin/transfer/delete", { id: t.id }); frAdminLoad(); } } }, "Supprimer")))) : h("div", { class: "note" }, "Aucun envoi en cours."));
   return h("div", { class: "bd fx adm-body" }, h("div", { style: "max-width:1000px;display:grid;gap:16px" }, body));
+}
+function frAdminReports() {
+  const A = FR.admin, R = A.reports;
+  if (A.repOld) return h("div", { class: "warnbox" }, OLD_SRV);
+  if (!R) return h("div", { class: "skel", style: "height:90px" });
+  const act = async (e, fn) => { const b = e.currentTarget; b.disabled = true; try { await fn(); } catch (x) { toast(x.message, true); } finally { b.disabled = false; } };
+  return fsec("Rapports reçus", `${R.reports.length} rapport${R.reports.length > 1 ? "s" : ""} · ${fmtSize(R.used)} sur ${fmtSize(R.quota)}. Ils restent sur le serveur jusqu'à ce que tu les supprimes.`, R.reports.length ? h("div", { class: "reps" }, R.reports.map(r => h("div", { class: "rep" },
+    h("div", { class: "reph" }, h("span", { class: "tag" + (r.seen ? "" : " mod") }, r.kind), h("b", null, r.from), h("small", null, [ago(r.created), r.app && "v" + r.app, r.car, fmtSize(r.size)].filter(Boolean).join(" · "))),
+    h("p", null, r.text),
+    h("div", { class: "btnrow" }, h("button", { class: "btn primary", onclick: e => act(e, async () => { const j = await api("fr_report_get", { id: r.id, from: r.from, sha: r.sha }); toast("Téléchargé : " + j.file); }) }, "Télécharger"),
+      h("button", { class: "btn ghost", onclick: e => act(e, async () => { if (!await confirmBox("Supprimer le rapport", `Supprimer le rapport de ${r.from} du serveur ? Les copies déjà téléchargées restent sur ton PC.`, "Supprimer")) return; if (await frCall("POST", "/v1/admin/report/delete", { id: r.id })) frAdminLoad("rep"); }) }, "Supprimer")))))
+    : h("div", { class: "note" }, "Aucun rapport pour l'instant."));
 }
 function frAdminSchedule(se, msg, set) {
   const at = se.maint_at || 0, nowS = Date.now() / 1000;
@@ -4190,6 +4244,7 @@ async function init() {
   applyPrefs(); S.level = PREFS.level; S.tab = PREFS.tab;
   $("#setBtn").addEventListener("click", showSettings);
   $("#themeBtn").addEventListener("click", toggleTheme);
+  $("#bugBtn").addEventListener("click", bugBox);
   $("#helpBtn").addEventListener("click", showHelp);
   $("#homeBtn").addEventListener("click", goHome);
   $("#homeBtn2").addEventListener("click", goHome);
@@ -4218,6 +4273,7 @@ async function init() {
   renderMain();
   const firstRun = !PREFS.intro;
   if (firstRun) await showIntro();
+  helloBox();
   if (S.version && PREFS.seenVersion !== S.version) { PREFS.seenVersion = S.version; savePrefs(); }
   setTimeout(() => checkUpdate(false), 600);
   setTimeout(() => frRefresh(), 1500);

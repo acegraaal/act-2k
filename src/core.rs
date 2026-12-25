@@ -870,6 +870,29 @@ pub fn expand_tyres(base: &Files, ops: &[Op]) -> Vec<Op> {
                 continue;
             }
         }
+        if let Op::Ini { file, sec, key, .. } = o {
+            // pieces facultatives (turbos, elements aero, aides, casse, chaleur des freins, menu du jeu) : si la voiture ne les a pas, on passe
+            let v2 = file == "electronics.ini" && get_value(base, file, &format!("{sec}_V2"), key).is_some();
+            if !v2 && (["TURBO_", "WING_", "TEMPS_", "CAMBER_"].iter().any(|p| sec.starts_with(p)) || sec == "DAMAGE" || file == "electronics.ini") && resolve(base, file).and_then(|f| get_value(base, &f, sec, key)).and_then(|v| num(&v)).is_none() {
+                continue;
+            }
+            // un element qui souleve la voiture ne doit pas la soulever plus
+            if key == "CL_GAIN" && !crate::sim::wing_lift(base, sec).map_or(false, |v| v > 0.001) {
+                continue;
+            }
+            // CSP lit la section _V2 quand elle existe
+            if file == "electronics.ini" {
+                let v2 = format!("{sec}_V2");
+                if get_value(base, file, &v2, "PRESENT").is_some() {
+                    let mut n = o.clone();
+                    if let Op::Ini { sec, .. } = &mut n {
+                        *sec = v2;
+                    }
+                    out.push(n);
+                    continue;
+                }
+            }
+        }
         let Some((s, k)) = sec_of(o) else { out.push(o.clone()); continue };
         if tyre_kind(&s).as_deref() != Some(s.as_str()) {
             out.push(o.clone());
@@ -1347,6 +1370,9 @@ pub fn guided() -> &'static Vec<Guided> {
     G.get_or_init(|| {
         let s = "suspensions.ini";
         let arb = |f: f64| -> Vec<Op> { ["FRONT", "REAR"].iter().map(|k| scale(s, "ARB", k, f)).collect() };
+        let wings = |k: &str, f: f64| -> Vec<Op> { (0..10).map(|i| scale("aero.ini", &format!("WING_{i}"), k, f)).collect() };
+        let turbos_all = |k: &str, f: f64| -> Vec<Op> { (0..4).map(|i| scale("engine.ini", &format!("TURBO_{i}"), k, f)).collect() };
+        let brakes_cool = |f: f64| -> Vec<Op> { ["TEMPS_FRONT", "TEMPS_REAR"].iter().map(|k| scale("brakes.ini", k, "COOL_TRANSFER", f)).collect() };
         let cat = |v: Vec<Vec<Op>>| -> Vec<Op> { v.into_iter().flatten().collect() };
         vec![
             Guided {
@@ -1373,7 +1399,7 @@ pub fn guided() -> &'static Vec<Guided> {
                     both_scale(s, "DAMP_FAST_BUMP", 0.9), both_scale(s, "DAMP_FAST_REBOUND", 0.9), arb(0.75), both_add(s, "ROD_LENGTH", 0.01)]),
             },
             Guided {
-                id: "camber", name: "Plus de carrossage", tag: "Géométrie",
+                id: "camber", name: "Plus de carrossage", tag: "Suspensions",
                 tagline: "Roues plus inclinées : plus de grip en virage, look plus « stance ».",
                 effects: &["Environ 1° de carrossage négatif en plus, avant et arrière", "Plage réglable en jeu élargie d'autant"],
                 note: "Au-delà de -4°, la voiture perd du freinage et de la motricité.",
@@ -1386,21 +1412,21 @@ pub fn guided() -> &'static Vec<Guided> {
                 },
             },
             Guided {
-                id: "stable", name: "Plus stable", tag: "Équilibre",
+                id: "stable", name: "Plus stable", tag: "Suspensions",
                 tagline: "L'arrière décroche moins. Utile si la voiture part en tête-à-queue.",
                 effects: &["Arrière plus planté", "Freinage plus stable", "Un peu plus de sous-virage"],
                 note: "Le résultat dépend de chaque voiture. Elle tournera un peu moins : c'est le prix de la stabilité.",
                 ops: vec![scale(s, "ARB", "REAR", 0.80), scale(s, "ARB", "FRONT", 1.10), add("brakes.ini", "DATA", "FRONT_SHARE", 0.02, Some(0.85))],
             },
             Guided {
-                id: "grip", name: "Plus de grip", tag: "Pneus",
+                id: "grip", name: "Plus de grip", tag: "Pneus et freins",
                 tagline: "Plus d'adhérence en virage, à l'accélération et au freinage.",
                 effects: &["Plus d'adhérence partout", "Plus facile à conduire"],
                 note: "On s'éloigne du comportement d'origine : la voiture devient plus facile qu'en vrai.",
                 ops: cat(vec![both_scale("tyres.ini", "DY0", 1.08), both_scale("tyres.ini", "DX0", 1.08)]),
             },
             Guided {
-                id: "heat", name: "Pneus qui chauffent moins", tag: "Pneus",
+                id: "heat", name: "Pneus qui chauffent moins", tag: "Pneus et freins",
                 tagline: "Les pneus tiennent plus longtemps avant de surchauffer et de glisser.",
                 effects: &["Environ 25 % de chauffe en moins quand ça glisse", "Le grip à la bonne température ne change pas"],
                 note: "À utiliser quand tu as ajouté de la puissance. Trop fort, les pneus restent froids et accrochent moins au départ.",
@@ -1414,21 +1440,21 @@ pub fn guided() -> &'static Vec<Guided> {
                 ops: vec![Op::ScaleLut { file: None, factor: 1.15 }],
             },
             Guided {
-                id: "light", name: "Plus légère", tag: "Poids",
+                id: "light", name: "Plus légère", tag: "Poids et aéro",
                 tagline: "Moins de kilos : accélère, freine et tourne mieux.",
                 effects: &["Environ 10 % de poids en moins"],
                 note: "Si elle se met à sauter sur les bosses, ajoute un peu de « Plus souple ».",
                 ops: vec![scale("car.ini", "BASIC", "TOTALMASS", 0.90)],
             },
             Guided {
-                id: "brakes", name: "Freinage plus fort", tag: "Freins",
+                id: "brakes", name: "Freinage plus fort", tag: "Pneus et freins",
                 tagline: "Distances de freinage plus courtes.",
                 effects: &["Environ 25 % de freinage en plus"],
                 note: "Trop de freinage bloque les roues.",
                 ops: vec![scale("brakes.ini", "DATA", "MAX_TORQUE", 1.25)],
             },
             Guided {
-                id: "drift", name: "Drift", tag: "Drift",
+                id: "drift", name: "Drift", tag: "Styles",
                 tagline: "L'arrière glisse plus facilement, avec un peu plus de puissance.",
                 effects: &["Moins de grip à l'arrière", "Différentiel plus bloqué : les deux roues arrière poussent ensemble", "Environ 20 % de puissance en plus"],
                 note: "À ajuster selon la voiture. Peu d'effet sur une traction.",
@@ -1437,6 +1463,121 @@ pub fn guided() -> &'static Vec<Guided> {
                     set_num("drivetrain.ini", "DIFFERENTIAL", "POWER", 0.85), set_num("drivetrain.ini", "DIFFERENTIAL", "COAST", 0.60),
                     Op::ScaleLut { file: None, factor: 1.20 },
                 ],
+            },
+            Guided {
+                id: "circuit", name: "Circuit", tag: "Styles",
+                tagline: "Plus basse, plus ferme, freine plus fort. Pour tourner vite sur piste.",
+                effects: &["Environ 1 cm plus bas, suspension plus ferme", "Un peu plus de carrossage", "Freins plus forts et plus d'appui si la voiture a de l'aéro"],
+                note: "Sur une route bosselée, prends plutôt « Route de montagne ».",
+                ops: cat(vec![both_add(s, "ROD_LENGTH", -0.01), both_scale(s, "SPRING_RATE", 1.15), both_scale(s, "DAMP_BUMP", 1.10), both_scale(s, "DAMP_REBOUND", 1.12), arb(1.2),
+                    both_add(s, "STATIC_CAMBER", -0.6), vec![scale("brakes.ini", "DATA", "MAX_TORQUE", 1.15)], wings("CL_GAIN", 1.15)]),
+            },
+            Guided {
+                id: "touge", name: "Route de montagne", tag: "Styles",
+                tagline: "Souple sur les bosses, vive dans les virages serrés.",
+                effects: &["Ressorts un peu plus souples", "L'avant tourne mieux", "Rapports un peu plus courts pour relancer en sortie", "Pneus qui chauffent moins"],
+                note: "Pour une montée ou une descente avec beaucoup de virages.",
+                ops: cat(vec![both_scale(s, "SPRING_RATE", 0.92), both_scale(s, "DAMP_FAST_BUMP", 0.92), vec![scale(s, "ARB", "FRONT", 0.90), scale(s, "ARB", "REAR", 1.10), scale("drivetrain.ini", "GEARS", "FINAL", 1.07),
+                    scale("tyres.ini", "THERMAL_FRONT", "FRICTION_K", 0.85), scale("tyres.ini", "THERMAL_REAR", "FRICTION_K", 0.85)]]),
+            },
+            Guided {
+                id: "drag", name: "Départ arrêté", tag: "Styles",
+                tagline: "Pour le 400 m : elle part fort et passe les vitesses vite.",
+                effects: &["Plus de grip à l'accélération", "Passages de vitesse environ 35 % plus rapides", "Rapports un peu plus courts", "Embrayage plus solide"],
+                note: "Compare avant et après dans l'onglet « Test 400 m ».",
+                ops: cat(vec![both_scale("tyres.ini", "DX0", 1.08), vec![scale("drivetrain.ini", "GEARBOX", "CHANGE_UP_TIME", 0.65), scale("drivetrain.ini", "GEARS", "FINAL", 1.05), scale("drivetrain.ini", "CLUTCH", "MAX_TORQUE", 1.3)]]),
+            },
+            Guided {
+                id: "easy", name: "Facile à conduire", tag: "Styles",
+                tagline: "Elle pardonne les erreurs. Pour débuter, ou jouer à la manette.",
+                effects: &["ABS et antipatinage activés, si la voiture les a dans ses fichiers", "Arrière plus stable", "Un peu plus de grip"],
+                note: "Dans les aides du jeu, mets l'ABS et l'antipatinage sur « Usine ».",
+                ops: cat(vec![vec![set_num("electronics.ini", "ABS", "PRESENT", 1.0), set_num("electronics.ini", "TRACTION_CONTROL", "PRESENT", 1.0), scale(s, "ARB", "REAR", 0.85), scale("engine.ini", "COAST_REF", "TORQUE", 0.85)],
+                    both_scale("tyres.ini", "DY0", 1.05), both_scale("tyres.ini", "DX0", 1.05)]),
+            },
+            Guided {
+                id: "endurance", name: "Endurance", tag: "Styles",
+                tagline: "Pour les longues courses : elle use moins et chauffe moins.",
+                effects: &["Environ 20 % d'essence en moins", "Pneus qui chauffent moins", "Freins mieux refroidis, si le mod gère leur température"],
+                note: "La puissance ne change pas.",
+                ops: cat(vec![vec![scale("car.ini", "FUEL", "CONSUMPTION", 0.80), scale("tyres.ini", "THERMAL_FRONT", "FRICTION_K", 0.80), scale("tyres.ini", "THERMAL_REAR", "FRICTION_K", 0.80)], brakes_cool(1.4)]),
+            },
+            Guided {
+                id: "stance", name: "Stance", tag: "Styles",
+                tagline: "Très basse, roues inclinées et écartées. Pour le look.",
+                effects: &["Jusqu'à 3 cm plus bas, selon la place sous la voiture", "Environ 1,5° de carrossage en plus", "Roues écartées de 1 cm de chaque côté"],
+                note: "C'est surtout pour les photos : elle tape sur les bosses et freine moins bien.",
+                ops: cat(vec![both_add(s, "ROD_LENGTH", -0.03), both_scale(s, "SPRING_RATE", 1.30), both_scale(s, "DAMP_REBOUND", 1.15), both_scale(s, "DAMP_BUMP", 1.15), both_add(s, "STATIC_CAMBER", -1.5), both_add(s, "TRACK", 0.02)]),
+            },
+            Guided {
+                id: "boost", name: "Plus de turbo", tag: "Moteur",
+                tagline: "Plus de pression, avec un moteur renforcé pour la supporter.",
+                effects: &["Environ 20 % de pression en plus", "Seuil de casse et embrayage relevés"],
+                note: "Seulement si la voiture a déjà un turbo. Pour en poser un : Réglages › Moteur, carte « Turbo ».",
+                ops: cat(vec![turbos_all("MAX_BOOST", 1.2), turbos_all("WASTEGATE", 1.2), vec![scale("engine.ini", "DAMAGE", "TURBO_BOOST_THRESHOLD", 1.3), scale("drivetrain.ini", "CLUTCH", "MAX_TORQUE", 1.25)]]),
+            },
+            Guided {
+                id: "revs", name: "Moteur plus vif", tag: "Moteur",
+                tagline: "Il monte dans les tours plus vite et le turbo souffle plus tôt.",
+                effects: &["Moteur plus léger à lancer", "Turbo à pleine pression environ 15 % plus tôt"],
+                note: "La puissance maximum ne change pas.",
+                ops: cat(vec![vec![scale("engine.ini", "ENGINE_DATA", "INERTIA", 0.75)], turbos_all("REFERENCE_RPM", 0.85)]),
+            },
+            Guided {
+                id: "solid", name: "Moteur solide", tag: "Moteur",
+                tagline: "Il supporte plus de régime, de pression et de couple avant de casser.",
+                effects: &["Seuils de casse relevés", "Embrayage environ 40 % plus solide"],
+                note: "À ajouter quand tu as monté la puissance ou le turbo.",
+                ops: vec![scale("engine.ini", "DAMAGE", "RPM_THRESHOLD", 1.10), scale("engine.ini", "DAMAGE", "TURBO_BOOST_THRESHOLD", 1.30), scale("drivetrain.ini", "CLUTCH", "MAX_TORQUE", 1.40)],
+            },
+            Guided {
+                id: "shift", name: "Boîte plus rapide", tag: "Transmission",
+                tagline: "Les vitesses passent plus vite, à la montée comme à la descente.",
+                effects: &["Changements environ 35 % plus courts"],
+                note: "Un passage au levier dure environ 250 ms, une boîte à palettes 50 à 100 ms.",
+                ops: vec![scale("drivetrain.ini", "GEARBOX", "CHANGE_UP_TIME", 0.65), scale("drivetrain.ini", "GEARBOX", "CHANGE_DN_TIME", 0.65)],
+            },
+            Guided {
+                id: "short", name: "Rapports plus courts", tag: "Transmission",
+                tagline: "Meilleures relances, mais vitesse max plus basse.",
+                effects: &["Rapport final environ 10 % plus court", "Le moteur tourne plus haut à la même vitesse"],
+                note: "En négatif, c'est l'inverse : plus de vitesse max, relances plus molles.",
+                ops: vec![scale("drivetrain.ini", "GEARS", "FINAL", 1.10)],
+            },
+            Guided {
+                id: "lock", name: "Meilleure motricité", tag: "Transmission",
+                tagline: "Les roues motrices poussent ensemble, une seule ne patine plus dans son coin.",
+                effects: &["Différentiel plus bloqué à l'accélération"],
+                note: "Trop bloqué, une propulsion part plus facilement en glisse et une traction tire dans le volant.",
+                ops: vec![add("drivetrain.ini", "DIFFERENTIAL", "POWER", 0.20, Some(0.95))],
+            },
+            Guided {
+                id: "turnin", name: "Tourne mieux", tag: "Suspensions",
+                tagline: "Si la voiture va tout droit quand tu braques.",
+                effects: &["Avant plus souple en roulis, arrière plus ferme", "Un peu plus de carrossage à l'avant", "L'arrière aide à tourner"],
+                note: "Le contraire de « Plus stable ». Vas-y doucement sur une propulsion puissante.",
+                ops: vec![scale(s, "ARB", "FRONT", 0.80), scale(s, "ARB", "REAR", 1.20), add(s, "FRONT", "STATIC_CAMBER", -0.5, None)],
+            },
+            Guided {
+                id: "steer", name: "Direction plus directe", tag: "Suspensions",
+                tagline: "Tu tournes moins le volant pour le même virage.",
+                effects: &["Environ 15 % de volant en moins", "Les roues braquent un peu plus : utile en drift"],
+                note: "Trop directe, la voiture devient nerveuse à haute vitesse.",
+                ops: vec![scale("car.ini", "CONTROLS", "STEER_RATIO", 0.85)],
+            },
+            Guided {
+                id: "aero", name: "Plus d'appui", tag: "Poids et aéro",
+                tagline: "L'air plaque la voiture au sol dans les virages rapides.",
+                effects: &["Environ 25 % d'appui en plus", "Un peu plus de résistance à l'air"],
+                note: "Presque aucun effet sous 80 km/h.",
+                ops: cat(vec![wings("CL_GAIN", 1.25), wings("CD_GAIN", 1.05)]),
+            },
+            Guided {
+                id: "vmax", name: "Vitesse de pointe", tag: "Poids et aéro",
+                tagline: "Elle va plus vite en ligne droite.",
+                effects: &["Environ 15 % de résistance à l'air en moins", "Rapports environ 5 % plus longs"],
+                note: "Elle relance un peu moins fort. Il faut assez de puissance pour en profiter.",
+                ops: cat(vec![wings("CD_GAIN", 0.85), vec![scale("drivetrain.ini", "GEARS", "FINAL", 0.95)]]),
             },
         ]
     })
@@ -1528,7 +1669,7 @@ pub fn apply_ops(base: &Files, cur: &Edits, ops: &[Op], mult: f64, stack: bool) 
                                 Some(SetVal::Text(t)) => num(t).unwrap_or(0.0),
                                 None => return Err("valeur manquante".into()),
                             };
-                            x + (target - x) * mult.clamp(0.0, 1.0)
+                            if SWITCHES.contains(&key.to_uppercase().as_str()) { if mult > 0.0 { target } else { x } } else { x + (target - x) * mult.clamp(0.0, 1.0) }
                         }
                     };
                     if let Some(m) = max {
@@ -1816,7 +1957,10 @@ pub fn apply_guided(base: &Files, edits: &Edits, id: &str, level: &Value) -> R<O
             m
         }
     };
-    let ops = expand_tyres(base, &g.ops);
+    let mut ops = expand_tyres(base, &g.ops);
+    if guided_ranges(base)[g.id].is_null() {
+        ops.clear();
+    }
     let mut r = apply_ops(base, edits, &ops, mult, false)?;
     hold_limits(base, edits, &ops, mult, &mut r)?;
     fit_menu(base, &mut r)?;
@@ -1829,6 +1973,7 @@ fn op_target(b: f64, o: &Op, m: f64) -> Option<f64> {
     let x = match (kind.as_str(), value) {
         ("scale", _) => b * (1.0 + (factor - 1.0) * m),
         ("add", _) => b + delta * m,
+        ("set", Some(SetVal::Num(n))) if matches!(o, Op::Ini { key, .. } if SWITCHES.contains(&key.as_str())) => if m > 0.0 { *n } else { b },
         ("set", Some(SetVal::Num(n))) => b + (n - b) * m.clamp(0.0, 1.0),
         _ => return None,
     };
@@ -1870,7 +2015,7 @@ fn hold_limits(base: &Files, cur: &Edits, ops: &[Op], mult: f64, r: &mut OpsResu
                     told.push(format!("Pneus {} · {what} : arrêté à {} % de l'origine, plus loin {}", if t.ends_with("FRONT") { "avant" } else { "arrière" }, fmt0(n / b * 100.0), crate::limits::effect(&ku, x > n)));
                 } else if camber.is_none() {
                     if let Some(name) = labels.get(&(f.clone(), su.clone(), ku.clone())) {
-                        told.push(format!("{name} : arrêté à {}, plus loin {}", fmt_scaled(&v0, n).replace('.', ","), crate::limits::effect(&ku, x > n)));
+                        told.push(format!("{name} : arrêté à {}, plus loin {}", fmt_scaled(&v0, n).replace('.', ","), crate::limits::effect(crate::limits::effect_key(&su, &ku), (x > n) != (ku == "STEER_RATIO" && b < 0.0))));
                     }
                 }
             }
@@ -1899,6 +2044,12 @@ pub fn guided_ranges(base: &Files) -> Value {
     let mut out = serde_json::Map::new();
     for g in guided() {
         let ops = expand_tyres(base, &g.ops);
+        // l'objectif n'a de sens que si la voiture a la piece visee
+        let need = match g.id { "boost" => "MAX_BOOST", "aero" => "CL_GAIN", _ => "" };
+        if !need.is_empty() && !ops.iter().any(|o| matches!(o, Op::Ini { file, sec, key, .. } if key == need && resolve(base, file).and_then(|f| get_value(base, &f, sec, key)).and_then(|v| num(&v)).map_or(false, |v| v > 0.0))) {
+            out.insert(g.id.into(), Value::Null);
+            continue;
+        }
         let mut any = false;
         let mut tests: Vec<Box<dyn Fn(f64) -> bool>> = vec![];
         for o in &ops {
@@ -1947,6 +2098,8 @@ pub fn fit_menu(base: &Files, r: &mut OpsResult) -> R<()> {
 // --------------------------------------------------------------------------- //
 const DELTA_KEYS: [&str; 6] = ["ROD_LENGTH", "TOE_OUT", "STATIC_CAMBER", "CG_LOCATION", "FRONT_SHARE", "ANGLE"];
 /// Interrupteurs et valeurs absolues : un pourcentage n'aurait pas de sens sur une autre voiture
+/// Oui ou non : jamais de valeur entre les deux
+const SWITCHES: [&str; 4] = ["PRESENT", "ACTIVE", "ELECTRONIC", "COCKPIT_ADJUSTABLE"];
 const SET_KEYS: [&str; 8] = ["PRESENT", "ACTIVE", "ELECTRONIC", "COCKPIT_ADJUSTABLE", "LAG_UP", "LAG_DN", "FRONT_MAX_GLOW", "REAR_MAX_GLOW"];
 
 fn round10(x: f64) -> f64 {

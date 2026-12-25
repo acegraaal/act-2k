@@ -4,6 +4,14 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.4]
+! Mise à jour obligatoire
++ Bouton « Signaler » : écris ton bug, ton avis ou ton idée, ajoute des fichiers ou des captures. Connecté dans Social, il part directement ; sinon l'app crée un fichier à transmettre.
++ Assistant : 16 nouveaux objectifs (Circuit, Route de montagne, Départ arrêté, Facile à conduire, Endurance, Stance, Plus de turbo, Boîte plus rapide, Tourne mieux, Plus d'appui…), rangés par thème.
++ Réglages : l'image ou la 3D de la voiture se réduit ou se masque, et l'app garde ton choix.
+- « Checksum failed ? » : le code collé ne s'efface plus tout seul.
+- Assistant : les pièces que la voiture n'a pas sont ignorées sans message technique.
+
 ## [2.11.3]
 ! Mise à jour obligatoire
 + Freins : ABS, disques qui rougissent, température, répartition réglable en roulant.

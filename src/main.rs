@@ -12,6 +12,7 @@ mod kn5;
 mod core;
 mod friends;
 mod platform;
+mod report;
 mod update;
 mod util;
 
@@ -343,6 +344,28 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             platform::open_url(b.get("url").and_then(|v| v.as_str()).unwrap_or(""));
             return Ok(json!({}));
         }
+        "bug_folder" => {
+            let d = data_root(sh).join("rapports");
+            let _ = std::fs::create_dir_all(&d);
+            match b.get("file").and_then(|v| v.as_str()).filter(|f| report::ours(f)).map(|f| d.join(f)).filter(|p| p.is_file()) {
+                Some(p) => platform::reveal(&p),
+                None => platform::open_folder(&d),
+            }
+            return Ok(json!({}));
+        }
+        "bug_send" => {
+            let root = data_root(sh);
+            let f = b.get("file").and_then(|v| v.as_str()).filter(|f| report::ours(f)).ok_or_else(|| E("rapport introuvable".into()))?;
+            friends::send_report(&root, &root.join("rapports").join(f), b).map_err(E)?;
+            return Ok(json!({}));
+        }
+        "bug_progress" => return Ok(json!({"pct": friends::REPORT_PCT.load(std::sync::atomic::Ordering::Relaxed)})),
+        "fr_report_get" => {
+            let g = |k: &str| b.get(k).and_then(|v| v.as_str()).unwrap_or("");
+            let p = friends::get_report(&data_root(sh), b.get("id").and_then(|v| v.as_i64()).unwrap_or(0), g("from"), g("sha")).map_err(E)?;
+            platform::reveal(&p);
+            return Ok(json!({"file": p.file_name().map(|n| n.to_string_lossy().to_string())}));
+        }
         "open_data" => {
             platform::open_folder(&sh.svc.lock().unwrap().store.root);
             return Ok(json!({}));
@@ -420,7 +443,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         match url.as_str() {
             "/" => {
                 let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
@@ -483,14 +506,14 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
     }
     let name = url.strip_prefix("/api/").unwrap_or("").to_string();
     let n: usize = header(&req, "Content-Length").parse().unwrap_or(0);
-    let max = if name == "livery_save" { 180_000_000 } else { 20_000_000 };
+    let max = match name.as_str() { "livery_save" => 180_000_000, "bug_report" => report::MAX + 1_000_000, _ => 20_000_000 };
     if n > max {
         return json_resp(req, 400, &json!({"error": "Requête trop grande."}));
     }
     let mut body = Vec::with_capacity(n);
     let _ = req.as_reader().take(max as u64 + 1).read_to_end(&mut body);
-    if name == "livery_save" {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| livery_save(sh, &body))).unwrap_or_else(|_| Err("Erreur interne.".into()));
+    if name == "livery_save" || name == "bug_report" {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if name == "bug_report" { bug_report(sh, &body) } else { livery_save(sh, &body) })).unwrap_or_else(|_| Err("Erreur interne.".into()));
         return match r {
             Ok(v) => json_resp(req, 200, &v),
             Err(m) => json_resp(req, 400, &json!({"error": m})),
@@ -512,6 +535,15 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         Ok(Err(api::ApiError(m))) => json_resp(req, 400, &json!({"error": m})),
         Err(_) => json_resp(req, 500, &json!({"error": "Erreur interne (le détail est dans erreur.log)."})),
     }
+}
+
+fn bug_report(sh: &Arc<Shared>, body: &[u8]) -> Result<Value, String> {
+    let root = data_root(sh);
+    let p = report::create(&root, body, |h| {
+        let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+        format!("Version : {VERSION}\nWindows : {}\n{}", platform::os_version(), s.report_state(h))
+    })?;
+    Ok(json!({"file": p.file_name().map(|n| n.to_string_lossy().to_string()), "size": p.metadata().map(|m| m.len()).unwrap_or(0)}))
 }
 
 fn livery_save(sh: &Shared, body: &[u8]) -> Result<Value, String> {

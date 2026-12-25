@@ -142,6 +142,7 @@ impl Service {
         one_of("theme", &["auto", "dark", "light"], &mut out);
         one_of("tab", &["guided", "tune"], &mut out);
         one_of("level", &["leger", "normal", "fort"], &mut out);
+        one_of("carSize", &["l", "s", "off"], &mut out);
         one_of("sort", &["name", "brand", "mod", "fav"], &mut out);
         if let Some(Value::Number(z)) = raw.get("zoom") {
             if let Some(z) = z.as_f64() {
@@ -155,7 +156,7 @@ impl Service {
                 out.insert("seenVersion".into(), Value::String(v.clone()));
             }
         }
-        for k in ["confirmApply", "autoUpdate", "v2", "intro", "v3", "xmas", "sideOff", "presetsOthersOpen", "notifs"] {
+        for k in ["confirmApply", "autoUpdate", "v2", "intro", "v3", "xmas", "sideOff", "presetsOthersOpen", "notifs", "hello"] {
             if let Some(Value::Bool(b)) = raw.get(k) {
                 out.insert(k.into(), Value::Bool(*b));
             }
@@ -216,7 +217,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }
@@ -224,6 +225,28 @@ impl Service {
         cfg.insert("prefs".into(), Value::Object(p));
         self.store.save_config(&cfg).map_err(|e| ApiError(e.to_string()))?;
         Ok(json!({"prefs": self.prefs()}))
+    }
+
+    /// Etat utile pour comprendre un bug : jeu, CSP, voiture ouverte et ses reglages. Aucun compte, aucun ami.
+    pub fn report_state(&mut self, h: &Value) -> String {
+        let csp = fs::read(self.ac_path.join("extension").join("config").join("data_manifest.ini")).map(|b| latin1_decode(&b)).unwrap_or_default();
+        let csp = csp.lines().filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == "SHADERS_PATCH").map(|(_, v)| v.trim().to_string()).unwrap_or_else(|| "non trouvé".into());
+        let mut t = format!("Dossier du jeu : {}\nCustom Shaders Patch : {csp}\nVoitures : {}\n", self.ac_path.display(), self.cars.len());
+        let Ok(i) = self.idx(&s(h, "car")) else { return t };
+        t += &format!("Voiture : {} ({})\nÉtat : {}\n", self.info(i).name, self.cars[i].id, self.cars[i].status());
+        let ext = fs::read(self.cars[i].path.join("extension").join("ext_config.ini")).map(|b| latin1_decode(&b)).unwrap_or_default();
+        if let Some(l) = ext.lines().find(|l| l.starts_with(SMOKE_START)) {
+            t += &format!("Fumée :{}\n", &l[SMOKE_START.len()..]);
+        }
+        if let Some(e) = h.get("edits").and_then(|e| sanitize_edits(e).ok()) {
+            if let Ok(l) = self.base(i).and_then(|b| Ok(describe_changes(&b, &e)?)) {
+                t += &format!("Réglages modifiés : {}\n", l.len());
+                for c in l.iter().take(200) {
+                    t += &format!("  {} : {} > {}\n", c.label, cut(&c.before, 40), cut(&c.after, 40));
+                }
+            }
+        }
+        t
     }
 
     fn car_row(&mut self, i: usize) -> Value {
@@ -353,7 +376,7 @@ impl Service {
                     let mut j = json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur});
                     if let Some(l) = lim {
                         j["lim"] = json!([l.min, l.lo, l.hi, l.max]);
-                        let k = match (f.sec.as_str(), f.key.as_str()) { ("AWD" | "AWD2", "FRONT_SHARE") => "AWD_SHARE", ("CLUTCH", "MAX_TORQUE") => "CLUTCH", ("ABS" | "ABS_V2", "SLIP_RATIO_LIMIT") => "ABS", _ => &f.key };
+                        let k = crate::limits::effect_key(&f.sec, &f.key);
                         let neg = k == "STEER_RATIO" && l.max < 0.0; // certains mods l'ecrivent en negatif
                         j["low"] = json!(crate::limits::effect(k, neg));
                         j["high"] = json!(crate::limits::effect(k, !neg));

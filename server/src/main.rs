@@ -294,6 +294,14 @@ fn open_db(path: &PathBuf) -> rusqlite::Result<Connection> {
         CREATE INDEX IF NOT EXISTS gm_user ON gmembers(user);
         CREATE INDEX IF NOT EXISTS sess_user ON sessions(user);",
     )?;
+    // 1.11.0 : rapports de bug (le fichier est dans reports/<id>.zip)
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS reports(
+            id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL, text TEXT NOT NULL, app TEXT NOT NULL, car TEXT NOT NULL, size INTEGER NOT NULL, sha TEXT NOT NULL,
+            status TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS rep_status ON reports(status, id);",
+    )?;
     let cols: Vec<String> = c.prepare("PRAGMA table_info(users)")?.query_map([], |r| r.get::<_, String>(1))?.filter_map(|x| x.ok()).collect();
     if !cols.iter().any(|x| x == "restrict") {
         c.execute_batch("ALTER TABLE users ADD COLUMN restrict TEXT NOT NULL DEFAULT '';")?;
@@ -468,9 +476,13 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
     for (f, key, _) in FEATURES {
         feats[f] = json!(admin == 1 || (setting(c, key, 1) == 1 && !restrict.split(',').any(|x| x == f)));
     }
-    Ok(json!({"name": name, "code": code, "searchable": srch == 1, "recovery": has_recov, "admin": admin == 1, "features": feats, "notice": notice_json(c),
+    let mut out = json!({"name": name, "code": code, "searchable": srch == 1, "recovery": has_recov, "admin": admin == 1, "features": feats, "notice": notice_json(c),
               "profile": serde_json::from_str::<Value>(&prof).unwrap_or(json!({})),
-              "privacy": {"cars": pc == 1, "tracks": pt == 1, "presets": pp == 1}}))
+              "privacy": {"cars": pc == 1, "tracks": pt == 1, "presets": pp == 1}});
+    if admin == 1 {
+        out["reports"] = json!(c.query_row("SELECT COUNT(*) FROM reports WHERE status='ready' AND seen=0", [], |r| r.get::<_, i64>(0)).map_err(db_err)?);
+    }
+    Ok(out)
 }
 
 fn login_ok(c: &Connection, id: i64) -> R<Value> {
@@ -539,6 +551,9 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
         app.slots.lock().unwrap_or_else(|p| p.into_inner()).release(tid);
         bump(app, &[row.2]);
         return Ok(json!({"ok": true}));
+    }
+    if path == "/v1/report/finish" {
+        return report_finish(app, token, b);
     }
     if path == "/v1/wait" {
         // attente longue (25 s max) : repond des qu'un evenement concerne ce joueur
@@ -673,6 +688,9 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
                 }
                 if *method == Method::Post && (path.starts_with("/v1/transfer")) {
                     return transfers_route(app, &c, me, path, b);
+                }
+                if *method == Method::Post && path == "/v1/report/start" {
+                    return report_start(app, &c, me, b);
                 }
                 if *method == Method::Post && path.starts_with("/v1/admin/") {
                     return admin_route(app, &c, me, path, b);
@@ -1925,7 +1943,214 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             delete_transfer(app, c, id, "deleted");
             Ok(json!({"ok": true}))
         }
+        "/v1/admin/reports" => {
+            let mut st = c
+                .prepare("SELECT r.id,u.name,r.kind,r.text,r.app,r.car,r.size,r.sha,r.seen,r.created FROM reports r JOIN users u ON u.id=r.user WHERE r.status='ready' ORDER BY r.id DESC LIMIT 200")
+                .map_err(db_err)?;
+            let rows: Vec<Value> = st
+                .query_map([], |r| {
+                    Ok(json!({"id": r.get::<_, i64>(0)?, "from": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "text": r.get::<_, String>(3)?, "app": r.get::<_, String>(4)?,
+                              "car": r.get::<_, String>(5)?, "size": r.get::<_, i64>(6)?, "sha": r.get::<_, String>(7)?, "seen": r.get::<_, i64>(8)? == 1, "created": r.get::<_, i64>(9)?}))
+                })
+                .map_err(db_err)?
+                .filter_map(|x| x.ok())
+                .collect();
+            if b.get("seen").and_then(|v| v.as_bool()) == Some(true) {
+                c.execute("UPDATE reports SET seen=1 WHERE status='ready' AND seen=0", []).map_err(db_err)?;
+            }
+            Ok(json!({"reports": rows, "used": reports_used(c), "quota": REPORTS_QUOTA}))
+        }
+        "/v1/admin/report/delete" => {
+            let id = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+            report_row(c, id)?;
+            delete_report(app, c, id);
+            Ok(json!({"ok": true}))
+        }
         _ => bad(404, "route inconnue"),
+    }
+}
+
+// --------------------------------------------------------------------------- //
+//  Rapports de bug : envoyes par un joueur connecte, lus par l'admin seulement
+// --------------------------------------------------------------------------- //
+const REPORT_MAX: i64 = 110_000_000;
+const REPORTS_QUOTA: i64 = 2 * 1024 * 1024 * 1024;
+const REPORTS_DAY: i64 = 10;
+
+fn rdir(app: &App) -> PathBuf {
+    app.dir.join("reports")
+}
+fn rfile(app: &App, id: i64) -> PathBuf {
+    rdir(app).join(format!("{id}.zip"))
+}
+/// Place prise ou reservee (un envoi en cours compte pour sa taille finale)
+fn reports_used(c: &Connection) -> i64 {
+    c.query_row("SELECT COALESCE(SUM(size),0) FROM reports WHERE status IN ('uploading','ready')", [], |r| r.get(0)).unwrap_or(0)
+}
+/// (joueur, taille, empreinte, etat)
+fn report_row(c: &Connection, id: i64) -> R<(i64, i64, String, String)> {
+    c.query_row("SELECT user,size,sha,status FROM reports WHERE id=?1 AND status IN ('uploading','ready')", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .optional()
+        .map_err(db_err)?
+        .ok_or((404, "rapport introuvable".into()))
+}
+/// La ligne vide reste 7 jours : elle compte dans la limite par jour.
+fn delete_report(app: &App, c: &Connection, id: i64) {
+    let _ = std::fs::remove_file(rfile(app, id));
+    let _ = c.execute("UPDATE reports SET status='deleted', text='', car='', size=0, sha='' WHERE id=?1", [id]);
+}
+fn report_start(app: &App, c: &Connection, me: i64, b: &Value) -> R<Value> {
+    let size = b.get("size").and_then(|v| v.as_i64()).unwrap_or(0);
+    let sha = s(b, "sha").to_lowercase();
+    let text: String = s(b, "text").chars().filter(|x| *x == '\n' || !x.is_control()).take(20_000).collect::<String>().trim().to_string();
+    if size <= 0 || !valid_sha(&sha) || text.is_empty() {
+        return bad(400, "rapport invalide");
+    }
+    if size > REPORT_MAX {
+        return bad(413, "rapport trop lourd (100 Mo maximum)");
+    }
+    // meme fichier deja envoye, ou envoi coupe : on reprend sans creer de doublon
+    let same: Option<(i64, String)> = c
+        .query_row("SELECT id,status FROM reports WHERE user=?1 AND sha=?2 AND size=?3 AND status IN ('uploading','ready') ORDER BY id DESC LIMIT 1", params![me, sha, size], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()
+        .map_err(db_err)?;
+    if let Some((id, st)) = same {
+        if let Ok(m) = std::fs::metadata(rfile(app, id)) {
+            return Ok(json!({"id": id, "offset": m.len(), "ready": st == "ready"}));
+        }
+        delete_report(app, c, id);
+    }
+    // un seul envoi a la fois par joueur
+    let old: Vec<i64> = c.prepare("SELECT id FROM reports WHERE user=?1 AND status='uploading'").and_then(|mut st| st.query_map([me], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).map_err(db_err)?;
+    for id in old {
+        delete_report(app, c, id);
+    }
+    let day: i64 = c.query_row("SELECT COUNT(*) FROM reports WHERE user=?1 AND created>?2", params![me, now() - 86400], |r| r.get(0)).map_err(db_err)?;
+    if day >= REPORTS_DAY && !is_admin(c, me)? {
+        return bad(429, "10 rapports par jour maximum : réessaie demain");
+    }
+    let free = disk(&app.dir).0;
+    if reports_used(c) + size > REPORTS_QUOTA || free - size < setting(c, "min_free_gb", 5) * 1_073_741_824 {
+        return bad(507, "plus de place sur le serveur pour les rapports");
+    }
+    let short = |k: &str, n: usize| clean_text(s(b, k), n);
+    let kind = if ["Bug", "Avis", "Idée"].contains(&s(b, "kind")) { s(b, "kind") } else { "Bug" };
+    c.execute("INSERT INTO reports(user,kind,text,app,car,size,sha,status,created) VALUES(?1,?2,?3,?4,?5,?6,?7,'uploading',?8)", params![me, kind, text, short("app", 20), short("car", 160), size, sha, now()]).map_err(db_err)?;
+    let id = c.last_insert_rowid();
+    std::fs::create_dir_all(rdir(app)).and_then(|_| std::fs::write(rfile(app, id), b"")).map_err(|_| (500, "erreur interne du serveur".to_string()))?;
+    Ok(json!({"id": id, "offset": 0, "ready": false}))
+}
+fn report_finish(app: &App, token: Option<&str>, b: &Value) -> R<Value> {
+    let id = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+    let (_, size, sha, status) = {
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        let me = auth(&c, token)?.0;
+        let r = report_row(&c, id)?;
+        if r.0 != me {
+            return bad(404, "rapport introuvable");
+        }
+        r
+    };
+    if status == "ready" {
+        return Ok(json!({"ok": true}));
+    }
+    // empreinte calculee sans bloquer la base
+    let err = |_| (500, "erreur interne du serveur".to_string());
+    let mut f = std::fs::File::open(rfile(app, id)).map_err(err)?;
+    if f.metadata().map_err(err)?.len() as i64 != size {
+        return bad(409, "fichier incomplet");
+    }
+    let mut h = Sha256::new();
+    std::io::copy(&mut f, &mut h).map_err(err)?;
+    let admins: Vec<i64> = {
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        if hex::encode(h.finalize()) != sha {
+            delete_report(app, &c, id);
+            return bad(422, "fichier abîmé pendant l'envoi : recommence");
+        }
+        c.execute("UPDATE reports SET status='ready' WHERE id=?1 AND status='uploading'", [id]).map_err(db_err)?;
+        let l = c.prepare("SELECT id FROM users WHERE admin=1").and_then(|mut st| st.query_map([], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect()));
+        l.map_err(db_err)?
+    };
+    bump(app, &admins);
+    Ok(json!({"ok": true}))
+}
+/// Morceaux d'un rapport (son auteur) et telechargement (admin).
+fn report_binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>) {
+    let url = req.url().to_string();
+    let (id, offset) = (query(&url, "id").unwrap_or(0), query(&url, "offset").unwrap_or(-1));
+    let fail = |req: Request, code: u16, m: &str| {
+        let _ = req.respond(json_resp(code, json!({"error": m})));
+    };
+    if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("bin:{ip}"), 600, Duration::from_secs(60)) {
+        return fail(req, 429, "trop de requêtes, attends un peu");
+    }
+    let got = {
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        auth(&c, token).and_then(|(me, _)| Ok((me, is_admin(&c, me)?, report_row(&c, id))))
+    };
+    let (me, admin, row) = match got {
+        Ok(x) => x,
+        Err((code, m)) => return fail(req, code, &m),
+    };
+    let down = path == "/v1/admin/report/download";
+    // un joueur n'apprend rien sur les rapports des autres, pas meme s'ils existent
+    if down && !admin {
+        return fail(req, 403, "réservé à l'admin");
+    }
+    let Ok((owner, size, _, status)) = row else { return fail(req, 404, "rapport introuvable") };
+    let f = rfile(app, id);
+    if down {
+        if *req.method() != Method::Get || status != "ready" {
+            return fail(req, 404, "rapport introuvable");
+        }
+        let Ok(fh) = std::fs::File::open(&f) else { return fail(req, 404, "fichier introuvable") };
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], fh, Some(size as usize), None);
+        resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
+        let _ = req.respond(resp);
+        return;
+    }
+    if *req.method() != Method::Post || owner != me || status != "uploading" {
+        return fail(req, 404, "rapport introuvable");
+    }
+    let mut buf = Vec::new();
+    let n = req.as_reader().take(CHUNK_MAX as u64 + 1).read_to_end(&mut buf).unwrap_or(usize::MAX);
+    // la position est relue sous verrou : deux morceaux en meme temps ne se melangent pas
+    let res = {
+        let _c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        let have = std::fs::metadata(&f).map(|m| m.len() as i64).unwrap_or(-1);
+        if have < 0 {
+            Err((404, "rapport introuvable".to_string()))
+        } else if offset != have {
+            Err((409, format!("position attendue : {have}")))
+        } else if n > CHUNK_MAX || have + n as i64 > size {
+            Err((413, "morceau trop gros".into()))
+        } else {
+            use std::io::Write;
+            std::fs::OpenOptions::new().append(true).open(&f).and_then(|mut fh| fh.write_all(&buf)).map(|_| have + n as i64).map_err(|_| (500, "écriture impossible sur le serveur".into()))
+        }
+    };
+    match res {
+        Ok(o) => { let _ = req.respond(json_resp(200, json!({"offset": o}))); }
+        Err((code, m)) => fail(req, code, &m),
+    }
+}
+/// Envois de rapport abandonnes (1 h), lignes supprimees et fichiers sans ligne. Un rapport recu reste jusqu'a ce que l'admin le supprime.
+fn cleanup_reports(app: &App) {
+    let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+    let t = now();
+    let ids: Vec<i64> = c.prepare("SELECT id FROM reports WHERE status='uploading' AND created < ?1").and_then(|mut st| st.query_map([t - 3600], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default();
+    for id in ids {
+        delete_report(app, &c, id);
+    }
+    let _ = c.execute("DELETE FROM reports WHERE status='deleted' AND created < ?1", [t - 7 * 86400]);
+    // en cas d'erreur de lecture de la base, on ne supprime rien
+    let Ok(live) = c.prepare("SELECT id FROM reports WHERE status IN ('uploading','ready')").and_then(|mut st| st.query_map([], |r| r.get::<_, i64>(0))?.collect::<rusqlite::Result<Vec<i64>>>()) else { return };
+    for e in std::fs::read_dir(rdir(app)).into_iter().flatten().flatten() {
+        let id: i64 = e.path().file_stem().and_then(|x| x.to_str()).and_then(|x| x.parse().ok()).unwrap_or(-1);
+        if !live.contains(&id) {
+            let _ = std::fs::remove_file(e.path());
+        }
     }
 }
 
@@ -2095,6 +2320,9 @@ fn handle(app: &App, mut req: Request) {
     if path == "/v1/transfer/chunk" || path == "/v1/transfer/download" {
         return binary(app, req, &ip, &path, token.as_deref());
     }
+    if path == "/v1/report/chunk" || path == "/v1/admin/report/download" {
+        return report_binary(app, req, &ip, &path, token.as_deref());
+    }
     let mut raw = Vec::new();
     let too_big = req.as_reader().take(MAX_BODY as u64 + 1).read_to_end(&mut raw).map(|n| n > MAX_BODY).unwrap_or(true);
     let res: R<Value> = if too_big {
@@ -2140,6 +2368,7 @@ fn maintenance(app: &App) {
     loop {
         std::thread::sleep(Duration::from_secs(60));
         cleanup_transfers(app);
+        cleanup_reports(app);
         tick += 1;
         if tick % 10 != 0 {
             continue;

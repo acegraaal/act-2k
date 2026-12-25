@@ -172,6 +172,16 @@ fn fr(x: f64, unit: &str) -> String {
     if unit.is_empty() { s } else { format!("{s} {unit}") }
 }
 
+/// Deux reglages peuvent porter le meme nom dans le jeu : celui dont l'effet est a expliquer
+pub fn effect_key<'a>(sec: &str, key: &'a str) -> &'a str {
+    match (sec.to_uppercase().as_str(), key.to_uppercase().as_str()) {
+        ("AWD" | "AWD2", "FRONT_SHARE") => "AWD_SHARE",
+        ("CLUTCH", "MAX_TORQUE") => "CLUTCH",
+        ("ABS" | "ABS_V2", "SLIP_RATIO_LIMIT") => "ABS",
+        _ => key,
+    }
+}
+
 /// Ce qui arrive quand on va trop loin, en clair
 pub fn effect(key: &str, high: bool) -> &'static str {
     match (key.to_uppercase().as_str(), high) {

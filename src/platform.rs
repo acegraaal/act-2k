@@ -35,6 +35,30 @@ pub fn open_folder(p: &Path) {
     }
 }
 
+/// Ouvre l'explorateur sur un fichier cree par l'app, deja selectionne.
+pub fn reveal(p: &Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // un nom de fichier Windows ne contient jamais de guillemet
+        let _ = Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", p.display())).spawn();
+    }
+    #[cfg(not(windows))]
+    let _ = p;
+}
+
+pub fn os_version() -> String {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::HKEY_LOCAL_MACHINE, RegKey};
+        if let Ok(k) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") {
+            let g = |n: &str| k.get_value::<String, _>(n).unwrap_or_default();
+            return format!("{} build {}", g("DisplayVersion"), g("CurrentBuild"));
+        }
+    }
+    "inconnu".into()
+}
+
 /// Lien Content Manager (acmanager://), uniquement l'ecran « rejoindre un serveur ».
 pub fn open_cm(url: &str) {
     if !url.starts_with("acmanager://race/online/join?") {

@@ -45,6 +45,8 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/admin/settings"),
     ("POST", "/v1/admin/transfers"),
     ("POST", "/v1/admin/transfer/delete"),
+    ("POST", "/v1/admin/reports"),
+    ("POST", "/v1/admin/report/delete"),
     ("POST", "/v1/search"),
     ("POST", "/v1/profile"),
     ("POST", "/v1/friends/profile"),
@@ -853,6 +855,94 @@ fn err_of(e: ureq::Error) -> String {
 }
 
 /// Envoi en arriere-plan. L'interface suit l'avancement avec jobs_list().
+/// Avancement de l'envoi d'un rapport, en %
+pub static REPORT_PCT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Envoie un rapport de bug deja cree sur ce PC. `meta` : type, texte, voiture.
+pub fn send_report(root: &Path, zip: &Path, meta: &Value) -> Result<(), String> {
+    use std::sync::atomic::Ordering::Relaxed;
+    REPORT_PCT.store(0, Relaxed);
+    let st = load(root);
+    let tok = st.get("token").and_then(|t| t.as_str()).ok_or("connecte-toi dans Social pour l'envoyer")?.to_string();
+    let data = std::fs::read(zip).map_err(|e| e.to_string())?;
+    let sha = { use sha2::Digest; sha2::Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect::<String>() };
+    let api = |path: &str, b: &Value| http(&st, "POST", path, b).map_err(|e| match e {
+        // serveur d'avant les rapports
+        Fail::Api(404, m) if m == "route inconnue" => "le serveur ne reçoit pas encore les rapports".to_string(),
+        Fail::Api(_, m) => m.rsplit('\u{1}').next().unwrap_or("").to_string(),
+        Fail::Offline(w) => w,
+    });
+    let mut b = json!({"size": data.len(), "sha": sha, "app": crate::VERSION});
+    for k in ["kind", "text", "car"] {
+        b[k] = json!(meta[k].as_str().unwrap_or(""));
+    }
+    let r = api("/v1/report/start", &b)?;
+    if r["ready"].as_bool() == Some(true) {
+        return Ok(());
+    }
+    let id = r["id"].as_i64().ok_or("réponse invalide du serveur")?;
+    let (mut off, mut tries, mut base) = (r["offset"].as_u64().unwrap_or(0) as usize, 0u64, base_url(&st));
+    while off < data.len() {
+        let end = (off + 1024 * 1024).min(data.len());
+        let res = agent(60).post(&format!("{base}/v1/report/chunk?id={id}&offset={off}")).set("Authorization", &format!("Bearer {tok}")).set("Content-Type", "application/octet-stream").send_bytes(&data[off..end]);
+        match res {
+            Ok(r) => {
+                off = r.into_json::<Value>().ok().and_then(|v| v["offset"].as_u64()).ok_or("réponse invalide du serveur")? as usize;
+                tries = 0;
+                REPORT_PCT.store((off * 100 / data.len()) as u64, Relaxed);
+                continue;
+            }
+            Err(ureq::Error::Status(409, r)) => {
+                // le serveur dit ou reprendre
+                let v: Value = r.into_json().unwrap_or(Value::Null);
+                off = v["error"].as_str().and_then(|m| m.rsplit(' ').next()).and_then(|x| x.parse().ok()).ok_or("envoi désynchronisé")?;
+            }
+            Err(ureq::Error::Status(c, r)) if c < 500 && c != 429 => return Err(err_of(ureq::Error::Status(c, r))),
+            Err(e) => {
+                if tries >= 4 {
+                    return Err(err_of(e));
+                }
+                base = fallback(&st, &base);
+            }
+        }
+        tries += 1;
+        if tries > 5 {
+            return Err("l'envoi n'avance plus".into());
+        }
+        std::thread::sleep(Duration::from_secs(tries));
+    }
+    api("/v1/report/finish", &json!({"id": id})).map(|_| ())
+}
+
+/// Recupere un rapport (le serveur verifie que le compte y a droit), le controle, puis le range dans rapports-recus.
+pub fn get_report(root: &Path, id: i64, from: &str, sha: &str) -> Result<PathBuf, String> {
+    use sha2::Digest;
+    let st = load(root);
+    let tok = st.get("token").and_then(|t| t.as_str()).ok_or("non connecté")?.to_string();
+    let get = |base: &str| agent(60).get(&format!("{base}/v1/admin/report/download?id={id}")).set("Authorization", &format!("Bearer {tok}")).call();
+    let first = base_url(&st);
+    let r = match get(&first) {
+        Err(ureq::Error::Transport(_)) => get(&fallback(&st, &first)),
+        r => r,
+    }
+    .map_err(err_of)?;
+    let dir = root.join("rapports-recus");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let who: String = from.chars().filter(|c| c.is_alphanumeric() || "-_".contains(*c)).take(40).collect();
+    let (out, tmp) = (dir.join(format!("rapport-{id}-{who}.zip")), dir.join(format!("rapport-{id}.tmp")));
+    let res = (|| {
+        let mut data = vec![];
+        r.into_reader().take(120_000_000).read_to_end(&mut data).map_err(|_| "téléchargement coupé : réessaie")?;
+        if sha2::Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect::<String>() != sha {
+            return Err("fichier abîmé pendant le téléchargement : réessaie".to_string());
+        }
+        crate::report::check(&data)?;
+        std::fs::write(&tmp, &data).and_then(|_| std::fs::rename(&tmp, &out)).map_err(|e| e.to_string())
+    })();
+    let _ = std::fs::remove_file(&tmp);
+    res.map(|_| out)
+}
+
 pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir: PathBuf) -> Value {
     let key = format!("send:{to}:{car_id}");
     if jobs().lock().unwrap().get(&key).map_or(false, |j| !matches!(j["phase"].as_str(), Some("done") | Some("error") | Some("cancelled"))) {

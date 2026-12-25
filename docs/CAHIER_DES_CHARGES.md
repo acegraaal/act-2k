@@ -1,6 +1,6 @@
 # Cahier des charges : AC Car Tuner
 
-Version du document : 2.11.3
+Version du document : 2.11.4. L'app est en bêta.
 
 ## 1. Objet
 
@@ -49,13 +49,14 @@ Application pour Assetto Corsa (Windows). Elle permet de régler la physique de 
 
 ### 5.3 Assistant
 
-- Objectifs tout faits : rabaisser, moins de roulis, plus de grip, drift, puissance…
+- Objectifs tout faits, rangés par thème : styles (circuit, montagne, drift, départ arrêté, facile, endurance, stance), moteur, transmission, suspensions, pneus et freins, poids et aéro.
+- Un objectif dont la voiture n'a pas la pièce est grisé.
 - Une jauge d'intensité, avec la valeur conseillée pour la voiture. Un objectif ne sort jamais des limites de sécurité.
 - Sur une 4 roues motrices, les objectifs agissent sur le différentiel arrière, celui que le jeu utilise.
 
 ### 5.4 Réglages
 
-La voiture et la liste de ses parties sont à gauche, les réglages de la partie choisie à droite. Chaque partie affiche le nombre de réglages modifiés.
+La voiture et la liste de ses parties sont à gauche, les réglages de la partie choisie à droite. Chaque partie affiche le nombre de réglages modifiés. L'image ou la 3D se réduit ou se masque, et ce choix est gardé.
 
 | Partie | Réglages |
 |---|---|
@@ -119,7 +120,16 @@ Règles :
 - Envoyer une voiture : elle part toujours dans sa version d'origine, avec ses presets si on le veut. 2 Go au maximum, avec reprise et annulation.
 - Tant que le serveur ne répond pas ou est en maintenance, tout le reste de l'app marche normalement.
 
-### 5.12 Programme
+### 5.12 Signaler un bug ou donner son avis
+
+- Un bouton toujours visible. L'utilisateur choisit bug, avis ou idée, écrit son texte et ajoute des fichiers ou des captures (100 Mo et 20 fichiers au maximum, programmes refusés).
+- L'app crée un seul `.zip` : texte, fichiers, versions, voiture ouverte, réglages modifiés, derniers messages d'erreur. Les journaux du jeu seulement si l'utilisateur coche la case.
+- Connecté dans Social, l'utilisateur l'envoie directement à la personne qui gère l'app ; les autres joueurs n'y ont pas accès. 10 rapports par jour au maximum.
+- Non connecté, ou si le serveur ne répond pas, le fichier reste sur le PC et l'utilisateur le transmet lui-même. Rien n'est perdu.
+- Rien ne part sans un clic sur « Envoyer ». Le rapport ne contient jamais le compte Social, les amis, les discussions ni les fichiers de la voiture. Le chemin du dossier personnel est retiré des textes que l'app ajoute.
+- Un mot au premier lancement rappelle que l'app est en bêta et où signaler un souci.
+
+### 5.13 Programme
 
 - Premier lancement : installation dans le dossier de l'utilisateur, raccourcis Bureau et menu Démarrer.
 - Une seule fenêtre à la fois.

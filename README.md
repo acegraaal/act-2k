@@ -1,10 +1,10 @@
-# AC Car Tuner
+# AC Car Tuner (bêta)
 
 Application companion d'Assetto Corsa pour régler la physique de tes voitures (officielles ou mods) et partager tes réglages avec tes potes.
 
 ## Ce qu'elle fait
 
-- **Assistant** : réglages tout faits (rabaisser, plus de grip, carrossage, drift…) avec une jauge d'intensité.
+- **Assistant** : réglages tout faits (circuit, montagne, drift, plus de grip, boîte plus rapide…) avec une jauge d'intensité.
 - **Test 400 m** : accélération estimée contre l'origine ou une autre voiture.
 - **Voiture 3D** : la voiture en 3D, ses livrées, ses pneus et sa posture. Création de livrées sans toucher à celles du mod.
 - **Réglages** : clique sur une partie de la voiture, ses réglages s'affichent à côté : moteur, turbo, transmission, suspensions, angle des roues, pneus, freins et ABS, aéro, direction, poids. Un « ? » explique chaque réglage.
@@ -22,5 +22,9 @@ Application companion d'Assetto Corsa pour régler la physique de tes voitures (
 Si Windows affiche « Windows a protégé votre ordinateur » : *Informations complémentaires* › *Exécuter quand même*.
 
 Les mises à jour arrivent toutes seules au démarrage de l'app.
+
+## Un bug, un avis, une idée ?
+
+Dans l'app, clique sur **Signaler**, écris ton message et ajoute tes captures. Si tu es connecté dans Social, le rapport part directement. Sinon l'app crée un fichier `.zip` : envoie-le, ou joins-le à une demande dans [Issues](../../issues).
 
 Le détail de ce que fait l'app est dans le [cahier des charges](docs/CAHIER_DES_CHARGES.md).
