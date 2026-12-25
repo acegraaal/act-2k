@@ -425,6 +425,12 @@ fn addable(fname: &str, sec: &str, key: &str) -> bool {
         || (fname.eq_ignore_ascii_case("engine.ini") && sec.eq_ignore_ascii_case("TURBO_0"))
         || (fname.eq_ignore_ascii_case("engine.ini") && sec.eq_ignore_ascii_case("ENGINE_DATA") && key.eq_ignore_ascii_case("LIMITER_HZ"))
         || (fname.eq_ignore_ascii_case("engine.ini") && sec.eq_ignore_ascii_case(BOOST_SEC) && gear_of(key).is_some())
+        || (fname.eq_ignore_ascii_case("sounds.ini") && pop_label(sec, key).is_some())
+}
+/// Petarades : quand le jeu les declenche (sounds.ini)
+pub const POPS: [(&str, &str); 6] = [("MAXGAS", "gaz maxi pour péter"), ("TRIGGERGAS", "gaz à atteindre avant"), ("MINRPM", "à partir de"), ("MAXRPM", "jusqu'à"), ("VOLUME_IN", "volume cockpit"), ("VOLUME_OUT", "volume dehors")];
+fn pop_label(sec: &str, key: &str) -> Option<String> {
+    POPS.iter().find(|(k, _)| sec.eq_ignore_ascii_case("BACKFIRE") && k.eq_ignore_ascii_case(key)).map(|(_, l)| format!("Pétarades · {l}"))
 }
 
 // --------------------------------------------------------------------------- //
@@ -1252,6 +1258,7 @@ pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
                     .cloned()
                     .or_else(|| drive_label(sec, k).map(|l| format!("Transmission · {l}")))
                     .or_else(|| engine_label(sec, k))
+                    .or_else(|| pop_label(sec, k).filter(|_| real.eq_ignore_ascii_case("sounds.ini")))
                     .unwrap_or_else(|| format!("{real} · [{sec}] {k}"));
                 let (before, after) = match shown.get(&(real.clone(), sec.to_uppercase(), k.to_uppercase())) {
                     Some(u) => (show(before, *u == "m"), show(after, *u == "m")),

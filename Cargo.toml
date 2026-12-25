@@ -1,6 +1,6 @@
 [package]
 name = "ac-car-tuner"
-version = "2.11.6"
+version = "2.11.7"
 edition = "2021"
 description = "Application companion d'Assetto Corsa : réglages des voitures, presets partageables, serveurs privés."
 license = "MIT"
@@ -26,6 +26,7 @@ rand = "0.8"
 percent-encoding = "2"
 texpresso = { version = "2.0.2", features = ["rayon"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
+sevenz-rust2 = { version = "0.30.0", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 wry = "0.53"

@@ -1,6 +1,6 @@
 # Cahier des charges : AC Car Tuner
 
-Version du document : 2.11.6. L'app est en bêta.
+Version du document : 2.11.7. L'app est en bêta.
 
 ## 1. Objet
 
@@ -103,6 +103,14 @@ Règles :
 
 ### 5.8 Expérimental
 
+- Son de la voiture, y compris sur les voitures protégées :
+  - depuis un zip, 7z, rar, un dossier ou un `.bank` avec son `GUIDs.txt` ; les noms sont adaptés à la voiture ;
+  - depuis une autre voiture installée, ou depuis la liste des sons déjà ajoutés ;
+  - une archive de son présente dans les téléchargements est proposée ;
+  - son du dehors ou du cockpit partout ;
+  - volume de chaque bruit (demande Custom Shaders Patch), enregistré dans un bloc à part de `ext_config.ini` ;
+  - pétarades : elles changent `sounds.ini`, donc elles s'appliquent comme un réglage.
+  - Le son d'origine est copié hors du jeu avant tout changement et revient en un clic. Un ami qui reçoit la voiture reçoit le son du mod. D'une archive, l'app ne lit que les fichiers de son.
 - Rupteur : doux, origine ou hard cut.
 - Boost par rapport : moins de turbo sur les premiers rapports.
 - Fumée à l'échappement (demande Custom Shaders Patch) : quantité, durée du nuage, couleur, et sortie si le mod ne la donne pas. Elle doit rester visible à toutes les vitesses, moteur chaud compris. Elle ne change pas le `data.acd`, donc rien pour les serveurs.

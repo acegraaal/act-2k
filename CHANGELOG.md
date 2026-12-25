@@ -4,6 +4,16 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.7]
+! Mise à jour obligatoire
++ Expérimental : change le son de chaque voiture. Dépose le zip, le 7z ou le rar du mod, l'app l'adapte et l'installe toute seule.
++ Prends le son d'une autre voiture, ou un son déjà ajouté dans « Mes sons ».
++ Un son téléchargé est repéré dans tes téléchargements, avec un bouton pour l'installer.
++ Son du dehors ou du cockpit partout, au choix.
++ Volume de chaque bruit, voiture par voiture : moteur, turbo, pétarades, transmission, pneus, vent… (Custom Shaders Patch)
++ Pétarades : rares, souvent, tout le temps, ou réglées à la main.
++ Le son des voitures protégées se change aussi. Le son d'origine revient en un clic.
+
 ## [2.11.6]
 ! Mise à jour obligatoire
 - Petite fenêtre : bandeau et barre du bas lisibles, et un clic sur une partie de la voiture descend jusqu'à ses réglages.

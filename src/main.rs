@@ -8,6 +8,7 @@ mod car;
 mod checksum;
 mod limits;
 mod sim;
+mod sound;
 mod kn5;
 mod core;
 mod friends;
@@ -127,6 +128,11 @@ fn data_root(sh: &Arc<Shared>) -> PathBuf {
     sh.svc.lock().unwrap_or_else(|p| p.into_inner()).store.root.clone()
 }
 
+fn roots(sh: &Arc<Shared>) -> (PathBuf, PathBuf) {
+    let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+    (s.store.root.clone(), s.ac_path.clone())
+}
+
 fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError> {
     use api::ApiError as E;
     match name {
@@ -166,6 +172,21 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 std::process::exit(0);
             });
             return Ok(json!({"version": v}));
+        }
+        // archives lues hors du verrou : l'app reste fluide
+        "sound_downloads" => {
+            let l: Vec<String> = sound::downloads(&platform::downloads_dir()).into_iter().map(|x| x.1).collect();
+            return Ok(json!({"files": l}));
+        }
+        "sound_get" => {
+            let (root, ac) = roots(sh);
+            return sound::import_download(&root, &ac, &platform::downloads_dir(), b.get("name").and_then(|v| v.as_str()).unwrap_or("")).map_err(E);
+        }
+        "sound_delete" | "sound_rename" => {
+            let (root, _) = roots(sh);
+            let g = |k: &str| b.get(k).and_then(|v| v.as_str()).unwrap_or("");
+            if name == "sound_delete" { sound::remove(&root, g("key")) } else { sound::rename_sound(&root, g("key"), g("name")) }.map_err(E)?;
+            return Ok(json!({"lib": sound::library(&root)}));
         }
         "fr_status" => return Ok(friends::status(&data_root(sh))),
         "fr_health" => return Ok(friends::health(&data_root(sh))),
@@ -428,6 +449,10 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "fx_info" => s.api_fx_info(b),
         "menu_fit" => s.api_menu_fit(b),
         "smoke" => s.api_smoke(b),
+        "sound" => s.api_sound(b),
+        "sound_set" => s.api_sound_set(b),
+        "sound_cars" => s.api_sound_cars(b),
+        "sound_search" => s.api_sound_search(b),
         "diff" => s.api_diff(b),
         "perf" => s.api_perf(b),
         "studio" => s.api_studio(b),
@@ -451,7 +476,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         match url.as_str() {
             "/" => {
                 let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
@@ -514,14 +539,21 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
     }
     let name = url.strip_prefix("/api/").unwrap_or("").to_string();
     let n: usize = header(&req, "Content-Length").parse().unwrap_or(0);
-    let max = match name.as_str() { "livery_save" => 180_000_000, "bug_report" => report::MAX + 1_000_000, _ => 20_000_000 };
+    let max = match name.as_str() { "livery_save" => 180_000_000, "bug_report" => report::MAX + 1_000_000, "sound_import" => sound::MAX_UP, _ => 20_000_000 };
     if n > max {
         return json_resp(req, 400, &json!({"error": "Requête trop grande."}));
     }
     let mut body = Vec::with_capacity(n);
     let _ = req.as_reader().take(max as u64 + 1).read_to_end(&mut body);
-    if name == "livery_save" || name == "bug_report" {
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if name == "bug_report" { bug_report(sh, &body) } else { livery_save(sh, &body) })).unwrap_or_else(|_| Err("Erreur interne.".into()));
+    if name == "livery_save" || name == "bug_report" || name == "sound_import" {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match name.as_str() {
+            "bug_report" => bug_report(sh, &body),
+            "sound_import" => {
+                let (root, ac) = roots(sh);
+                sound::import(&root, &ac, &body)
+            }
+            _ => livery_save(sh, &body),
+        })).unwrap_or_else(|_| Err("Erreur interne.".into()));
         return match r {
             Ok(v) => json_resp(req, 200, &v),
             Err(m) => json_resp(req, 400, &json!({"error": m})),
@@ -598,7 +630,8 @@ fn main() {
     if a.reset_all {
         let ac = api::resolve_ac_path(&store, a.ac_path.as_deref());
         let mut cars = if car::is_ac(&ac) { car::scan_cars(&ac) } else { vec![] };
-        let (done, errors) = car::forget_all(&mut cars, &store);
+        let (done, mut errors) = car::forget_all(&mut cars, &store);
+        errors.extend(api::Service::new(store, ac).clean_extras());
         println!("{} voiture(s) remise(s) d'origine, {} erreur(s)", done.len(), errors.len());
         for e in errors {
             println!(" - {e}");

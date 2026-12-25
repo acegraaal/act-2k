@@ -238,6 +238,8 @@ impl Service {
         if let Some(l) = ext.lines().find(|l| l.starts_with(SMOKE_START)) {
             t += &format!("Fumée :{}\n", &l[SMOKE_START.len()..]);
         }
+        let so = crate::sound::info(&self.store.root, &self.ac_path, &self.cars[i].path);
+        t += &format!("Son : {} · cockpit : {} · volumes : {}\n", if so["custom"].is_null() { "origine".into() } else { so["custom"].to_string() }, so["cabin"], json!(volumes(&ext)));
         if let Some(e) = h.get("edits").and_then(|e| sanitize_edits(e).ok()) {
             if let Ok(l) = self.base(i).and_then(|b| Ok(describe_changes(&b, &e)?)) {
                 t += &format!("Réglages modifiés : {}\n", l.len());
@@ -593,8 +595,25 @@ impl Service {
         self.invalidate();
         Ok(json!({"done": done, "errors": errors, "cars": self.rows(), "online": is_online(&self.store), "stash": stash(&self.store).len()}))
     }
+    /// Sons, volumes et fumee : tout ce que l'app a mis hors du data revient d'origine
+    pub fn clean_extras(&mut self) -> Vec<String> {
+        let mut err = vec![];
+        for i in 0..self.cars.len() {
+            if let Err(e) = crate::sound::restore(&self.store.root, &self.cars[i].path) {
+                err.push(format!("{} (son) : {e}", self.cars[i].id));
+            }
+            let t = self.ext_text(i);
+            if strip_our_blocks(&t) != t {
+                if let Err(e) = self.write_ext(i, strip_our_blocks, |_| String::new()) {
+                    err.push(format!("{} : {}", self.cars[i].id, e.0));
+                }
+            }
+        }
+        err
+    }
     pub fn api_forget(&mut self, _b: &Value) -> AR {
-        let (done, errors) = forget_all(&mut self.cars, &self.store);
+        let (done, mut errors) = forget_all(&mut self.cars, &self.store);
+        errors.extend(self.clean_extras());
         self.invalidate();
         Ok(json!({"done": done, "errors": errors, "cars": self.rows(), "online": false, "stash": 0}))
     }
@@ -680,26 +699,29 @@ impl Service {
         let base = self.base(i)?;
         let on = b.get("on").map(truthy_v).unwrap_or(false);
         let k = b.get("intensity").map(|v| py_float(v).unwrap_or(0.5)).unwrap_or(0.5).clamp(0.05, 1.0);
+        let o = Smoke { k, tone: s(b, "tone"), long: b.get("long").and_then(|v| v.as_f64()).unwrap_or(1.0).clamp(0.5, 2.5), side: s(b, "side") }.clean();
+        self.write_ext(i, strip_smoke_block, |nl| if on { smoke_text(&base, &o, nl) } else { String::new() })
+    }
+    /// Remplace un de nos blocs dans extension/ext_config.ini. Le texte du mod ressort identique.
+    fn write_ext(&self, i: usize, strip: fn(&str) -> String, block: impl Fn(&str) -> String) -> AR {
         let dir = self.cars[i].path.join("extension");
         let f = dir.join("ext_config.ini");
         // lecture octet par octet (latin1) : le texte du mod ressort identique, quel que soit son encodage
         let raw = fs::read(&f).unwrap_or_default();
         let old = latin1_decode(&raw);
-        // copie de l'original une seule fois, hors du dossier du jeu
+        // copie de l'original une seule fois, hors du dossier du jeu, sans aucun de nos blocs
         let bk = self.store.backups.join(&self.cars[i].id).join("ext_config.ini.orig");
         if !bk.exists() {
             let _ = fs::create_dir_all(bk.parent().unwrap());
-            let _ = fs::write(&bk, &raw);
+            let _ = fs::write(&bk, latin1_encode(&strip_our_blocks(&old)).unwrap_or(raw));
         }
-        let mut txt = strip_smoke_block(&old);
-        if on {
-            let o = Smoke { k, tone: s(b, "tone"), long: b.get("long").and_then(|v| v.as_f64()).unwrap_or(1.0).clamp(0.5, 2.5), side: s(b, "side") }.clean();
-            let nl = if txt.contains("\r\n") { "\r\n" } else { "\n" };
-            if !txt.is_empty() && !txt.ends_with('\n') {
-                txt.push_str(nl);
-            }
-            txt.push_str(&smoke_text(&base, &o, nl));
+        let mut txt = strip(&old);
+        let nl = if txt.contains("\r\n") { "\r\n" } else { "\n" };
+        let add = block(nl);
+        if !add.is_empty() && !txt.is_empty() && !txt.ends_with('\n') {
+            txt.push_str(nl);
         }
+        txt.push_str(&add);
         if txt.trim().is_empty() {
             // le fichier n'existait pas avant nous : on le retire (et le dossier s'il est vide)
             if f.exists() && fs::read(&bk).map(|b| b.iter().all(|c| c.is_ascii_whitespace())).unwrap_or(false) {
@@ -716,6 +738,69 @@ impl Service {
         fs::write(&tmp, latin1_encode(&txt).map_err(ApiError)?).map_err(|e| ApiError(e.to_string()))?;
         fs::rename(&tmp, &f).map_err(|e| ApiError(e.to_string()))?;
         Ok(json!({"ok": true}))
+    }
+
+    // ---------- son ----------
+    fn ext_text(&self, i: usize) -> String {
+        fs::read(self.cars[i].path.join("extension").join("ext_config.ini")).map(|b| latin1_decode(&b)).unwrap_or_default()
+    }
+    /// Marche aussi sur les voitures protegees : le son n'est pas dans leurs fichiers chiffres
+    pub fn api_sound(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let ext = self.ext_text(i);
+        let mut o = crate::sound::info(&self.store.root, &self.ac_path, &self.cars[i].path);
+        o["vol"] = json!(volumes(&ext));
+        o["csp"] = json!(self.ac_path.join("extension").join("config").is_dir());
+        o["lib"] = crate::sound::library(&self.store.root);
+        if !self.cars[i].unreadable {
+            if let Ok(base) = self.base(i) {
+                if let Some(f) = resolve(&base, "sounds.ini") {
+                    let v: serde_json::Map<String, Value> = POPS.iter().filter_map(|(k, _)| Some((k.to_string(), json!(get_value(&base, &f, "BACKFIRE", k).and_then(|v| num(&v))?)))).collect();
+                    o["pops"] = json!({"file": f, "base": v});
+                }
+                o["limiter"] = json!(get_value(&base, "engine.ini", "ENGINE_DATA", "LIMITER").and_then(|v| num(&v)));
+            }
+        }
+        // regime du moteur d'ou vient le son : un son fait pour 9000 tr/min sonne mal sur un moteur qui coupe a 6500
+        if let Some(j) = o["custom"]["car"].as_str().and_then(|c| self.idx(c).ok()).filter(|j| !self.cars[*j].unreadable) {
+            if let Ok(base) = self.base(j) {
+                o["from_limiter"] = json!(get_value(&base, "engine.ini", "ENGINE_DATA", "LIMITER").and_then(|v| num(&v)));
+            }
+        }
+        Ok(o)
+    }
+    pub fn api_sound_set(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let (root, ac, car) = (self.store.root.clone(), self.ac_path.clone(), self.cars[i].path.clone());
+        match s(b, "do").as_str() {
+            "install" => crate::sound::install(&root, &ac, &car, &s(b, "key")),
+            "car" => {
+                let j = self.idx(&s(b, "from"))?;
+                let n = self.info(j).name;
+                crate::sound::install_from(&root, &ac, &car, &self.cars[j].path.clone(), &n)
+            }
+            "cabin" => crate::sound::set_cabin(&root, &ac, &car, &s(b, "mode")),
+            "restore" => crate::sound::restore(&root, &car),
+            "volume" => {
+                let v: Vec<(usize, f64)> = VOLS.iter().enumerate().filter_map(|(n, (k, _))| Some((n, b["vol"].get(k)?.as_f64()?.clamp(0.0, 3.0)))).filter(|(_, x)| (x - 1.0).abs() > 0.001).collect();
+                let mods = strip_our_blocks(&self.ext_text(i));
+                return self.write_ext(i, strip_sound_block, |nl| sound_text(&mods, &v, nl)).and_then(|_| self.api_sound(b));
+            }
+            _ => Err("action inconnue".into()),
+        }
+        .map_err(ApiError)?;
+        self.api_sound(b)
+    }
+    /// Voitures qui ont leur propre son
+    pub fn api_sound_cars(&mut self, _b: &Value) -> AR {
+        Ok(json!({"cars": self.cars.iter().filter(|c| crate::sound::live_bank(&c.path).is_some()).map(|c| c.id.clone()).collect::<Vec<_>>()}))
+    }
+    /// Page de recherche d'un son pour cette voiture, dans le navigateur
+    pub fn api_sound_search(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        let q = format!("site:overtake.gg/downloads Assetto Corsa sound mod {}", self.info(i).name);
+        crate::platform::open_url(&format!("https://www.google.com/search?q={}", percent_encoding::utf8_percent_encode(&q, percent_encoding::NON_ALPHANUMERIC)));
+        Ok(json!({}))
     }
 
     /// (dossier de la voiture, son .kn5 principal)
@@ -1067,15 +1152,77 @@ fn smoke_text(base: &Files, o: &Smoke, nl: &str) -> String {
     t + &format!("{SMOKE_END}{nl}")
 }
 pub fn strip_smoke_block(ext: &str) -> String {
+    strip_block(ext, SMOKE_START, SMOKE_END)
+}
+fn strip_sound_block(ext: &str) -> String {
+    strip_block(ext, SOUND_START, SOUND_END)
+}
+/// Le fichier tel que le mod l'a livre
+pub fn strip_our_blocks(ext: &str) -> String {
+    strip_sound_block(&strip_smoke_block(ext))
+}
+
+const SOUND_START: &str = "; --- AC Car Tuner : volumes du son (ne pas modifier ce bloc) ---";
+const SOUND_END: &str = "; --- AC Car Tuner : fin volumes du son ---";
+/// Volumes que CSP sait regler sur une voiture : nom dans l'app, cles [AUDIO_VOLUME]
+const VOLS: [(&str, &[&str]); 13] = [
+    ("engine_ext", &["ENGINE_EXT"]),
+    ("engine_int", &["ENGINE_INT"]),
+    ("turbo", &["TURBO"]),
+    ("backfire", &["BACKFIRE_EXT", "BACKFIRE_INT"]),
+    ("trans", &["TRANSMISSION"]),
+    ("gear", &["GEAR_EXT", "GEAR_INT", "UP_SHIFT", "DOWN_SHIFT", "GEAR_GRIND"]),
+    ("limiter", &["LIMITER"]),
+    ("tc", &["TRACTION_CONTROL_EXT", "TRACTION_CONTROL_INT"]),
+    ("skid", &["SKID_EXT", "SKID_INT"]),
+    ("wheel", &["WHEEL", "DIRT"]),
+    ("wind", &["WIND"]),
+    ("body", &["BODYWORK", "HIT", "SCRAPE"]),
+    ("horn", &["HORN"]),
+];
+/// Volumes choisis, relus dans l'en-tete du bloc
+fn volumes(ext: &str) -> serde_json::Map<String, Value> {
+    let Some(l) = ext.lines().find(|l| l.starts_with(SOUND_START)) else { return Default::default() };
+    l[SOUND_START.len()..].split_whitespace().filter_map(|w| w.split_once('=')).filter(|(k, _)| VOLS.iter().any(|v| v.0 == *k)).filter_map(|(k, v)| Some((k.to_string(), json!(num(v)?)))).collect()
+}
+/// `ext` : le fichier du mod. S'il regle deja un volume, le notre part de sa valeur.
+fn sound_text(ext: &str, v: &[(usize, f64)], nl: &str) -> String {
+    if v.is_empty() {
+        return String::new();
+    }
+    let (mut sec, mut own) = (String::new(), HashMap::new());
+    for l in ext.lines() {
+        let l = l.split(';').next().unwrap_or("").trim();
+        if l.starts_with('[') {
+            sec = l.trim_matches(['[', ']']).trim().to_uppercase();
+        } else if sec == "AUDIO_VOLUME" {
+            if let Some((k, x)) = l.split_once('=').and_then(|(k, x)| Some((k.trim().to_uppercase(), num(x.trim())?))) {
+                own.insert(k, x);
+            }
+        }
+    }
+    let mut t = SOUND_START.to_string();
+    for (n, x) in v {
+        t += &format!(" {}={x:.2}", VOLS[*n].0);
+    }
+    t += &format!("{nl}[AUDIO_VOLUME]{nl}");
+    for (n, x) in v {
+        for k in VOLS[*n].1 {
+            t += &format!("{k} = {:.3}{nl}", x * own.get(*k).copied().unwrap_or(1.0));
+        }
+    }
+    t + &format!("{SOUND_END}{nl}")
+}
+fn strip_block(ext: &str, start: &str, end: &str) -> String {
     let mut out = String::with_capacity(ext.len());
     let mut skip = false;
     for line in ext.split_inclusive('\n') {
-        if line.starts_with(SMOKE_START) {
+        if line.starts_with(start) {
             skip = true;
             continue;
         }
         if skip {
-            if line.starts_with(SMOKE_END) {
+            if line.starts_with(end) {
                 skip = false;
             }
             continue;
@@ -1104,5 +1251,13 @@ mod smoke_tests {
         assert_eq!(strip_smoke_block(&format!("{orig}{t}")), orig);
         assert_eq!(strip_smoke_block(&with), orig);
         assert_eq!(smoke_block(orig), None);
+        // les deux blocs vivent ensemble, et le volume du mod sert de depart
+        let m = "[AUDIO_VOLUME]\nENGINE_EXT = 0.5 ; bas\n[X]\nTURBO = 9\n";
+        let v = sound_text(m, &[(0, 1.5), (2, 0.0)], "\n");
+        assert!(v.contains("ENGINE_EXT = 0.750\n") && v.contains("TURBO = 0.000\n"), "{v}");
+        let all = format!("{m}{t}{v}");
+        assert_eq!((volumes(&all)["engine_ext"].as_f64(), volumes(&all)["turbo"].as_f64()), (Some(1.5), Some(0.0)));
+        assert_eq!(strip_our_blocks(&all), m);
+        assert_eq!(strip_smoke_block(&all), format!("{m}{v}"));
     }
 }

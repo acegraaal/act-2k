@@ -732,6 +732,7 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
     let temps = &mut guard.0;
     let mut files: Vec<(String, PathBuf)> = vec![];
     let mut stack = vec![dir.to_path_buf()];
+    let son = crate::sound::to_send(root, dir);
     while let Some(d) = stack.pop() {
         for e in std::fs::read_dir(&d).map_err(|e| e.to_string())?.flatten() {
             let ft = e.file_type().map_err(|e| e.to_string())?;
@@ -745,11 +746,11 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
             if top == "data.acd.accartuner" || top == "data.__tmp" || top == "data.acd" || (marked && top == "data") {
                 continue;
             }
-            // notre bloc de fumee diesel est un visuel a toi : le pote recoit le fichier du mod
+            // fumee et volumes sont a toi : le pote recoit le fichier du mod
             if rel.eq_ignore_ascii_case("extension/ext_config.ini") {
                 let raw = std::fs::read(&p).map_err(|e| e.to_string())?;
                 let txt = crate::util::latin1_decode(&raw);
-                let clean = crate::api::strip_smoke_block(&txt);
+                let clean = crate::api::strip_our_blocks(&txt);
                 if clean != txt {
                     if !clean.trim().is_empty() {
                         let t = tmp_file("ext");
@@ -762,10 +763,15 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
             }
             if ft.is_dir() {
                 stack.push(p);
-            } else if ext_ok(&p) {
+            } else if ext_ok(&p) && !(son.is_some() && crate::sound::is_ours(id, &rel)) {
                 files.push((rel, p));
             }
         }
+    }
+    // le son du mod, pas celui que tu as mis
+    if let Some((b, g)) = son {
+        files.extend(b.map(|p| (format!("sfx/{id}.bank"), p)));
+        files.extend(g.map(|p| ("sfx/GUIDs.txt".to_string(), p)));
     }
     if let Some(a) = orig_acd {
         files.push(("data.acd".into(), a));
@@ -1469,6 +1475,16 @@ mod zip_tests {
         std::fs::write(car.join("data").join("engine.ini"), "TUNED").unwrap();
         std::fs::write(car.join("data.acd"), "TUNEDACD").unwrap();
         std::fs::write(car.join(crate::car::PARKED), "ORIGACD").unwrap();
+        // son change par l'app : c'est celui du mod qui part
+        let (o, cars) = (t.join("cars").join("autre"), t.join("rien"));
+        std::fs::create_dir_all(o.join("sfx")).unwrap();
+        std::fs::create_dir_all(car.join("sfx")).unwrap();
+        let g = |c: &str| crate::sound::tests::guids(c, 50);
+        std::fs::write(o.join("sfx").join("autre.bank"), crate::sound::tests::bank(2)).unwrap();
+        std::fs::write(o.join("sfx").join("GUIDs.txt"), g("autre")).unwrap();
+        std::fs::write(car.join("sfx").join("ks_test.bank"), crate::sound::tests::bank(1)).unwrap();
+        std::fs::write(car.join("sfx").join("GUIDs.txt"), g("ks_test")).unwrap();
+        crate::sound::install_from(&root, &cars, &car, &o, "Autre").unwrap();
         let z = t.join("out.zip");
         zip_car(&car, "ks_test", &z, "k", &root).unwrap();
         let mut a = zip::ZipArchive::new(std::fs::File::open(&z).unwrap()).unwrap();
@@ -1479,6 +1495,9 @@ mod zip_tests {
         use std::io::Read;
         a.by_name("ks_test/data.acd").unwrap().read_to_string(&mut s).unwrap();
         assert_eq!(s, "ORIGACD");
+        let mut b = vec![];
+        a.by_name("ks_test/sfx/ks_test.bank").unwrap().read_to_end(&mut b).unwrap();
+        assert!(b == crate::sound::tests::bank(1) && names.iter().filter(|n| n.contains("/sfx/")).count() == 2, "{names:?}");
         let _ = std::fs::remove_dir_all(&t);
     }
 }

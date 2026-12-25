@@ -87,6 +87,19 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// Dossier Telechargements, meme deplace par l'utilisateur
+pub fn downloads_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let v: Option<String> = RegKey::predef(HKEY_CURRENT_USER).open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders").and_then(|k| k.get_value("{374DE290-123F-4565-9164-39C4925E467B}")).ok();
+        if let Some(d) = v.map(PathBuf::from).filter(|d| d.is_dir()) {
+            return d;
+        }
+    }
+    std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(crate::car::home_dir).join("Downloads")
+}
+
 pub const APP_NAME: &str = "AC Car Tuner";
 
 pub fn install_dir() -> PathBuf {
