@@ -163,11 +163,11 @@ function buildRun(pane) {
   S.run ||= { opp: "", dist: 400 };
   const D = S.run, id = S.cur.id, others = S.cars.filter(c => c.status !== "illisible" && c.id !== id); if (D.opp && !others.some(c => c.id === D.opp)) D.opp = "";
   const sel = h("select", { "aria-label": "Contre", onchange: e => { D.opp = e.target.value; load(); } }, h("option", { value: "", selected: !D.opp }, "Cette voiture d'origine"), h("optgroup", { label: "Tes autres voitures" }, others.map(c => h("option", { value: c.id, selected: D.opp === c.id }, c.name + (c.status === "modifiee" ? " (tes réglages)" : "")))));
-  const dist = h("div", { class: "seg" }, [[400, "400 m"], [1000, "1 000 m"]].map(([v, l]) => h("button", { class: D.dist === v ? "on" : "", onclick: e => { D.dist = v; dist.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.currentTarget)); stop(); if (V) V.D = v; mode = "pre"; clock = -2.6; lanes(); } }, l)));
+  const dist = h("div", { class: "seg" }, [[400, "400 m"], [1000, "1 000 m"]].map(([v, l]) => h("button", { class: D.dist === v ? "on" : "", onclick: e => { D.dist = v; dist.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.currentTarget)); stop(); if (V) { V.D = v; V.dirty = 5; } mode = "pre"; clock = -2.6; lanes(); } }, l)));
   const go = h("button", { class: "btn primary", id: "runGo", onclick: () => running ? end() : start() }, "Lancer"), road = h("div", { class: "rn" }), res = h("div"), diff = h("div");
   let cv = h("canvas", { "aria-label": "La course en 3D" });
   const tags = h("div", { class: "rtags" }), hud = h("div", { class: "rhud" }), bar_ = h("i"), wait = h("div", { class: "s3i" }, h("span", null, "Arrivée des voitures…"), h("div", { class: "pb" }, bar_)), view = h("div", { class: "rview", style: "display:none" }, cv, tags, hud, wait);
-  let A = null, B = null, running = false, L = [], seq = 0, V = null, mode = "pre", clock = -2.6, last = 0, seen = false;
+  let A = null, B = null, running = false, loop = false, L = [], seq = 0, V = null, mode = "pre", clock = -2.6, last = 0, seen = false;
   const mod = nEdits(), opp = () => S.cars.find(c => c.id === D.opp), solo = () => !D.opp && !mod;
   const at = (r, t) => { if (t <= 0) return { x: 0, v: 0, g: 1, a: 0 }; const n = r.trace.length - 1, i = t / r.dt, k = Math.min(n, Math.floor(i)), a = r.trace[k], b = r.trace[Math.min(k + 1, n)], f = Math.min(1, i - k), z = r.trace[Math.max(0, k - 2)], v = a[1] + (b[1] - a[1]) * f; return { x: a[0] + (b[0] - a[0]) * f + Math.max(0, i - n) * r.dt * v / 3.6, v, g: a[2], a: k > 1 ? (b[1] - z[1]) / 3.6 / ((Math.min(k + 1, n) - Math.max(0, k - 2)) * r.dt || 1) / 9.81 : 1 }; };
   const timeTo = (r, d) => { for (let i = 1; i < r.trace.length; i++) if (r.trace[i][0] >= d) { const a = r.trace[i - 1][0], b = r.trace[i][0]; return (i - 1 + (d - a) / (b - a || 1)) * r.dt; } return null; };
@@ -184,7 +184,7 @@ function buildRun(pane) {
   const fin = () => Math.max(...L.map(l => l.T ?? l.r.trace.length * l.r.dt)), first = () => Math.min(...L.map(l => l.T ?? 1e9));
   const stop = () => { running = false; go.textContent = "Lancer"; };
   const end = () => { stop(); show(fin() + 1); go.textContent = "Relancer"; if (V) { mode = "end"; clock = 0; V.puffs = []; } };
-  const start = () => { stop(); if (!L.length) return; if (calm()) return end(); running = true; go.textContent = "Passer"; show(0); mode = "pre"; clock = V?.ready ? -2.6 : 0; if (V) V.puffs = []; last = 0; if (!V?.ready) requestAnimationFrame(tick); };
+  const start = () => { stop(); if (!L.length) return; if (calm()) return end(); running = true; go.textContent = "Passer"; show(0); mode = "pre"; clock = V?.ready ? -2.6 : 0; if (V) V.puffs = []; last = 0; if (V?.ready) view.scrollIntoView({ block: "nearest", behavior: "smooth" }); spin(); };
   /* une image : etat des voitures au temps t, puis la camera qui convient */
   const frame = dt => {
     const w0 = view.clientWidth, h0 = view.clientHeight, dpr = Math.min(1.75, window.devicePixelRatio || 1), w = Math.round(w0 * dpr), hh = Math.round(h0 * dpr); if (!w || !hh) return; if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; }
@@ -196,25 +196,29 @@ function buildRun(pane) {
     const gap = L.length > 1 ? Sx[0].x - Sx[1].x : 0; hud.replaceChildren(...(ph === "end" ? [h("b", null, L.length < 2 ? s2(L[0].T ?? 0) : Math.abs(gap) < .05 ? "Égalité" : `${gap > 0 ? L[0].tag.textContent : L[1].tag.textContent} devant de ${Math.abs(gap).toFixed(Math.abs(gap) < 10 ? 1 : 0).replace(".", ",")} m`)] : ph === "run" ? [h("b", null, s2(clock)), h("span", null, fmt(Math.min(D.dist, Sx[0].x)) + " m"), h("span", null, fmt(Sx[0].v * 3.6) + " km/h")] : []));
   };
   const gaps = [];
+  // une seule boucle ; elle rend la carte graphique des qu'on quitte l'onglet, meme pendant le chargement
+  const spin = () => { if (!loop) { loop = true; requestAnimationFrame(tick); } };
   const tick = now => {
-    if (!pane.isConnected) { if (seen || V?.dead) { V?.free(); if (S.rv === V) S.rv = null; return; } return requestAnimationFrame(tick); } seen = true;
-    const dt = Math.min(.05, last ? (now - last) / 1000 : 0), raw = last ? now - last : 0, on = V?.ready; last = now;
+    if (!pane.isConnected) { if (seen || V?.dead) { loop = false; seq++; V?.free(); if (S.rv === V) S.rv = null; V = null; return; } return requestAnimationFrame(tick); } seen = true;
+    const dt = Math.min(.15, last ? (now - last) / 1000 : 0), raw = last ? now - last : 0, on = V?.ready; last = now;
     if (running) { clock += running && !on ? raw / 1000 : dt; show(Math.max(0, clock)); if (clock >= fin() + (on ? .9 : 0)) end(); } else if (on && mode === "end") clock += dt;
+    if (on && (V.w0 !== view.clientWidth || V.h0 !== view.clientHeight)) { V.w0 = view.clientWidth; V.h0 = view.clientHeight; V.dirty = 4; }
     if (on && !document.hidden && (running || mode === "end" || V.dirty > 0)) { V.dirty = (V.dirty || 0) - 1; frame(dt); if (!S.rvKeep && gaps.push(raw) === 14) { gaps.sort((a, b) => a - b); if (gaps[7] > 140) { S.slow3d = true; V.free(); V = S.rv = null; view.style.display = "none"; if (running) clock = 0; } } }
-    if (running || V) requestAnimationFrame(tick);
+    if (running || V) requestAnimationFrame(tick); else loop = false;
   };
   const load3d = async k => {
     V?.free(); V = S.rv = null; if (S.slow3d || !L.length) return; view.style.display = ""; wait.style.display = ""; bar_.style.width = "0"; hud.replaceChildren();
     const c2 = h("canvas", { "aria-label": "La course en 3D" }); cv.replaceWith(c2); cv = c2;
     try {
-      const v = new RaceView(c2); V = S.rv = v; v.D = D.dist; const solo_ = L.length < 2, o = opp();
+      const v = new RaceView(c2); V = S.rv = v; v.D = D.dist; spin();
+      c2.addEventListener("webglcontextlost", ev => { ev.preventDefault(); if (v.dead) return; v.dead = true; if (V === v) { V = S.rv = null; view.style.display = "none"; if (running && clock < 0) clock = 0; } }); const solo_ = L.length < 2, o = opp();
       const list = [{ id, x: solo_ ? 0 : 2.1, skin: PREFS.skin?.[id], simple: no3d(S.cur) }]; if (!solo_) list.push(o ? { id: o.id, x: -2.1, skin: PREFS.skin?.[o.id] } : { id, x: -2.1, twin: true });
       await v.load(list, p => bar_.style.width = p * 100 + "%"); if (v.dead || k !== seq) return;
       const mine = v.cars[0].e; if (!mine.simple) poseOf(mine); if (v.cars[1] && !o) Object.assign(v.cars[1].e.pose, { f: 0, r: 0, cf: 0, cr: 0, tf: 0, tr: 0, kf: 1, kr: 1, wf: 1, wr: 1 });
       // la fumee au depart suit le rapport poids / puissance
       L.forEach((l, i) => { const r = l.r, t100 = r.t100 || 9; v.cars[i].pw = Math.max(0, Math.min(1, (7.5 - t100) / 4)); v.cars[i].drive = i === 0 ? driveNow() : o ? "RWD" : String(S.cur.traction || "RWD").trim().toUpperCase().replace(/^AWD.*/, "AWD"); });
-      v.ready = true; v.dirty = 40; wait.style.display = "none"; last = 0; requestAnimationFrame(tick);
-    } catch (x) { if (V) { V.free(); V = S.rv = null; } if (k === seq) view.style.display = "none"; }
+      v.ready = true; v.dirty = 40; wait.style.display = "none"; last = 0; spin();
+    } catch (x) { if (k === seq && V) { V.free(); V = S.rv = null; } if (k === seq) view.style.display = "none"; }
   };
   const table = () => {
     if (!A || !B) return res.replaceChildren(h("div", { class: "empty" }, "Estimation impossible : il manque la courbe moteur ou la boîte de cette voiture."));

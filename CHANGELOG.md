@@ -4,6 +4,15 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.6]
+! Mise à jour obligatoire
+- Petite fenêtre : bandeau et barre du bas lisibles, et un clic sur une partie de la voiture descend jusqu'à ses réglages.
+- Une installation de voiture interrompue ne laisse plus de dossier à moitié copié.
+- Discussion : les boutons d'une voiture reçue répondent toujours, même pendant un transfert.
+- Envoi à plusieurs : un seul message à la fin, et le délai entre deux envois ne bloque plus les autres personnes.
+- Test 400 m : la 3D se ferme bien quand tu quittes l'onglet et suit la taille de la fenêtre.
+- Recherche d'un réglage : plus de titres vides.
+
 ## [2.11.5]
 ! Mise à jour obligatoire
 + Onglet « Presets » : tous tes presets au même endroit, à charger, envoyer, renommer ou supprimer, un par un ou par lot.

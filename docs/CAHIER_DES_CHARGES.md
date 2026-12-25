@@ -1,6 +1,6 @@
 # Cahier des charges : AC Car Tuner
 
-Version du document : 2.11.5. L'app est en bêta.
+Version du document : 2.11.6. L'app est en bêta.
 
 ## 1. Objet
 

@@ -513,7 +513,7 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 .verchip{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:9px 12px;cursor:pointer;color:var(--text);transition:background .15s,border-color .15s}
 .verchip:hover{background:var(--panel3);border-color:var(--line3)}
 .verchip b{font-weight:650;font-size:12.5px}
-.verchip span{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:7px}
+.verchip span{white-space:nowrap;color:var(--muted);font-size:12px;display:flex;align-items:center;gap:7px}
 .verchip i{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 var(--accent);animation:pulse 1.8s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(45,212,191,.5)}70%{box-shadow:0 0 0 8px rgba(45,212,191,0)}100%{box-shadow:0 0 0 0 rgba(45,212,191,0)}}
 .vmenu{position:absolute;left:10px;right:10px;bottom:calc(100% - 4px);background:var(--tipbg);border:1px solid var(--line3);border-radius:var(--r);box-shadow:var(--sh-l);padding:6px;z-index:40;transform-origin:bottom center;animation:pop .18s var(--ease)}
@@ -929,7 +929,9 @@ body.paddock #sideBtn{visibility:hidden}
 :root[data-theme=light] .banner h1,:root[data-theme=light] .banner .id{text-shadow:none}
 :root[data-theme=light] .stat b.m{color:var(--accent)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tab{white-space:nowrap;flex:none}
-@container main (max-width:700px){.tabs{padding:0 10px}.tab{padding:11px 9px;font-size:12.5px}.sendcar{display:none}}
+@container main (max-width:700px){.tabs{padding:0 10px}.tab{padding:11px 9px;font-size:12.5px}}
+@container main (max-width:640px){.tab{padding:11px 7px;font-size:12px}.sendcar{padding:5px 6px}.stats .stat:nth-child(n+4){display:none}}
+@media (max-height:760px){.xv{max-height:190px!important}}
 /* bulles d'aide : une ligne par idee */
 #tip{max-width:390px;padding:13px 16px;font-size:12.5px;line-height:1.5;border-radius:12px;white-space:normal}
 #tip div+div{margin-top:7px}#tip .ar{display:grid;grid-template-columns:16px 1fr;gap:6px}#tip .ar b{color:var(--accent-t)}
@@ -946,6 +948,10 @@ body.paddock #sideBtn{visibility:hidden}
 .gc .top b{font-size:15px}
 /* studio 3D */
 #newLiv{justify-content:center}
+@media (max-height:760px){#main .banner{height:86px;min-height:0}#main .banner img,#main .banner .brandl,#main .banner .id{display:none}#main .banner .in{flex-direction:row;align-items:center;justify-content:space-between;gap:18px;padding:0 20px}#main .banner h1{font-size:20px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}#main .banner h1{flex:1 1 200px}#main .banner .stats{margin:0;flex:0 1 auto;overflow:hidden;flex-wrap:nowrap}}
+.footer .sh{display:none}.footer .st{min-width:0}.footer .st>*,.footer>.btn{white-space:nowrap;flex:none}.footer .st{row-gap:2px}
+@container main (max-width:860px){.footer .code{display:none}}
+@container main (max-width:760px){.footer{padding:9px 12px;gap:6px}.footer .btn{padding:8px 11px}.footer .lg{display:none}.footer .sh{display:inline!important}.footer .st .pill.todo{padding:2px 7px}}
 #main.stage .banner{height:92px}#main.stage .banner img,#main.stage .banner .brandl,#main.stage .banner .id{display:none}
 #main.stage .banner .in{flex-direction:row;align-items:center;justify-content:space-between;gap:24px;padding:0 24px}#main.stage .banner h1{font-size:21px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#main.stage .stats{margin:0;flex:none}
 .pane.nopad{padding:0;overflow:hidden}
@@ -1272,7 +1278,7 @@ function renderMain0() {
   const footer = h("div", { class: "footer" },
     h("div", { class: "st", id: "fstatus" }),
     h("div", { id: "fwarn" }),
-    h("button", { class: "btn ghost", id: "undoBtn", onclick: doUndo, title: "Revenir au dernier « Appliquer »" }, "Annuler les changements"),
+    h("button", { class: "btn ghost", id: "undoBtn", onclick: doUndo, title: "Revenir au dernier « Appliquer »" }, h("span", null, "Annuler", h("span", { class: "lg" }, " les changements"))),
     h("button", { class: "btn", id: "resetBtn", title: "Toute la voiture repasse d'origine", onclick: doReset }, "Remettre d'origine"),
     h("button", { class: "btn primary", id: "applyBtn", onclick: () => doApply() }, "Appliquer à la voiture"));
   m.replaceChildren(banner, tabs, pane, footer);
@@ -1334,7 +1340,7 @@ function renderFooter() {
   if (n) parts.push(h("button", { class: "lnk", title: "Voir ce qui change par rapport à l'origine", onclick: showChanges }, `${n} réglage${n > 1 ? "s" : ""} modifié${n > 1 ? "s" : ""}`));
   else parts.push(h("span", null, "D'origine"));
   if (S.online) parts.push(h("span", { class: "pill todo" }, h("i"), "en pause"));
-  else if (dirty()) parts.push(h("span", { class: "pill todo" }, h("i"), "pas encore appliqué"));
+  else if (dirty()) parts.push(h("span", { class: "pill todo" }, h("i"), h("span", null, h("span", { class: "lg" }, "pas encore "), h("span", { class: "sh" }, "à "), "appliqu", h("span", { class: "lg" }, "é"), h("span", { class: "sh" }, "er"))));
   else if (marked) parts.push(h("span", { class: "pill live" }, h("i"), "dans le jeu"));
   if (S.cur.code) parts.push(h("button", { class: "lnk code", style: "margin-left:6px", title: "Empreinte du data.acd envoyée au serveur : elle doit être la même chez toi, tes potes et sur le serveur", onclick: codeHelp }, "Code " + S.cur.code));
   st.replaceChildren(...parts);
@@ -2113,7 +2119,7 @@ function presetCard(p) {
   return h("div", { class: "pc" }, h("b", null, p.name),
     p.description && h("small", null, p.description),
     curPreset()?.name === p.name ? h("small", { class: "inuse" }, "Utilisé sur cette voiture") : null,
-    nearPreset(p) ? h("small", { class: "inuse" }, nearPreset(p) === 3 ? "Même voiture, même version" : "Voiture équivalente") : null,
+    nearPreset(p) ? h("small", { class: "inuse" }, { 3: "Même voiture, même version", 2: "Même voiture", 1: "Voiture proche" }[nearPreset(p)]) : null,
     h("small", { class: "tpl" }, `${p.count} réglage${p.count > 1 ? "s" : ""}${p.mode === "exact" ? " · exact" : ""}` + (!isMineCar(p) && (p.source_name || p.source) ? " · " + (p.source_name || p.source) : "")),
     h("div", { class: "a" }, h("button", { class: "btn primary", onclick: () => loadPreset(p, p.mode === "relative" ? lv.value : "normal") }, "Charger"),
       p.mode === "relative" && lv,
@@ -2303,7 +2309,7 @@ async function installPresetDialog(name) {
           !r.same_version && r.my_orig && r.their_orig && r.my_orig !== r.their_orig ? h("p", { class: "note", style: "margin:6px 0 0" }, `Ta version du mod (${r.my_orig}) n'est pas la sienne (${r.their_orig}). Ce n'est pas un problème : son fichier remplace le tien, et « Remettre d'origine » rend le tien.`) : null)
         : r.exact ? h("div", { class: "okbox", style: "margin-top:0" }, h("b", null, "Copie exacte"), h("p", { style: "margin:4px 0 0" }, `Même voiture, même version que l'auteur : même fichier${r.code ? " (code " + r.code + ")" : ""}.${nEdits() ? " Tes réglages actuels sur cette voiture sont remplacés." : ""}`)) : null,
         r.diff_version ? h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Ta version de cette voiture n'est pas celle de l'auteur"), h("p", { style: "margin:4px 0 0" }, `Fichiers différents${r.my_orig && r.their_orig ? " (toi : " + r.my_orig + ", lui : " + r.their_orig + ")" : ""}, et ce preset n'inclut pas son data.acd. Le résultat ne sera pas identique : demande-lui de réexporter le preset après avoir appliqué la voiture.`)) : null,
-        near === 1 || near === 2 ? h("div", { class: "infobox", style: "margin-top:0" }, `Fait sur « ${p.source_name || p.source} ». Ta voiture porte le même nom : les réglages y sont adaptés en pourcentages. Pour rouler sur le même serveur, il vous faut le même dossier de voiture.`) : null,
+        near === 1 || near === 2 ? h("div", { class: "infobox", style: "margin-top:0" }, `Fait sur « ${p.source_name || p.source} ». Ta voiture a ${near === 2 ? "le même nom" : "un nom proche"} : les réglages y sont adaptés en pourcentages. Pour rouler sur le même serveur, il vous faut le même dossier de voiture.`) : null,
         other ? h("div", { class: "warnbox bad", style: "margin-top:0" }, h("b", null, "Ce n'est pas la voiture du preset"), h("p", { style: "margin:4px 0 0" }, `Il a été fait pour ${p.source_name || p.source}. Si ce n'est pas voulu, choisis « Plus tard ».`)) : null,
         p.description ? h("p", { class: "note", style: "margin-top:10px" }, p.description) : null,
         h("p", { style: "margin-top:12px" }, `${r.changes.length} réglage${r.changes.length > 1 ? "s" : ""} :`), stepTable(r.changes),
@@ -3267,14 +3273,16 @@ function carMsg(x) {
   else if (t.status === "cancelled") line = "L'envoi a été annulé"; else if (t.status === "expired") line = "Plus disponible : l'envoi a expiré";
   else {
     const err = (FR.jobErr ||= {})[t.id]; line = err ? "Échec : " + err : t.status === "refused" ? "Tu l'as refusée" : have ? "Tu as déjà cette voiture" : "Prête à télécharger"; el.classList.toggle("bad", !!err);
-    acts = [h("button", { class: "btn primary", onclick: e => { e.currentTarget.disabled = true; delete FR.jobErr[t.id]; frReceive(t, have && (PREFS.recvMode || "ask") === "install" ? "ask" : undefined).then(() => setTimeout(carCards, 300)); } }, err ? "Réessayer" : "Télécharger"),
+    acts = [h("button", { class: "btn primary", onclick: e => { const b = e.currentTarget; b.disabled = true; delete FR.jobErr[t.id]; frReceive(t, have && (PREFS.recvMode || "ask") === "install" ? "ask" : undefined).then(() => setTimeout(() => { b.disabled = false; carCards(); }, 300)); } }, err ? "Réessayer" : "Télécharger"),
       t.status !== "refused" ? h("button", { class: "btn ghost", onclick: async () => { try { await frCall("POST", "/v1/transfer/refuse", { id: t.id }); } catch (e) { toast(e.message, true); } frLoadTx(); } }, "Refuser") : null].filter(Boolean);
   }
   el.append(h("div", { class: "sendhd", style: "margin:0" }, carThumb(c.car_id, c.car_name, "sm"), h("div", { style: "min-width:0" }, h("b", null, c.car_name || c.car_id), h("small", { class: "note" }, "Voiture · " + fmtSize(c.size || 0)))),
     line ? h("div", { class: "ln" }, line) : "", extra || "", acts.length ? h("div", { class: "a" }, acts) : "");
+  el._sig = [line, live && job.phase, live ? "" : extra?.textContent, acts.map(a => a.textContent), have].join("|");
   return el;
 }
-function carCards() { document.querySelectorAll(".mcar").forEach(e => { if (!e.contains(document.activeElement) || !document.activeElement.disabled) e.replaceWith(carMsg(e._x)); }); }
+// une carte n'est refaite que si son etat change : un clic en cours n'est jamais perdu
+function carCards() { document.querySelectorAll(".mcar").forEach(e => { const n = carMsg(e._x); if (n._sig !== e._sig) e.replaceWith(n); }); }
 async function frLoadTx() { try { const t = await frCall("POST", "/v1/transfers"); if (t) { FR.pending = t.transfers; carCards(); } } catch (e) { } }
 /* brouillon garde par discussion : un message recu ne doit jamais effacer ce que tu ecris */
 function keepDraft(ta, key) {
@@ -4108,11 +4116,13 @@ async function frJobsTick() {
   const fin = FR.jobs.filter(j => ["done", "error", "cancelled"].includes(j.phase) && !FR.seenJobs.has(j.key + j.phase + j.started));
   for (const j of fin) {
     FR.seenJobs.add(j.key + j.phase + j.started);
-    if (j.phase === "done" && j.kind === "recv") { toast(j.installed ? `« ${j.car} » installée dans AC` : `« ${j.car} » enregistrée`); if (j.installed) api("rescan").then(d => { applyInit(d); frResync(); }).catch(() => { }); }
-    if (j.phase === "done" && j.kind === "send") toast(`« ${j.car} » envoyée à ${j.to}`);
+    if (j.phase === "done" && j.kind === "recv") { toast(j.installed ? `« ${j.car} » installée dans AC` : `« ${j.car} » enregistrée`); if (j.installed) api("rescan").then(d => { applyInit(d); frResync(); carCards(); }).catch(() => { }); }
     if (j.phase === "error") { if (j.kind === "recv") { (FR.jobErr ||= {})[j.id] = j.msg; toast(`« ${j.car} » n'a pas pu être reçue : ${j.msg}. Elle reste dans la discussion, tu peux réessayer.`, true); } else toast(`${j.car} : ${j.msg}`, true); }
     if (j.phase === "cancelled") toast(`Transfert de « ${j.car} » annulé`);
   }
+  // une voiture envoyee a plusieurs : un seul message quand tout est parti
+  for (const j of fin) if (j.phase === "done" && j.kind === "send") { const m = FR.sentTo ||= {}; (m[j.car_id] ||= { car: j.car, to: [] }).to.push(j.to); }
+  for (const id in FR.sentTo || {}) if (!FR.jobs.some(j => j.kind === "send" && j.car_id === id && !["done", "error", "cancelled"].includes(j.phase))) { const x = FR.sentTo[id]; delete FR.sentTo[id]; toast(`« ${x.car} » envoyée à ${x.to.length > 2 ? x.to.length + " personnes" : x.to.join(" et ")}`); }
   if (fin.length && S.page === "friends" && FR.view === "tx") frTxLoad();
   if (fin.length && S.page === "friends" && FR.sel) frLoadDeals(FR.sel); else if (fin.length && S.page === "friends" && FR.gsel) frLoadTx();
   if (S.page === "friends" && FR.sel && FR.view === "chat" && FR.jobs.some(j => j.kind === "send" && j.to === FR.sel)) { const box = $(".deals"); if (box && (fin.length || !box.querySelector(".prog"))) dealSwap(box, FR.sel); }

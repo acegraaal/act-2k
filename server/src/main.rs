@@ -1247,9 +1247,10 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
     match path {
         "/v1/transfer/start" => {
             gate(c, me, "transfers")?;
+            // la meme voiture envoyee a plusieurs personnes compte pour un seul envoi
             let cd = setting(c, "transfer_cooldown_min", 0) * 60;
             if cd > 0 && !is_admin(c, me)? {
-                let last: i64 = c.query_row("SELECT COALESCE(MAX(created),0) FROM transfers WHERE sender=?1", [me], |r| r.get(0)).map_err(db_err)?;
+                let last: i64 = c.query_row("SELECT COALESCE(MAX(created),0) FROM transfers WHERE sender=?1 AND sha<>?2", params![me, s(b, "sha").to_lowercase()], |r| r.get(0)).map_err(db_err)?;
                 let wait = last + cd - now();
                 if wait > 0 {
                     return Err((429, format!("attends encore {} min avant d'envoyer une autre voiture", (wait + 59) / 60)));

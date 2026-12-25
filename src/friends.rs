@@ -1144,6 +1144,16 @@ fn strip_zip(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Installe une voiture qui n'existait pas : en cas d'echec, rien ne reste a moitie copie
+fn extract_new(path: &Path, dest_cars: &Path, car_id: &str) -> Result<(), String> {
+    extract(path, dest_cars).map_err(|e| {
+        let _ = std::fs::remove_dir_all(dest_cars.join(car_id));
+        if e.contains("os error 112") || e.contains("os error 28)") {
+            return "plus assez de place sur le disque".into();
+        }
+        e
+    })
+}
 fn extract(path: &Path, dest_cars: &Path) -> Result<(), String> {
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut z = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
@@ -1305,7 +1315,7 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
                     if cars.join(&car_id).exists() {
                         return Err("une voiture avec ce dossier existe déjà".into());
                     }
-                    extract(&zp, &cars)?;
+                    extract_new(&zp, &cars, &car_id)?;
                     cars.join(&car_id)
                 }
             };
@@ -1386,7 +1396,7 @@ pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>
                     }
                     kept = Some(keep);
                 }
-                if let Err(e) = extract(&zp, &cars) {
+                if let Err(e) = extract_new(&zp, &cars, &car_id) {
                     // echec : on remet l'ancienne version a sa place
                     if let Some(k) = &kept {
                         let _ = std::fs::remove_dir_all(&cur);

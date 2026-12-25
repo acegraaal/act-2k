@@ -52,7 +52,9 @@ function drawZones(root = document) {
 }
 function pickZone(z) {
   S.zone = z; if (S.tq) { S.tq = ""; const i = $("#pane .tools input"); if (i) i.value = ""; }
-  showZone(); const p = $("#pane"); if (p) p.scrollTop = 0;
+  showZone(); const p = $("#pane"), t = p?.querySelector(".tools"), r = p?.querySelector(".xr");
+  // petite fenetre : les reglages sont sous la voiture, on y descend
+  if (p) p.scrollTop = t && r && t.getBoundingClientRect().top >= r.getBoundingClientRect().bottom ? p.scrollTop + t.getBoundingClientRect().top - p.getBoundingClientRect().top - 10 : 0;
   if (S.st?.mini) S.st.look(z);
   if (!calm()) document.querySelectorAll("#pane .atl .grid>.card").forEach((c, i) => { if (c.style.display !== "none") c.animate([{ opacity: 0, transform: "translateX(14px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: Math.min(i, 5) * 25, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }); });
 }
@@ -61,6 +63,7 @@ function showZone(root = document) {
   const q = S.tq.trim().toLowerCase();
   if (!ZONES.some(z => z[0] === S.zone)) S.zone = "engine";
   root.querySelectorAll(".atl .f").forEach(r => r.style.display = !q || r.dataset.l.includes(q) ? "" : "none");
+  root.querySelectorAll(".atl .fp").forEach(r => r.style.display = [...r.querySelectorAll(".f")].some(f => f.style.display !== "none") ? "" : "none");
   root.querySelectorAll(".atl .grid>.card").forEach(c => {
     const ok = q ? c.dataset.g ? [...c.querySelectorAll(".f")].some(r => r.style.display !== "none") : (c.querySelector("h3")?.textContent || "").toLowerCase().includes(q) : S.zone === "all" || c.dataset.z === S.zone;
     c.style.display = ok ? "" : "none";
