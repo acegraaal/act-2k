@@ -1,6 +1,6 @@
 # Cahier des charges : AC Car Tuner
 
-Version du document : 2.11.4. L'app est en bêta.
+Version du document : 2.11.5. L'app est en bêta.
 
 ## 1. Objet
 
@@ -42,10 +42,11 @@ Application pour Assetto Corsa (Windows). Elle permet de régler la physique de 
 
 ### 5.2 Voiture 3D
 
-- Afficher le vrai modèle de la voiture, avec ses livrées, ses pneus et sa hauteur.
-- Créer ses propres livrées sans toucher à celles du mod.
+- Afficher le vrai modèle de la voiture, avec ses livrées.
+- Créer ses propres livrées sans toucher à celles du mod : styles tout prêts montrés sur la voiture, couleurs, finition et décors.
+- Dans Réglages, le modèle suit la hauteur, le carrossage et les pneus choisis.
 - Si le modèle est protégé par son auteur, l'onglet n'est pas proposé. La protection n'est jamais contournée.
-- L'app ne dessine pas de voiture elle-même : vrai modèle ou photo.
+- Vrai modèle ou photo. Seule exception : une voiture simple et sans marque dans le test 400 m quand le modèle est protégé.
 
 ### 5.3 Assistant
 
@@ -63,8 +64,7 @@ La voiture et la liste de ses parties sont à gauche, les réglages de la partie
 | Moteur | puissance et courbe, turbo (ajout, retrait, pression, temps de réponse), limiteur, ralenti, inertie, frein moteur, seuils de casse |
 | Transmission | roues motrices, rapports, différentiel ou réglages 4 roues motrices, temps de passage, embrayage, coup de gaz automatique, protection du moteur, antipatinage |
 | Suspensions | hauteur, ressorts, débattement, butées, amortisseurs, barres antiroulis, menu de réglages du jeu |
-| Angle des roues | carrossage, pincement, voie |
-| Pneus | pression à froid, pression idéale, grip, dimensions, chauffe |
+| Roues et pneus | gomme, pression à froid, pression idéale, grip, dimensions, chauffe, carrossage, pincement, voie |
 | Freins | force, répartition, frein à main, répartition réglable en roulant, ABS, température, disques rougis |
 | Aéro | angle, appui et traînée de chaque élément |
 | Direction | angle du volant, démultiplication, retour de force |
@@ -74,6 +74,8 @@ Règles :
 
 - Un réglage n'apparaît que si la voiture l'a dans ses fichiers et s'il a un effet dans le jeu.
 - Un réglage oui / non est un interrupteur.
+- L'avant et l'arrière d'un même réglage sont ensemble.
+- Les longueurs s'affichent en millimètres, les répartitions et les blocages en %. Le fichier du jeu garde son écriture.
 - Chaque réglage chiffré a un curseur, quand sa valeur d'origine permet de calculer des limites : zone conseillée, zone un peu loin, zone trop loin, avec ce que ça provoque.
 - Chaque « ? » dit ce qui change si on monte, si on baisse, et donne un conseil.
 - L'app prévient, sans bloquer, quand l'embrayage va patiner, quand le moteur va casser ou quand les ressorts et les amortisseurs ne vont plus ensemble.
@@ -82,11 +84,15 @@ Règles :
 ### 5.5 Test 400 m
 
 - Accélération calculée avec la masse, le couple, le turbo, les rapports, le grip et l'air. C'est une estimation, pas une mesure prise dans le jeu.
-- Comparer la version réglée avec l'origine, ou avec une autre voiture. Photos seulement.
+- Comparer la version réglée avec l'origine, ou avec une autre voiture.
+- La course se joue en 3D avec les vrais modèles, sur les vrais temps calculés. Sans 3D ou avec les animations réduites : photos et barres.
 
 ### 5.6 Presets
 
 - Enregistrer, renommer, remplacer, supprimer et charger des réglages, sans limite de nombre.
+- Une page rassemble tous les presets, par voiture, avec recherche et actions par lot.
+- Reconnaître la voiture d'un preset même si son dossier ou son nom diffère un peu, d'après ses fichiers d'origine ou les mots de son nom.
+- Un preset déjà présent n'est jamais recopié.
 - Preset adaptable (utilisable sur une autre voiture) ou valeurs exactes.
 - Partager par fichier, par code ou à un ami.
 
@@ -95,7 +101,7 @@ Règles :
 - Voir et modifier tous les fichiers `.ini` et `.lut` de la voiture, avec la valeur d'origine en face.
 - Garder le format d'origine : décimales, commentaires, espaces, fins de ligne.
 
-### 5.8 Extras
+### 5.8 Expérimental
 
 - Rupteur : doux, origine ou hard cut.
 - Boost par rapport : moins de turbo sur les premiers rapports.
@@ -117,7 +123,8 @@ Règles :
 
 - Compte avec pseudo, code ami et code de récupération. Profil public ou privé.
 - Amis, groupes, discussions, comparaison des voitures, propositions et demandes de voitures.
-- Envoyer une voiture : elle part toujours dans sa version d'origine, avec ses presets si on le veut. 2 Go au maximum, avec reprise et annulation.
+- Envoyer une voiture : elle part toujours dans sa version d'origine, avec ses presets si on le veut. 2 Go au maximum, avec reprise et annulation. Plusieurs amis et groupes à la fois.
+- Chaque voiture envoyée ou reçue garde sa ligne dans la discussion, avec son état. Un échec se voit et se réessaie. Le serveur garde le fichier 3 jours.
 - Tant que le serveur ne répond pas ou est en maintenance, tout le reste de l'app marche normalement.
 
 ### 5.12 Signaler un bug ou donner son avis
@@ -142,7 +149,7 @@ Règles :
 - Couleurs sobres. Une couleur d'accent, modifiable, pour ce qui est choisi ou modifié.
 - Un élément modifié se voit tout de suite : étiquette pleine avec le mot « modifié », jamais un simple point.
 - Le texte reste lisible sur tous les fonds. Aucun décor (neige, lumières) derrière les réglages.
-- Thème de saison : couleurs et ambiance seulement, désactivable dans les paramètres.
+- En période de fêtes : un petit bonnet sur le logo, désactivable dans les paramètres.
 - Animations courtes, coupées si Windows demande de les réduire.
 - Clavier : `Ctrl+F` rechercher, `Ctrl+S` appliquer, `Échap` fermer, `↑` `↓` ajuster une valeur (`Maj` pour aller plus vite).
 
@@ -150,7 +157,7 @@ Règles :
 
 - L'interface n'est servie que sur `127.0.0.1`, avec un jeton aléatoire à chaque lancement et un contrôle de l'en-tête `Host`.
 - Tout ce qui vient de l'extérieur (preset, code, voiture reçue, réponse du serveur) est vérifié : noms de fichiers, types, tailles, valeurs.
-- Une voiture reçue ne peut écrire que dans son propre dossier et ne peut contenir que des types de fichiers connus.
+- Une voiture reçue ne peut écrire que dans son propre dossier et seuls les types de fichiers connus sont copiés, les autres sont ignorés.
 - Mise à jour installée seulement si son empreinte SHA-256 correspond à celle publiée.
 - Le jeton de connexion Social ne passe jamais dans l'interface.
 

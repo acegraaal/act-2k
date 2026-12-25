@@ -283,7 +283,14 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 let Some((_, name, _, live)) = list.into_iter().find(|(cid, _, _, _)| *cid == id) else { return Err(E("voiture introuvable".into())) };
                 (s.store.root.clone(), live.parent().map(|p| p.to_path_buf()).unwrap_or_default(), name)
             };
-            return Ok(friends::send_car(root, g("to"), g("car_id"), name, dir));
+            let mut to: Vec<(String, i64)> = b.get("targets").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|t| Some((t["to"].as_str()?.to_string(), t["group"].as_i64().unwrap_or(0)))).take(60).collect();
+            if to.is_empty() && !g("to").is_empty() {
+                to.push((g("to"), 0));
+            }
+            if to.is_empty() {
+                return Err(E("choisis au moins une personne".into()));
+            }
+            return Ok(friends::send_car(root, to, g("car_id"), name, dir));
         }
         "fr_receive" => {
             let t = b.get("transfer").cloned().unwrap_or(json!({}));
@@ -412,6 +419,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "preset_save" => s.api_preset_save(b),
         "preset_load" => s.api_preset_load(b),
         "preset_delete" => s.api_preset_delete(b),
+        "preset_rename" => s.api_preset_rename(b),
         "preset_export" => s.api_preset_export(b),
         "preset_import" => s.api_preset_import(b),
         "guided" => s.api_guided(b),
@@ -443,7 +451,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         match url.as_str() {
             "/" => {
                 let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",

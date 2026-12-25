@@ -668,14 +668,14 @@ fn help(key: &str) -> &'static str {
         "DEFAULT_TURBO_ADJUSTMENT" => "Position de départ de la molette de turbo, sur les voitures qui en ont une dans l'habitacle.\n↑ 1 = pleine pression.\n↓ 0 = pression mini.\nConseil : laisse à 1 pour avoir toute la puissance dès le départ.",
         "MAX_BOOST" => "Pression maximale que le turbo peut donner, en bar. À 1 bar, le moteur a environ deux fois plus de couple que sans turbo.\n↑ Plus haut : plus de puissance, mais les pneus et la boîte souffrent plus.\n↓ Plus bas : moins de puissance, plus facile à conduire.\nConseil : la wastegate limite cette pression. Monte les deux ensemble, ou utilise la carte « Turbo » qui le fait pour toi.",
         "WASTEGATE" => "La soupape qui s'ouvre pour empêcher le turbo de dépasser une pression, en bar.\n↑ Plus haut : le turbo peut souffler plus fort.\n↓ Plus bas : la pression est coupée plus tôt.\nConseil : si elle est plus basse que la pression max, c'est elle qui décide.",
-        "CG_LOCATION" => "Part du poids posée sur les roues avant : 0,50 = moitié devant, moitié derrière.\n↑ Plus haut (poids devant) : stable, mais la voiture va plus tout droit en virage.\n↓ Plus bas (poids derrière) : elle tourne mieux, mais l'arrière part plus facilement.\nConseil : 0,01 se sent déjà. Bouge doucement.",
+        "CG_LOCATION" => "Part du poids posée sur les roues avant : 50 % = moitié devant, moitié derrière.\n↑ Plus haut (poids devant) : stable, mais la voiture va plus tout droit en virage.\n↓ Plus bas (poids derrière) : elle tourne mieux, mais l'arrière part plus facilement.\nConseil : 1 % se sent déjà. Bouge doucement.",
         "ARB" => "Barre qui relie la roue gauche et la roue droite pour empêcher la caisse de pencher.\n↑ Plus raide : la voiture penche moins et répond plus vite.\n↓ Plus souple : elle penche plus, mais les roues accrochent mieux sur les bosses.\nConseil : c'est le meilleur réglage pour l'équilibre. Elle va tout droit en virage : assouplis l'avant ou durcis l'arrière. Elle part en tête-à-queue : fais l'inverse.",
         "SPRING_RATE" => "Dureté du ressort de chaque roue.\n↑ Plus dur : la caisse bouge moins et réagit vite, mais la voiture saute sur les bosses.\n↓ Plus souple : elle colle mieux sur route bosselée, mais penche et plonge plus.\nConseil : si tu durcis les ressorts, durcis aussi la détente, sinon la voiture rebondit.",
         "DAMP_BUMP" => "Freine la suspension quand elle s'écrase doucement : au freinage, en virage, à l'accélération.\n↑ Plus dur : la caisse plonge et penche moins vite, la voiture est plus précise.\n↓ Plus souple : mouvements plus lents et plus confortables.\nConseil : change-le avec la détente lente, dans le même sens.",
         "DAMP_FAST_BUMP" => "Freine la suspension quand elle s'écrase d'un coup : vibreurs, trous, bosses sèches.\n↑ Plus dur : la voiture tape et peut sauter sur les vibreurs.\n↓ Plus souple : elle avale mieux les chocs.\nConseil : baisse-le si la voiture saute sur les vibreurs.",
         "DAMP_REBOUND" => "Freine la suspension quand elle se détend doucement, après un virage ou un freinage.\n↑ Plus dur : la caisse revient lentement, la voiture est posée.\n↓ Plus souple : elle revient vite et peut se balancer.\nConseil : en général plus fort que la compression. Si la voiture rebondit, monte-le.",
         "DAMP_FAST_REBOUND" => "Freine la suspension quand elle se détend d'un coup, juste après une bosse.\n↑ Plus dur : la roue met du temps à retoucher le sol après une bosse.\n↓ Plus souple : elle retombe vite et garde le contact.\nConseil : ne le monte pas trop, sinon la voiture se tasse sur les bosses qui se suivent.",
-        "ROD_LENGTH" => "Hauteur de la voiture, en mètres (0,010 = 1 cm).\n↑ Plus haut : elle passe mieux les bosses, mais penche plus.\n↓ Plus bas : elle penche moins et tient mieux la route, jusqu'à ce qu'elle touche le sol.\nConseil : descends de 5 mm en 5 mm. Garde l'avant un peu plus bas que l'arrière.",
+        "ROD_LENGTH" => "Hauteur de la voiture, en millimètres.\n↑ Plus haut : elle passe mieux les bosses, mais penche plus.\n↓ Plus bas : elle penche moins et tient mieux la route, jusqu'à ce qu'elle touche le sol.\nConseil : descends de 5 mm en 5 mm. Garde l'avant un peu plus bas que l'arrière.",
         "TOE_OUT" => "Angle des roues vues de dessus. Au-dessus de 0, elles s'ouvrent vers l'extérieur ; en dessous, elles se referment vers l'intérieur.\n↑ Plus ouvert : la voiture entre plus vite en virage, mais elle est nerveuse en ligne droite.\n↓ Plus fermé : plus stable, surtout à l'arrière.\nConseil : toutes petites valeurs seulement (0,0005). Trop, et les pneus chauffent tout droit.",
         "STATIC_CAMBER" => "Inclinaison des roues vues de face, en degrés. En négatif, le haut de la roue rentre vers la voiture.\n↑ Vers 0 : meilleur freinage et meilleure accélération.\n↓ Plus négatif : plus de grip en virage, jusqu'à un certain point.\nConseil : souvent entre -1° et -3,5°. Au-delà, le pneu ne touche plus le sol à plat et tu perds du grip.",
         "CAMBER_MIN" => "Le carrossage le plus négatif que tu pourras choisir dans le menu de réglages, dans le jeu.\nCe n'est pas le carrossage de la voiture, seulement la limite du menu.\nConseil : l'app l'élargit toute seule si ton carrossage dépasse.",
@@ -683,30 +683,30 @@ fn help(key: &str) -> &'static str {
         "BUMP_STOP_RATE" => "Dureté du tampon que la suspension touche quand elle est écrasée à fond.\n↑ Plus dur : gros choc quand elle arrive en bout de course.\n↓ Plus souple : choc amorti, mais la caisse descend plus et peut toucher le sol.\nConseil : à toucher surtout si tu as beaucoup baissé la voiture.",
         "DY0" | "DY_REF" => "Accroche du pneu sur le côté, donc en virage.\n↑ Plus haut : tu passes plus vite en virage et la voiture glisse moins.\n↓ Plus bas : elle glisse plus. Baisse seulement l'arrière pour drifter.\nConseil : 0,05 se sent déjà beaucoup. Garde l'avant et l'arrière proches pour ne pas casser l'équilibre.",
         "DX0" | "DX_REF" => "Accroche du pneu en ligne droite : accélération et freinage.\n↑ Plus haut : elle patine moins et freine plus court.\n↓ Plus bas : elle patine et bloque plus vite les roues.\nConseil : si tu ajoutes de la puissance et que ça patine, monte un peu les roues motrices.",
-        "WIDTH" => "Largeur du pneu, en mètres (0,245 = 245 mm).\n↑ Plus large : le pneu travaille sur une plus grande surface et supporte mieux la charge.\n↓ Plus étroit : l'inverse.\nConseil : le dessin de la roue dans le jeu ne change pas. Reste proche de l'origine.",
-        "RADIUS" => "Rayon de la roue avec son pneu, en mètres.\n↑ Plus grand : vitesse max plus haute, accélération plus molle.\n↓ Plus petit : elle accélère plus fort, mais plafonne plus tôt.\nConseil : change l'avant et l'arrière pareil. Pour les vitesses, le rapport final est plus propre.",
+        "WIDTH" => "Largeur du pneu, en millimètres.\n↑ Plus large : le pneu travaille sur une plus grande surface et supporte mieux la charge.\n↓ Plus étroit : l'inverse.\nConseil : le dessin de la roue dans le jeu ne change pas. Reste proche de l'origine.",
+        "RADIUS" => "Rayon de la roue avec son pneu, en millimètres.\n↑ Plus grand : vitesse max plus haute, accélération plus molle.\n↓ Plus petit : elle accélère plus fort, mais plafonne plus tôt.\nConseil : change l'avant et l'arrière pareil. Pour les vitesses, le rapport final est plus propre.",
         "RATE" => "Dureté du pneu lui-même quand il s'écrase, comme un petit ressort.\n↑ Plus dur : direction plus directe, mais la voiture saute sur les bosses.\n↓ Plus souple : elle absorbe mieux, mais répond moins vite.\nConseil : laisse l'origine si tu n'as pas de problème précis.",
         "MAX_TORQUE" => "Force totale des freins quand tu appuies à fond.\n↑ Plus fort : elle freine plus court, jusqu'à ce que les roues bloquent.\n↓ Plus doux : plus facile à doser, mais elle s'arrête plus loin.\nConseil : si les roues bloquent tout de suite (ou si l'ABS travaille tout le temps), baisse.",
-        "FRONT_SHARE" => "Part du freinage envoyée aux roues avant : 0,60 = 60 % devant.\n↑ Plus devant : stable au freinage, mais les roues avant bloquent et elle va tout droit.\n↓ Plus derrière : elle tourne mieux en freinant, mais l'arrière peut partir.\nConseil : bouge de 0,01 en 0,01.",
+        "FRONT_SHARE" => "Part du freinage envoyée aux roues avant.\n↑ Plus devant : stable au freinage, mais les roues avant bloquent et elle va tout droit.\n↓ Plus derrière : elle tourne mieux en freinant, mais l'arrière peut partir.\nConseil : bouge de 1 % en 1 %.",
         "HANDBRAKE_TORQUE" => "Force du frein à main sur les roues arrière.\n↑ Plus fort : l'arrière bloque d'un coup, pratique pour lancer un drift.\n↓ Plus doux : l'arrière glisse progressivement.",
         "FINAL" => "Rapport qui agit sur toutes les vitesses en même temps.\n↑ Plus haut (plus court) : elle accélère plus fort, mais la vitesse max baisse.\n↓ Plus bas (plus long) : vitesse max plus haute, accélération plus molle.\nConseil : règle-le pour arriver au bout de la dernière vitesse à la fin de la plus longue ligne droite.",
         "GEAR" => "Longueur de cette vitesse.\n↑ Plus haut (plus court) : elle pousse plus fort, mais tu changes plus tôt.\n↓ Plus bas (plus long) : elle va plus loin avant de changer.\nConseil : chaque vitesse doit rester plus petite que celle d'avant, avec des écarts réguliers.",
-        "POWER@DIFFERENTIAL" => "Le différentiel laisse les deux roues motrices tourner à des vitesses différentes. Ici, son blocage quand tu accélères : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : les deux roues poussent ensemble, elle sort mieux de virage, et l'arrière part plus facilement en propulsion.\n↓ Plus libre : plus doux, mais une roue peut patiner toute seule.\nConseil : 0,2 à 0,5 pour la route et le circuit, 0,8 et plus pour le drift.",
-        "COAST@DIFFERENTIAL" => "Blocage du différentiel quand tu lèves le pied ou que tu freines : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : l'arrière reste stable au freinage, mais la voiture tourne moins en entrée.\n↓ Plus libre : elle entre mieux en virage, mais l'arrière bouge plus.\nConseil : monte-le si l'arrière part quand tu lèves le pied.",
+        "POWER@DIFFERENTIAL" => "Le différentiel laisse les deux roues motrices tourner à des vitesses différentes. Ici, son blocage quand tu accélères : 0 % = libre, 100 % = bloqué.\n↑ Plus bloqué : les deux roues poussent ensemble, elle sort mieux de virage, et l'arrière part plus facilement en propulsion.\n↓ Plus libre : plus doux, mais une roue peut patiner toute seule.\nConseil : 0,2 à 0,5 pour la route et le circuit, 0,8 et plus pour le drift.",
+        "COAST@DIFFERENTIAL" => "Blocage du différentiel quand tu lèves le pied ou que tu freines : 0 % = libre, 100 % = bloqué.\n↑ Plus bloqué : l'arrière reste stable au freinage, mais la voiture tourne moins en entrée.\n↓ Plus libre : elle entre mieux en virage, mais l'arrière bouge plus.\nConseil : monte-le si l'arrière part quand tu lèves le pied.",
         "PRELOAD" => "Force de blocage du différentiel toujours présente, même sans accélérer ni freiner, en Nm.\n↑ Plus haut : réactions plus constantes, mais elle tourne moins bien à basse vitesse.\n↓ Plus bas : elle tourne plus librement.",
         "FRONT_SHARE@AWD" => "Part du couple moteur envoyée aux roues avant, en %.\n↑ Plus devant : elle tire droit et pardonne plus, comme une traction.\n↓ Plus derrière : elle est plus joueuse, comme une propulsion.\nConseil : 30 à 40 % pour une voiture sportive, 50 % pour du neutre.",
-        "CENTRE_DIFF_POWER" | "FRONT_DIFF_POWER" | "REAR_DIFF_POWER" => "Blocage de ce différentiel à l'accélération : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : plus de motricité, mais la voiture tourne moins.\n↓ Plus libre : elle tourne mieux, mais peut patiner.\nCentral : entre l'avant et l'arrière. Avant et arrière : entre la roue gauche et la roue droite.",
-        "CENTRE_DIFF_COAST" | "FRONT_DIFF_COAST" | "REAR_DIFF_COAST" => "Blocage de ce différentiel quand tu lèves le pied : 0 = libre, 1 = bloqué.\n↑ Plus bloqué : plus stable au freinage.\n↓ Plus libre : elle entre mieux en virage.",
+        "CENTRE_DIFF_POWER" | "FRONT_DIFF_POWER" | "REAR_DIFF_POWER" => "Blocage de ce différentiel à l'accélération : 0 % = libre, 100 % = bloqué.\n↑ Plus bloqué : plus de motricité, mais la voiture tourne moins.\n↓ Plus libre : elle tourne mieux, mais peut patiner.\nCentral : entre l'avant et l'arrière. Avant et arrière : entre la roue gauche et la roue droite.",
+        "CENTRE_DIFF_COAST" | "FRONT_DIFF_COAST" | "REAR_DIFF_COAST" => "Blocage de ce différentiel quand tu lèves le pied : 0 % = libre, 100 % = bloqué.\n↑ Plus bloqué : plus stable au freinage.\n↓ Plus libre : elle entre mieux en virage.",
         "CENTRE_DIFF_PRELOAD" | "REAR_DIFF_PRELOAD" => "Force de blocage toujours présente dans ce différentiel, en Nm.\n↑ Plus haut : réactions plus constantes, elle tourne moins à basse vitesse.\n↓ Plus bas : elle tourne plus librement.",
         "PRESENT@ABS" | "PRESENT@ABS_V2" => "L'ABS empêche les roues de bloquer quand tu freines fort.\n• Avec : tu peux freiner à fond et continuer à tourner.\n• Sans : tu dois doser, sinon les roues bloquent et la voiture va tout droit.\nConseil : dans les aides du jeu, l'ABS doit être sur « Usine » pour suivre ce réglage.",
-        "SLIP_RATIO_LIMIT@ABS" | "SLIP_RATIO_LIMIT@ABS_V2" => "Combien la roue peut glisser avant que l'ABS relâche le frein.\n↑ Plus haut : il intervient plus tard, tu freines plus fort mais les roues peuvent bloquer un peu.\n↓ Plus bas : il intervient très tôt, c'est sûr mais elle s'arrête plus loin.\nConseil : autour de 0,10 à 0,13 en général.",
+        "SLIP_RATIO_LIMIT@ABS" | "SLIP_RATIO_LIMIT@ABS_V2" => "Combien la roue peut glisser avant que l'ABS relâche le frein.\n↑ Plus haut : il intervient plus tard, tu freines plus fort mais les roues peuvent bloquer un peu.\n↓ Plus bas : il intervient très tôt, c'est sûr mais elle s'arrête plus loin.\nConseil : autour de 10 à 13 % en général.",
         "RATE_HZ@ABS" | "RATE_HZ@ABS_V2" => "Nombre de corrections de l'ABS par seconde.\n↑ Plus haut : freinage lisse et précis, comme une voiture récente.\n↓ Plus bas : la pédale vibre et le freinage est moins régulier, comme un vieil ABS.",
         "COCKPIT_ADJUSTABLE@DATA" => "Permet de changer la répartition avant / arrière en roulant, avec une touche du jeu.\n• Oui : pratique en course, tu l'adaptes virage par virage.\n• Non : la répartition reste fixe.",
         "FRONT_MAX_GLOW" | "REAR_MAX_GLOW" => "Lumière des disques quand les freins sont très chauds.\n↑ Plus haut : disques rouge vif après un gros freinage.\n↓ 0 : ils ne rougissent jamais.\nC'est seulement visuel, le freinage ne change pas.",
         "TORQUE_K@TEMPS_FRONT" | "TORQUE_K@TEMPS_REAR" => "Vitesse à laquelle les freins chauffent quand tu freines.\n↑ Plus haut : ils chauffent vite et finissent par freiner moins bien.\n↓ Plus bas : ils tiennent plus longtemps.\nConseil : baisse un peu si tes freins lâchent après quelques tours.",
         "COOL_TRANSFER" => "Vitesse à laquelle les freins refroidissent.\n↑ Plus haut : comme de grosses écopes, ils restent efficaces longtemps.\n↓ Plus bas : ils gardent la chaleur.\nConseil : des freins trop froids freinent mal aussi. Ne monte pas trop.",
         "PRESENT@TRACTION_CONTROL" | "PRESENT@TRACTION_CONTROL_V2" => "L'antipatinage coupe un peu le moteur quand les roues motrices patinent.\n• Avec : départs et sorties de virage plus faciles.\n• Sans : tu doses toi-même, obligatoire pour drifter.\nConseil : dans les aides du jeu, il doit être sur « Usine » pour suivre ce réglage.",
-        "SLIP_RATIO_LIMIT" => "Combien les roues peuvent patiner avant que l'antipatinage coupe.\n↑ Plus haut : il laisse glisser plus, la voiture est plus vive.\n↓ Plus bas : il coupe très tôt, c'est sûr mais elle accélère moins.\nConseil : autour de 0,08 à 0,15 en général.",
+        "SLIP_RATIO_LIMIT" => "Combien les roues peuvent patiner avant que l'antipatinage coupe.\n↑ Plus haut : il laisse glisser plus, la voiture est plus vive.\n↓ Plus bas : il coupe très tôt, c'est sûr mais elle accélère moins.\nConseil : autour de 8 à 15 % en général.",
         "CHANGE_UP_TIME" => "Temps pour passer la vitesse au-dessus, en millièmes de seconde.\n↑ Plus haut : changement lent, comme une boîte manuelle tranquille.\n↓ Plus bas : changement rapide, comme une boîte de course.\nConseil : 50 à 100 pour une boîte à palettes, 200 à 300 pour une boîte manuelle.",
         "CHANGE_DN_TIME" => "Temps pour rétrograder, en millièmes de seconde.\n↑ Plus haut : plus lent, le frein moteur arrive plus tard.\n↓ Plus bas : tu descends les vitesses très vite.\nConseil : garde une valeur proche du passage vers le haut.",
         "MAX_TORQUE@CLUTCH" => "Couple maximal que l'embrayage peut passer aux roues, en Nm.\n↑ Plus haut : il ne patine pas, même avec beaucoup de puissance.\n↓ Plus bas : il patine à pleine charge et tu perds de l'accélération.\nConseil : il doit rester au-dessus du couple du moteur. À monter si tu ajoutes un turbo ou de la puissance.",
@@ -719,8 +719,8 @@ fn help(key: &str) -> &'static str {
         "LAG_DN" => "Temps que met la pression à retomber quand tu lâches l'accélérateur.\n↑ Plus proche de 1 : elle reste longtemps, la relance est meilleure.\n↓ Plus bas : elle tombe tout de suite.",
         "REFERENCE_RPM" => "Régime où le turbo donne toute sa pression.\n↑ Plus haut : gros turbo, il pousse tard mais fort.\n↓ Plus bas : petit turbo, il pousse tôt.\nConseil : baisse-le si la voiture est molle à bas régime.",
         "PROGRESSIVE_SPRING_RATE" => "Le ressort devient plus dur quand il s'écrase.\n↑ Plus haut : souple au début, ferme quand la voiture est chargée.\n↓ 0 : la même dureté tout le temps.",
-        "PACKER_RANGE" => "Distance que la suspension peut parcourir avant de taper, en mètres.\n↑ Plus long : elle avale les grosses bosses.\n↓ Plus court : elle tape vite, la caisse reste plate.\nConseil : ne le réduis pas si tu as déjà baissé la voiture.",
-        "TRACK" => "Distance entre la roue gauche et la roue droite, en mètres.\n↑ Plus large : elle penche moins et tient mieux en virage, comme avec des élargisseurs.\n↓ Plus étroit : elle penche plus.\nConseil : 1 à 3 cm suffisent. Au-delà, les roues sortent des ailes.",
+        "PACKER_RANGE" => "Distance que la suspension peut parcourir avant de taper, en millimètres.\n↑ Plus long : elle avale les grosses bosses.\n↓ Plus court : elle tape vite, la caisse reste plate.\nConseil : ne le réduis pas si tu as déjà baissé la voiture.",
+        "TRACK" => "Distance entre la roue gauche et la roue droite, en millimètres.\n↑ Plus large : elle penche moins et tient mieux en virage, comme avec des élargisseurs.\n↓ Plus étroit : elle penche plus.\nConseil : 10 à 30 mm suffisent. Au-delà, les roues sortent des ailes.",
         "PRESSURE_IDEAL" => "Pression où le pneu accroche le mieux, une fois chaud.\nCe n'est pas la pression de départ : c'est celle à atteindre en roulant.\nConseil : laisse l'origine, et règle plutôt la pression de départ pour arriver ici à chaud.",
         "STEER_LOCK" => "Angle maximal du volant d'un seul côté, en degrés. 450 = 900 degrés en tout.\n↑ Plus grand : volant doux et précis, il faut tourner beaucoup.\n↓ Plus petit : les roues tournent vite.\nConseil : mets la moitié de l'angle de ton volant.",
         "STEER_RATIO" => "Nombre de degrés de volant pour tourner les roues de 1 degré.\n↑ Plus haut : direction calme, il faut plus tourner.\n↓ Plus bas : direction vive, et les roues braquent plus. Utile en drift.\nConseil : 10 à 12 pour une voiture vive, 14 à 17 pour une voiture de route. Si le chiffre d'origine a un signe moins, garde-le.",
@@ -740,17 +740,17 @@ fn group_help(g: &str) -> &'static str {
         "Poids" => "Le poids joue sur tout : accélération, freinage et tenue de route.",
         "Régime moteur" => "Jusqu'où le moteur monte dans les tours, et à quelle vitesse il réagit.\nLa puissance se règle dans la carte « Puissance », la pression dans la carte « Turbo ».",
         "Turbo · détail" => "Les vraies valeurs du turbo dans les fichiers du jeu.\nLa carte « Turbo » les règle déjà pour toi. À toucher seulement pour affiner.",
-        "Suspension avant" | "Suspension arrière" => "Hauteur, ressorts et amortisseurs de cet essieu.\n« Lente » : quand la caisse penche ou plonge. « Rapide » : quand la roue prend un choc.\nCompression : la suspension s'écrase. Détente : elle remonte.\nConseil : change un seul réglage à la fois, puis fais quelques tours.",
+        "Hauteur et ressorts" => "À quelle hauteur roule la voiture et comment elle s'écrase sur les bosses.\nPlus ferme : elle penche moins. Plus souple : elle colle mieux à une route abîmée.\nConseil : si tu la baisses, durcis un peu les ressorts pour qu'elle ne tape pas.",
+        "Amortisseurs" => "Ils freinent les mouvements de la caisse.\n« Lente » : quand la caisse penche ou plonge. « Rapide » : quand la roue prend un choc.\nCompression : la suspension s'écrase. Détente : elle remonte.\nConseil : change un seul réglage à la fois, puis fais quelques tours.",
         "Barres antiroulis" => "Elles empêchent la caisse de pencher et règlent l'équilibre entre l'avant et l'arrière.\nLa voiture va tout droit en virage : l'avant est trop raide. Elle part en tête-à-queue : c'est l'arrière.",
-        "Pneus avant" | "Pneus arrière" => "Les valeurs affichées sont celles de la gomme montée au départ. Tes changements valent pour toutes les gommes de la voiture.",
+        "Pneus" => "Les valeurs affichées sont celles de la gomme montée au départ. Tes changements valent pour toutes les gommes de la voiture.",
         "Freins" => "Force des freins et partage entre l'avant et l'arrière.",
         "Boîte de vitesses" => "La longueur des vitesses.\nPlus court : elle accélère mieux. Plus long : elle va plus vite au bout.",
         "Différentiel" => "Il laisse les roues motrices gauche et droite tourner à des vitesses différentes en virage.\nPlus bloqué : les deux roues poussent ensemble. Plus libre : elle tourne plus facilement.",
         "4 roues motrices" => "Comment le couple est partagé entre l'avant et l'arrière, et le blocage de chaque différentiel.",
         "Carrossage, pincement et voie" => "La position des roues par rapport à la voiture.\nCarrossage : roues vues de face. Pincement : roues vues de dessus. Voie : largeur entre les deux roues.",
         "ABS" => "L'aide qui empêche les roues de bloquer au freinage.",
-        "Disques rougis" => "L'effet lumineux des disques chauds. Visuel seulement.",
-        "Température des freins" => "Certaines voitures ont des freins qui perdent en force quand ils sont trop chauds ou trop froids.",
+        "Disques" => "La température des freins et la lueur des disques chauds.\nSi la voiture a une chauffe réglable, ses freins perdent en force quand ils sont trop chauds ou trop froids. La lueur est seulement visuelle.",
         "Antipatinage" => "L'aide qui empêche les roues motrices de patiner à l'accélération.",
         "Embrayage et passages" => "La vitesse des changements de rapport et ce que l'embrayage peut supporter.",
         "Solidité du moteur" => "Les seuils à partir desquels le moteur s'abîme dans le jeu.\nÀ monter si tu augmentes le régime ou la pression du turbo.",
@@ -985,8 +985,8 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     }
     let awd_sec = awd_section(files);
     let diff = if awd_sec.is_some() { vec![] } else { vec![
-        q("Blocage à l'accélération", "drivetrain.ini", "DIFFERENTIAL", "POWER", ""),
-        q("Blocage au lever de pied", "drivetrain.ini", "DIFFERENTIAL", "COAST", ""),
+        q("Blocage à l'accélération", "drivetrain.ini", "DIFFERENTIAL", "POWER", "ratio"),
+        q("Blocage au lever de pied", "drivetrain.ini", "DIFFERENTIAL", "COAST", "ratio"),
         q("Précharge", "drivetrain.ini", "DIFFERENTIAL", "PRELOAD", "Nm"),
     ] };
     let shift = vec![
@@ -999,14 +999,14 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     // les versions recentes de CSP lisent la section _V2 quand elle existe
     let v2 = |s: &str| { let n = format!("{s}_V2"); if get_value(files, "electronics.ini", &n, "PRESENT").is_some() { n } else { s.to_string() } };
     let (abs, tc) = (v2("ABS"), v2("TRACTION_CONTROL"));
-    let tc = vec![q("Antipatinage", "electronics.ini", &tc, "PRESENT", "bool"), q("Seuil de déclenchement", "electronics.ini", &tc, "SLIP_RATIO_LIMIT", "")];
-    let abs = vec![q("ABS", "electronics.ini", &abs, "PRESENT", "bool"), q("Seuil de déclenchement", "electronics.ini", &abs, "SLIP_RATIO_LIMIT", ""), q("Corrections par seconde", "electronics.ini", &abs, "RATE_HZ", "Hz")];
+    let tc = vec![q("Antipatinage", "electronics.ini", &tc, "PRESENT", "bool"), q("Seuil de déclenchement", "electronics.ini", &tc, "SLIP_RATIO_LIMIT", "ratio")];
+    let abs = vec![q("ABS", "electronics.ini", &abs, "PRESENT", "bool"), q("Seuil de déclenchement", "electronics.ini", &abs, "SLIP_RATIO_LIMIT", "ratio"), q("Corrections par seconde", "electronics.ini", &abs, "RATE_HZ", "Hz")];
     let awd = ["FRONT_SHARE", "CENTRE_DIFF_POWER", "CENTRE_DIFF_COAST", "CENTRE_DIFF_PRELOAD", "FRONT_DIFF_POWER", "FRONT_DIFF_COAST", "REAR_DIFF_POWER", "REAR_DIFF_COAST", "REAR_DIFF_PRELOAD"]
         .iter()
         .filter(|_| awd_sec.is_some())
-        .map(|k| q(drive_label("AWD", k).unwrap_or(k), "drivetrain.ini", awd_sec.unwrap_or("AWD"), k, if *k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "" }))
+        .map(|k| q(drive_label("AWD", k).unwrap_or(k), "drivetrain.ini", awd_sec.unwrap_or("AWD"), k, if *k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "ratio" }))
         .collect();
-    let mut arb = vec![q("Avant", "suspensions.ini", "ARB", "FRONT", "Nm"), q("Arrière", "suspensions.ini", "ARB", "REAR", "Nm")];
+    let mut arb = vec![q("Raideur avant", "suspensions.ini", "ARB", "FRONT", "Nm"), q("Raideur arrière", "suspensions.ini", "ARB", "REAR", "Nm")];
     for f in arb.iter_mut() {
         f.help = help("ARB").into();
     }
@@ -1020,36 +1020,22 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         ("trans", "Embrayage et passages", shift),
         ("trans", "Antipatinage", tc),
     ];
-    for (axle, name) in [("FRONT", "Suspension avant"), ("REAR", "Suspension arrière")] {
-        groups.push((
-            "susp",
-            name,
-            vec![
-                q("Hauteur de caisse", "suspensions.ini", axle, "ROD_LENGTH", "m"),
-                q("Raideur du ressort", "suspensions.ini", axle, "SPRING_RATE", "N/m"),
-                q("Ressort progressif", "suspensions.ini", axle, "PROGRESSIVE_SPRING_RATE", "N/m²"),
-                q("Débattement", "suspensions.ini", axle, "PACKER_RANGE", "m"),
-                q("Butée de suspension", "suspensions.ini", axle, "BUMP_STOP_RATE", "N/m"),
-                q("Compression lente", "suspensions.ini", axle, "DAMP_BUMP", "Ns/m"),
-                q("Compression rapide", "suspensions.ini", axle, "DAMP_FAST_BUMP", "Ns/m"),
-                q("Détente lente", "suspensions.ini", axle, "DAMP_REBOUND", "Ns/m"),
-                q("Détente rapide", "suspensions.ini", axle, "DAMP_FAST_REBOUND", "Ns/m"),
-            ],
-        ));
-    }
+    // l'avant et l'arriere d'un meme reglage se suivent : l'interface les montre ensemble
+    let both = |label: &str, key: &str, unit: &str| vec![q(&format!("{label} avant"), "suspensions.ini", "FRONT", key, unit), q(&format!("{label} arrière"), "suspensions.ini", "REAR", key, unit)];
+    groups.push(("susp", "Hauteur et ressorts", [
+        both("Hauteur de caisse", "ROD_LENGTH", "m"),
+        both("Raideur du ressort", "SPRING_RATE", "N/m"),
+        both("Ressort progressif", "PROGRESSIVE_SPRING_RATE", "N/m²"),
+        both("Débattement", "PACKER_RANGE", "m"),
+        both("Butée de suspension", "BUMP_STOP_RATE", "N/m"),
+    ].concat()));
+    groups.push(("susp", "Amortisseurs", [
+        both("Compression lente", "DAMP_BUMP", "Ns/m"),
+        both("Compression rapide", "DAMP_FAST_BUMP", "Ns/m"),
+        both("Détente lente", "DAMP_REBOUND", "Ns/m"),
+        both("Détente rapide", "DAMP_FAST_REBOUND", "Ns/m"),
+    ].concat()));
     groups.push(("susp", "Barres antiroulis", arb));
-    groups.push((
-        "geo",
-        "Carrossage, pincement et voie",
-        vec![
-            q("Carrossage avant", "suspensions.ini", "FRONT", "STATIC_CAMBER", "°"),
-            q("Carrossage arrière", "suspensions.ini", "REAR", "STATIC_CAMBER", "°"),
-            q("Pincement avant", "suspensions.ini", "FRONT", "TOE_OUT", "m"),
-            q("Pincement arrière", "suspensions.ini", "REAR", "TOE_OUT", "m"),
-            q("Voie avant", "suspensions.ini", "FRONT", "TRACK", "m"),
-            q("Voie arrière", "suspensions.ini", "REAR", "TRACK", "m"),
-        ],
-    ));
     let mut range = vec![];
     for (sec, name) in [("CAMBER_LF", "Avant"), ("CAMBER_LR", "Arrière")] {
         for (k, l, h) in [("MIN", "mini", "CAMBER_MIN"), ("MAX", "maxi", "CAMBER_MAX")] {
@@ -1058,9 +1044,9 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
             range.push(a);
         }
     }
-    groups.push(("geo", "Carrossage · menu du jeu", range));
     let dc = default_compound(files);
-    for (axle, name) in [("FRONT", "Pneus avant"), ("REAR", "Pneus arrière")] {
+    let mut axles: Vec<Vec<Field>> = vec![];
+    for (axle, name) in [("FRONT", "avant"), ("REAR", "arrière")] {
         let axle = &format!("{axle}{dc}");
         let mut tyres = vec![];
         let mut p = q("Pression", "tyres.ini", axle, "PRESSURE_STATIC", "psi");
@@ -1078,8 +1064,36 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         tyres.push(q("Largeur", "tyres.ini", axle, "WIDTH", "m"));
         tyres.push(q("Rayon", "tyres.ini", axle, "RADIUS", "m"));
         tyres.push(q("Raideur", "tyres.ini", axle, "RATE", "N/m"));
-        groups.push(("tyres", name, tyres));
+        for f in tyres.iter_mut() {
+            f.label = format!("{} {name}", f.label);
+        }
+        axles.push(tyres);
     }
+    // meme reglage, avant puis arriere ; un reglage present d'un seul cote reste a sa place
+    let rear = axles.pop().unwrap_or_default();
+    let mut tyres: Vec<Field> = vec![];
+    let stem = |f: &Field| f.label.trim_end_matches(" avant").trim_end_matches(" arrière").to_string();
+    for f in axles.pop().unwrap_or_default() {
+        let k = stem(&f);
+        tyres.push(f);
+        tyres.extend(rear.iter().filter(|r| stem(r) == k).cloned());
+    }
+    let have: Vec<String> = tyres.iter().map(stem).collect();
+    tyres.extend(rear.into_iter().filter(|r| !have.contains(&stem(r))));
+    groups.push(("tyres", "Pneus", tyres));
+    groups.push((
+        "tyres",
+        "Carrossage, pincement et voie",
+        vec![
+            q("Carrossage avant", "suspensions.ini", "FRONT", "STATIC_CAMBER", "°"),
+            q("Carrossage arrière", "suspensions.ini", "REAR", "STATIC_CAMBER", "°"),
+            q("Pincement avant", "suspensions.ini", "FRONT", "TOE_OUT", "m"),
+            q("Pincement arrière", "suspensions.ini", "REAR", "TOE_OUT", "m"),
+            q("Voie avant", "suspensions.ini", "FRONT", "TRACK", "m"),
+            q("Voie arrière", "suspensions.ini", "REAR", "TRACK", "m"),
+        ],
+    ));
+    groups.push(("tyres", "Carrossage · menu du jeu", range));
     groups.push((
         "brakes",
         "Freins",
@@ -1091,13 +1105,12 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         ],
     ));
     groups.push(("brakes", "ABS", abs));
-    let mut temps = vec![];
-    for (sec, n) in [("TEMPS_FRONT", "avant"), ("TEMPS_REAR", "arrière")] {
-        temps.push(q(&format!("Chauffe {n}"), "brakes.ini", sec, "TORQUE_K", ""));
-        temps.push(q(&format!("Refroidissement {n}"), "brakes.ini", sec, "COOL_TRANSFER", ""));
-    }
-    groups.push(("brakes", "Température des freins", temps));
-    groups.push(("brakes", "Disques rougis", vec![q("Avant", "brakes.ini", "DISCS_GRAPHICS", "FRONT_MAX_GLOW", ""), q("Arrière", "brakes.ini", "DISCS_GRAPHICS", "REAR_MAX_GLOW", "")]));
+    let two = |label: &str, a: (&str, &str), b: (&str, &str)| vec![q(&format!("{label} avant"), "brakes.ini", a.0, a.1, ""), q(&format!("{label} arrière"), "brakes.ini", b.0, b.1, "")];
+    groups.push(("brakes", "Disques", [
+        two("Chauffe", ("TEMPS_FRONT", "TORQUE_K"), ("TEMPS_REAR", "TORQUE_K")),
+        two("Refroidissement", ("TEMPS_FRONT", "COOL_TRANSFER"), ("TEMPS_REAR", "COOL_TRANSFER")),
+        two("Lueur rouge", ("DISCS_GRAPHICS", "FRONT_MAX_GLOW"), ("DISCS_GRAPHICS", "REAR_MAX_GLOW")),
+    ].concat()));
     groups.push(("steer", "Volant", vec![
         q("Angle du volant", "car.ini", "CONTROLS", "STEER_LOCK", "°"),
         q("Démultiplication", "car.ini", "CONTROLS", "STEER_RATIO", ""),
@@ -1222,6 +1235,9 @@ fn drive_label(sec: &str, key: &str) -> Option<&'static str> {
 
 pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
     let labels = friendly_labels(base);
+    // parts en %, longueurs en mm : comme dans l'interface
+    let shown: std::collections::HashMap<(String, String, String), _> = quick_schema(base).into_iter().flat_map(|g| g.fields).filter(|(f, _)| f.unit == "ratio" || f.unit == "m").map(|(f, _)| ((f.file, f.sec.to_uppercase(), f.key.to_uppercase()), f.unit)).collect();
+    let show = |v: String, mm: bool| num(&v).map(|x| if mm { format!("{} mm", ((x * 1e5).round() / 100.0).to_string().replace('.', ",")) } else { format!("{} %", ((x * 1000.0).round() / 10.0).to_string().replace('.', ",")) }).unwrap_or(v);
     let mut out = vec![];
     let only_ini = Edits { ini: edits.ini.clone(), ..Default::default() };
     let (files, _) = build_files(base, &only_ini)?;
@@ -1237,6 +1253,10 @@ pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
                     .or_else(|| drive_label(sec, k).map(|l| format!("Transmission · {l}")))
                     .or_else(|| engine_label(sec, k))
                     .unwrap_or_else(|| format!("{real} · [{sec}] {k}"));
+                let (before, after) = match shown.get(&(real.clone(), sec.to_uppercase(), k.to_uppercase())) {
+                    Some(u) => (show(before, *u == "m"), show(after, *u == "m")),
+                    None => (before, after),
+                };
                 out.push(Change { label, before, after });
             }
         }
@@ -1419,14 +1439,14 @@ pub fn guided() -> &'static Vec<Guided> {
                 ops: vec![scale(s, "ARB", "REAR", 0.80), scale(s, "ARB", "FRONT", 1.10), add("brakes.ini", "DATA", "FRONT_SHARE", 0.02, Some(0.85))],
             },
             Guided {
-                id: "grip", name: "Plus de grip", tag: "Pneus et freins",
+                id: "grip", name: "Plus de grip", tag: "Pneus",
                 tagline: "Plus d'adhérence en virage, à l'accélération et au freinage.",
                 effects: &["Plus d'adhérence partout", "Plus facile à conduire"],
                 note: "On s'éloigne du comportement d'origine : la voiture devient plus facile qu'en vrai.",
                 ops: cat(vec![both_scale("tyres.ini", "DY0", 1.08), both_scale("tyres.ini", "DX0", 1.08)]),
             },
             Guided {
-                id: "heat", name: "Pneus qui chauffent moins", tag: "Pneus et freins",
+                id: "heat", name: "Pneus qui chauffent moins", tag: "Pneus",
                 tagline: "Les pneus tiennent plus longtemps avant de surchauffer et de glisser.",
                 effects: &["Environ 25 % de chauffe en moins quand ça glisse", "Le grip à la bonne température ne change pas"],
                 note: "À utiliser quand tu as ajouté de la puissance. Trop fort, les pneus restent froids et accrochent moins au départ.",
@@ -1447,7 +1467,7 @@ pub fn guided() -> &'static Vec<Guided> {
                 ops: vec![scale("car.ini", "BASIC", "TOTALMASS", 0.90)],
             },
             Guided {
-                id: "brakes", name: "Freinage plus fort", tag: "Pneus et freins",
+                id: "brakes", name: "Freinage plus fort", tag: "Freins",
                 tagline: "Distances de freinage plus courtes.",
                 effects: &["Environ 25 % de freinage en plus"],
                 note: "Trop de freinage bloque les roues.",
@@ -1564,6 +1584,27 @@ pub fn guided() -> &'static Vec<Guided> {
                 effects: &["Environ 15 % de volant en moins", "Les roues braquent un peu plus : utile en drift"],
                 note: "Trop directe, la voiture devient nerveuse à haute vitesse.",
                 ops: vec![scale("car.ini", "CONTROLS", "STEER_RATIO", 0.85)],
+            },
+            Guided {
+                id: "wide", name: "Pneus plus larges", tag: "Pneus",
+                tagline: "Plus de gomme au sol, à l'avant et à l'arrière.",
+                effects: &["Environ 10 % plus larges", "Un peu plus de grip", "La voiture 3D des réglages montre la nouvelle largeur"],
+                note: "Dans le jeu, le modèle de la roue ne change pas : seule la physique change.",
+                ops: cat(vec![both_scale("tyres.ini", "WIDTH", 1.10), both_scale("tyres.ini", "DY0", 1.03), both_scale("tyres.ini", "DX0", 1.03)]),
+            },
+            Guided {
+                id: "slide", name: "Pneus qui glissent", tag: "Pneus",
+                tagline: "Moins de grip à l'arrière, pour s'amuser à basse vitesse.",
+                effects: &["Environ 10 % de grip en moins à l'arrière", "L'avant garde son grip pour diriger"],
+                note: "Pour le drift complet, prends plutôt « Drift ».",
+                ops: vec![scale("tyres.ini", "REAR", "DY0", 0.90), scale("tyres.ini", "REAR", "DX0", 0.90)],
+            },
+            Guided {
+                id: "bias", name: "Freinage plus stable", tag: "Freins",
+                tagline: "Si l'arrière part quand tu freines fort.",
+                effects: &["Environ 4 % de freinage en plus à l'avant", "Moins de frein moteur"],
+                note: "Trop à l'avant, les roues avant bloquent et la voiture va tout droit.",
+                ops: vec![add("brakes.ini", "DATA", "FRONT_SHARE", 0.04, Some(0.85)), scale("engine.ini", "COAST_REF", "TORQUE", 0.85)],
             },
             Guided {
                 id: "aero", name: "Plus d'appui", tag: "Poids et aéro",
@@ -2505,6 +2546,10 @@ pub fn check_compat(preset: &Value, car_id: &str, car_name: &str, base: &Files) 
     let same_id = !src.is_empty() && src.to_lowercase() == car_id.to_lowercase();
     let same_fp = !fp.is_empty() && fp == fingerprint(base);
     let r = |l: &str, m: String| json!({"level": l, "msg": m});
+    // le meme mod range sous un autre nom de dossier : c'est la meme voiture
+    if same_fp {
+        return r("ok", String::new());
+    }
     if preset["mode"].as_str() == Some("exact") {
         if !src.is_empty() && !same_id {
             return r("block", format!("Ce preset en valeurs exactes a été fait pour « {who} », pas pour « {car_name} ». Les chiffres d'une autre voiture n'ont pas de sens ici. Exporte-le en mode « Adaptable » pour le partager entre voitures."));

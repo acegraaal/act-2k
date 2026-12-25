@@ -4,6 +4,22 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.5]
+! Mise à jour obligatoire
++ Onglet « Presets » : tous tes presets au même endroit, à charger, envoyer, renommer ou supprimer, un par un ou par lot.
++ Un preset est reconnu même si la voiture a un autre nom chez toi (« R5 Peugeot 208 » et « Peugeot 208 R5 »). Il s'affiche sur la bonne voiture et s'installe dessus.
++ Preset reçu : bouton « Télécharger », et « Télécharger la voiture » si tu ne l'as pas.
++ Envoi à plusieurs amis et à des groupes en une fois, pour les voitures comme pour les presets.
++ Test 400 m en 3D avec les vraies voitures.
++ Livrées : styles tout prêts montrés sur ta voiture, et nouveaux décors (diagonales, damier, dégradé, bas de caisse).
+- Une voiture reçue ne se perd plus : elle reste dans la discussion avec son état, et un échec se réessaie. Un fichier inconnu ne bloque plus la réception.
+- Envoyer deux fois le même preset ne crée plus de copies. Un bouton supprime les doublons déjà là.
+- Longueurs en millimètres, répartitions et blocages en %.
+- Réglages : pneus avant et arrière ensemble, pareil pour les freins. Pneus et hauteur ne sont plus dans Voiture 3D.
+- Couleurs d'origine de l'app. « Extras » redevient « Expérimental ».
+- Discussion : les voitures envoyées sont à leur place, plus tout en haut.
+- La touche Échap ferme toutes les fenêtres.
+
 ## [2.11.4]
 ! Mise à jour obligatoire
 + Bouton « Signaler » : écris ton bug, ton avis ou ton idée, ajoute des fichiers ou des captures. Connecté dans Social, il part directement ; sinon l'app crée un fichier à transmettre.

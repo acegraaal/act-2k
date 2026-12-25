@@ -784,7 +784,7 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path) -> Result<u
                     }
                     if ft.is_dir() {
                         stack.push(e.path());
-                    } else {
+                    } else if ext_ok(&e.path()) {
                         let rel = e.path().strip_prefix(&od).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
                         files.push((format!("data/{rel}"), e.path()));
                     }
@@ -943,128 +943,157 @@ pub fn get_report(root: &Path, id: i64, from: &str, sha: &str) -> Result<PathBuf
     res.map(|_| out)
 }
 
-pub fn send_car(root: PathBuf, to: String, car_id: String, car_name: String, dir: PathBuf) -> Value {
-    let key = format!("send:{to}:{car_id}");
-    if jobs().lock().unwrap().get(&key).map_or(false, |j| !matches!(j["phase"].as_str(), Some("done") | Some("error") | Some("cancelled"))) {
-        return json!({"key": key, "already": true});
+pub fn send_car(root: PathBuf, targets: Vec<(String, i64)>, car_id: String, car_name: String, dir: PathBuf) -> Value {
+    let mut go: Vec<(String, i64, String)> = vec![];
+    for (to, group) in targets {
+        let key = format!("send:{to}:{car_id}");
+        let busy = jobs().lock().unwrap().get(&key).map_or(false, |j| !matches!(j["phase"].as_str(), Some("done") | Some("error") | Some("cancelled")));
+        if busy || go.iter().any(|g| g.2 == key) {
+            continue;
+        }
+        jobs().lock().unwrap().remove(&key);
+        cancels().lock().unwrap().remove(&key);
+        job_set(&key, json!({"key": key, "kind": "send", "to": to, "group": group, "car": car_name, "car_id": car_id, "phase": "wait", "done": 0, "total": 0, "at": now_s()}));
+        go.push((to, group, key));
     }
-    jobs().lock().unwrap().remove(&key);
-    job_set(&key, json!({"key": key, "kind": "send", "to": to, "car": car_name, "car_id": car_id, "phase": "zip", "done": 0, "total": 0, "at": now_s()}));
-    let k2 = key.clone();
+    if go.is_empty() {
+        return json!({"already": true, "count": 0});
+    }
+    let count = go.len();
     std::thread::spawn(move || {
         let st = load(&root);
-        let Some(tok) = st.get("token").and_then(|t| t.as_str()).map(|t| t.to_string()) else { return finish(&root, &k2, Err("non connecté".into())) };
+        let tok = st.get("token").and_then(|t| t.as_str()).unwrap_or("").to_string();
         let mut base = base_url(&st);
         let zp = tmp_file("send");
-        let mut sid: Option<i64> = None;
-        let res = (|| -> Result<(), String> {
-            let size = zip_car(&dir, &car_id, &zp, &k2, &root)?;
-            let sha = sha_file(&zp).map_err(|e| e.to_string())?;
-            let r: Value = agent(30)
-                .post(&format!("{base}/v1/transfer/start"))
-                .set("Authorization", &format!("Bearer {tok}"))
-                .send_json(json!({"to": to, "car_id": car_id, "car_name": car_name, "size": size, "sha": sha}))
-                .map_err(err_of)?
-                .into_json()
-                .map_err(|e| e.to_string())?;
-            let id = r["id"].as_i64().ok_or("réponse invalide du serveur")?;
-            sid = Some(id);
-            if r["ready"].as_bool().unwrap_or(false) {
-                return Ok(()); // deja sur le serveur : simplement repropose
-            }
-            let mut off = r["offset"].as_u64().unwrap_or(0);
-            let mut f = std::fs::File::open(&zp).map_err(|e| e.to_string())?;
-            let mut buf = vec![0u8; CHUNK];
-            let mut tries = 0;
-            job_set(&k2, json!({"phase": "upload", "since": now_s()}));
-            while off < size {
-                if is_cancelled(&k2) {
+        // la voiture est preparee une seule fois, puis envoyee a chacun ; le serveur ne garde qu'un exemplaire
+        let mut ready: Option<(u64, String)> = None;
+        for (to, group, key) in &go {
+            let mut sid: Option<i64> = None;
+            let res = (|| -> Result<(), String> {
+                if tok.is_empty() {
+                    return Err("non connecté".into());
+                }
+                if is_cancelled(key) {
                     return Err(CANCEL.into());
                 }
-                use std::io::{Read as _, Seek, SeekFrom};
-                f.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
-                let n = f.read(&mut buf).map_err(|e| e.to_string())?;
-                // progression mise a jour pendant l'envoi du morceau (pas seulement a la fin)
-                let body = Counted { data: &buf[..n], pos: 0, key: &k2, base: off, total: size };
-                let res = agent(60)
-                    .post(&format!("{base}/v1/transfer/chunk?id={id}&offset={off}"))
-                    .set("Authorization", &format!("Bearer {tok}"))
-                    .set("Content-Type", "application/octet-stream")
-                    .set("Content-Length", &n.to_string())
-                    .send(body);
-                match res {
-                    Ok(r) => {
-                        let v: Value = r.into_json().map_err(|e| e.to_string())?;
-                        off = v["offset"].as_u64().ok_or("réponse invalide du serveur")?;
-                        tries = 0;
-                        if job_phase(&k2) != "upload" {
-                            job_set(&k2, json!({"phase": "upload", "since": now_s(), "pos": 0}));
-                        }
-                    }
-                    Err(ureq::Error::Status(429, r)) => {
-                        let v: Value = r.into_json().unwrap_or(Value::Null);
-                        if v["queued"].as_bool() != Some(true) {
-                            std::thread::sleep(Duration::from_secs(5));
-                            continue;
-                        }
-                        // serveur occupe : on attend notre tour sans compter d'erreur
-                        if job_phase(&k2) != "queue" {
-                            job_set(&k2, json!({"phase": "queue", "since": now_s()}));
-                        }
-                        job_set(&k2, json!({"pos": v["pos"].as_u64().unwrap_or(1)}));
-                        std::thread::sleep(Duration::from_secs(3));
-                        continue;
-                    }
-                    Err(ureq::Error::Status(409, r)) => {
-                        // le serveur indique ou reprendre
-                        let v: Value = r.into_json().unwrap_or(Value::Null);
-                        let m = v["error"].as_str().unwrap_or("");
-                        off = m.rsplit(' ').next().and_then(|x| x.parse().ok()).ok_or("envoi désynchronisé")?;
-                    }
-                    Err(e) => {
-                        if is_cancelled(&k2) {
-                            return Err(CANCEL.into());
-                        }
-                        tries += 1;
-                        if tries > 5 {
-                            return Err(err_of(e));
-                        }
-                        base = fallback(&st, &base);
-                        std::thread::sleep(Duration::from_secs(2 * tries));
-                    }
+                if ready.is_none() {
+                    job_set(key, json!({"phase": "zip", "since": now_s()}));
+                    let size = zip_car(&dir, &car_id, &zp, key, &root)?;
+                    ready = Some((size, sha_file(&zp).map_err(|e| e.to_string())?));
                 }
-                progress(&k2, off, size);
+                let (size, sha) = ready.clone().unwrap();
+                upload_car(&st, &tok, &mut base, &zp, size, &sha, to, *group, &car_id, &car_name, key, &mut sid)
+            })();
+            if matches!(&res, Err(m) if m == CANCEL) {
+                if let Some(id) = sid {
+                    let _ = agent(20).post(&format!("{base}/v1/transfer/cancel")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
+                }
             }
-            // annule pendant le dernier morceau ou la verification : l'envoi ne doit pas partir
-            let stop = || if is_cancelled(&k2) { Err(CANCEL.to_string()) } else { Ok(()) };
-            stop()?;
-            job_set(&k2, json!({"phase": "verify", "since": now_s()}));
-            agent(180)
-                .post(&format!("{base}/v1/transfer/finish"))
-                .set("Authorization", &format!("Bearer {tok}"))
-                .send_json(json!({"id": id}))
-                .map_err(err_of)?;
-            stop()
-        })();
+            finish(&root, key, res.map(|_| json!({})));
+        }
         let _ = std::fs::remove_file(&zp);
-        if matches!(&res, Err(m) if m == CANCEL) {
-            if let Some(id) = sid {
-                let _ = agent(20).post(&format!("{base}/v1/transfer/cancel")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
+    });
+    json!({"count": count})
+}
+#[allow(clippy::too_many_arguments)]
+fn upload_car(st: &Value, tok: &str, base: &mut String, zp: &Path, size: u64, sha: &str, to: &str, group: i64, car_id: &str, car_name: &str, key: &str, sid: &mut Option<i64>) -> Result<(), String> {
+    let r: Value = agent(30)
+        .post(&format!("{base}/v1/transfer/start"))
+        .set("Authorization", &format!("Bearer {tok}"))
+        .send_json(json!({"to": to, "car_id": car_id, "car_name": car_name, "size": size, "sha": sha, "group": group}))
+        .map_err(err_of)?
+        .into_json()
+        .map_err(|e| e.to_string())?;
+    let id = r["id"].as_i64().ok_or("réponse invalide du serveur")?;
+    *sid = Some(id);
+    if r["ready"].as_bool().unwrap_or(false) {
+        return Ok(()); // deja sur le serveur : simplement repropose
+    }
+    let mut off = r["offset"].as_u64().unwrap_or(0);
+    let mut f = std::fs::File::open(&zp).map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; CHUNK];
+    let mut tries = 0;
+    job_set(key, json!({"phase": "upload", "since": now_s()}));
+    while off < size {
+        if is_cancelled(key) {
+            return Err(CANCEL.into());
+        }
+        use std::io::{Read as _, Seek, SeekFrom};
+        f.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
+        let n = f.read(&mut buf).map_err(|e| e.to_string())?;
+        // progression mise a jour pendant l'envoi du morceau (pas seulement a la fin)
+        let body = Counted { data: &buf[..n], pos: 0, key: key, base: off, total: size };
+        let res = agent(60)
+            .post(&format!("{base}/v1/transfer/chunk?id={id}&offset={off}"))
+            .set("Authorization", &format!("Bearer {tok}"))
+            .set("Content-Type", "application/octet-stream")
+            .set("Content-Length", &n.to_string())
+            .send(body);
+        match res {
+            Ok(r) => {
+                let v: Value = r.into_json().map_err(|e| e.to_string())?;
+                off = v["offset"].as_u64().ok_or("réponse invalide du serveur")?;
+                tries = 0;
+                if job_phase(key) != "upload" {
+                    job_set(key, json!({"phase": "upload", "since": now_s(), "pos": 0}));
+                }
+            }
+            Err(ureq::Error::Status(429, r)) => {
+                let v: Value = r.into_json().unwrap_or(Value::Null);
+                if v["queued"].as_bool() != Some(true) {
+                    std::thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+                // serveur occupe : on attend notre tour sans compter d'erreur
+                if job_phase(key) != "queue" {
+                    job_set(key, json!({"phase": "queue", "since": now_s()}));
+                }
+                job_set(key, json!({"pos": v["pos"].as_u64().unwrap_or(1)}));
+                std::thread::sleep(Duration::from_secs(3));
+                continue;
+            }
+            Err(ureq::Error::Status(409, r)) => {
+                // le serveur indique ou reprendre
+                let v: Value = r.into_json().unwrap_or(Value::Null);
+                let m = v["error"].as_str().unwrap_or("");
+                off = m.rsplit(' ').next().and_then(|x| x.parse().ok()).ok_or("envoi désynchronisé")?;
+            }
+            Err(e) => {
+                if is_cancelled(key) {
+                    return Err(CANCEL.into());
+                }
+                tries += 1;
+                if tries > 5 {
+                    return Err(err_of(e));
+                }
+                *base = fallback(st, base);
+                std::thread::sleep(Duration::from_secs(2 * tries));
             }
         }
-        finish(&root, &k2, res.map(|_| json!({})));
-    });
-    json!({"key": key})
+        progress(key, off, size);
+    }
+    // annule pendant le dernier morceau ou la verification : l'envoi ne doit pas partir
+    let stop = || if is_cancelled(key) { Err(CANCEL.to_string()) } else { Ok(()) };
+    stop()?;
+    job_set(key, json!({"phase": "verify", "since": now_s()}));
+    agent(180)
+        .post(&format!("{base}/v1/transfer/finish"))
+        .set("Authorization", &format!("Bearer {tok}"))
+        .send_json(json!({"id": id}))
+        .map_err(err_of)?;
+    stop()
 }
 
-/// Verifie le zip avant installation : un seul dossier <id>/, chemins propres, fichiers de voiture uniquement.
-fn check_zip(path: &Path, car_id: &str) -> Result<(), String> {
+/// Verifie le zip avant installation : un seul dossier <id>/, chemins propres.
+/// Rend le nombre de fichiers qui ne servent pas a une voiture (sauvegardes d'editeur, programmes...) : ils sont retires, le reste est garde.
+fn check_zip(path: &Path, car_id: &str) -> Result<usize, String> {
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut z = zip::ZipArchive::new(f).map_err(|_| "fichier reçu illisible".to_string())?;
     if z.len() > 20000 {
         return Err("archive suspecte (trop de fichiers)".into());
     }
     let mut total: u64 = 0;
+    let (mut extra, mut kept) = (0, 0);
     for i in 0..z.len() {
         let e = z.by_index(i).map_err(|e| e.to_string())?;
         let Some(p) = e.enclosed_name() else { return Err("chemin interdit dans l'archive".into()) };
@@ -1077,12 +1106,40 @@ fn check_zip(path: &Path, car_id: &str) -> Result<(), String> {
             continue;
         }
         if !ext_ok(&p) {
-            return Err(format!("fichier non autorisé dans l'archive : {}", p.display()));
+            extra += 1;
+            continue;
         }
+        kept += 1;
         total += e.size();
         if total > 4 * MAX_ZIP {
             return Err("archive suspecte (trop grosse une fois décompressée)".into());
         }
+    }
+    if kept == 0 {
+        return Err("l'archive ne contient aucun fichier de voiture".into());
+    }
+    Ok(extra)
+}
+/// Reecrit le zip sans les fichiers qui n'ont rien a faire dans une voiture (copie directe, sans recompresser).
+fn strip_zip(path: &Path) -> Result<(), String> {
+    let e = |x: std::io::Error| x.to_string();
+    let mut z = zip::ZipArchive::new(std::fs::File::open(path).map_err(e)?).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("tmp");
+    let res = (|| -> Result<(), String> {
+        let mut w = zip::ZipWriter::new(std::io::BufWriter::new(std::fs::File::create(&tmp).map_err(e)?));
+        for i in 0..z.len() {
+            let f = z.by_index_raw(i).map_err(|e| e.to_string())?;
+            if f.is_dir() || f.enclosed_name().map_or(true, |p| !ext_ok(&p)) {
+                continue;
+            }
+            w.raw_copy_file(f).map_err(|e| e.to_string())?;
+        }
+        std::io::Write::flush(&mut w.finish().map_err(|e| e.to_string())?).map_err(e)
+    })();
+    drop(z);
+    if let Err(m) = res.and_then(|_| std::fs::rename(&tmp, path).map_err(e)) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(m);
     }
     Ok(())
 }
@@ -1099,6 +1156,9 @@ fn extract(path: &Path, dest_cars: &Path) -> Result<(), String> {
         }
         if e.is_dir() {
             std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+            continue;
+        }
+        if !ext_ok(&out) {
             continue;
         }
         if let Some(parent) = out.parent() {
@@ -1219,7 +1279,9 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
             if sha_file(&zp).map_err(|e| e.to_string())? != sha {
                 return Err("fichier reçu abîmé : redemande l'envoi".into());
             }
-            check_zip(&zp, &car_id)?;
+            if check_zip(&zp, &car_id)? > 0 {
+                strip_zip(&zp)?;
+            }
             if matches!(dest, Dest::Ask) {
                 // l'app demande ou la mettre ; le zip attend dans le dossier temporaire
                 std::fs::rename(&zp, ready_zip(id)).or_else(|_| std::fs::copy(&zp, ready_zip(id)).map(|_| ())).map_err(|e| e.to_string())?;
@@ -1357,6 +1419,33 @@ pub fn place_received(root: &Path, ac: &Path, key: &str, folder: Option<PathBuf>
 #[cfg(test)]
 mod zip_tests {
     use super::*;
+    #[test]
+    fn fichier_inconnu_ne_bloque_pas() {
+        use std::io::Write;
+        let t = std::env::temp_dir().join(format!("actz2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(&t).unwrap();
+        let mk = |names: &[&str]| {
+            let p = t.join("a.zip");
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+            for n in names {
+                w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+                w.write_all(n.as_bytes()).unwrap();
+            }
+            w.finish().unwrap();
+            p
+        };
+        let p = mk(&["r5/data/cameras.ini", "r5/data/cameras.ini.candidate", "r5/x.exe", "r5/r5.kn5"]);
+        assert_eq!(check_zip(&p, "r5").unwrap(), 2);
+        strip_zip(&p).unwrap();
+        assert_eq!(check_zip(&p, "r5").unwrap(), 0);
+        extract(&p, &t.join("cars")).unwrap();
+        let d = t.join("cars").join("r5");
+        assert_eq!(std::fs::read_to_string(d.join("data").join("cameras.ini")).unwrap(), "r5/data/cameras.ini");
+        assert!(!d.join("x.exe").exists() && !d.join("data").join("cameras.ini.candidate").exists() && d.join("r5.kn5").exists());
+        assert!(check_zip(&mk(&["r5/a.exe"]), "r5").is_err() && check_zip(&mk(&["autre/a.ini"]), "r5").is_err());
+        let _ = std::fs::remove_dir_all(&t);
+    }
     #[test]
     fn sends_original_not_tuned() {
         let t = std::env::temp_dir().join(format!("actz-{}", std::process::id()));

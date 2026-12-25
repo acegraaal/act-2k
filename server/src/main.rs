@@ -294,6 +294,11 @@ fn open_db(path: &PathBuf) -> rusqlite::Result<Connection> {
         CREATE INDEX IF NOT EXISTS gm_user ON gmembers(user);
         CREATE INDEX IF NOT EXISTS sess_user ON sessions(user);",
     )?;
+    // 1.12.0 : voiture envoyee a un groupe
+    let cols: Vec<String> = c.prepare("PRAGMA table_info(transfers)")?.query_map([], |r| r.get::<_, String>(1))?.filter_map(|x| x.ok()).collect();
+    if !cols.iter().any(|x| x == "grp") {
+        c.execute_batch("ALTER TABLE transfers ADD COLUMN grp INTEGER NOT NULL DEFAULT 0;")?;
+    }
     // 1.11.0 : rapports de bug (le fichier est dans reports/<id>.zip)
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS reports(
@@ -546,7 +551,8 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
                 return bad(422, "fichier abîmé pendant l'envoi : recommence");
             }
             let t = now();
-            c.execute("UPDATE transfers SET status='ready', expires=?2, updated=?3 WHERE id=?1 AND status='uploading'", params![tid, t + 86400, t]).map_err(db_err)?;
+            c.execute("UPDATE transfers SET status='ready', expires=?2, updated=?3 WHERE id=?1 AND status='uploading'", params![tid, t + READY_KEEP, t]).map_err(db_err)?;
+            announce(&c, tid)?;
         }
         app.slots.lock().unwrap_or_else(|p| p.into_inner()).release(tid);
         bump(app, &[row.2]);
@@ -1015,7 +1021,7 @@ fn authed(app: &App, c: &Connection, me: i64, method: &Method, path: &str, b: &V
             let shared = kind == "preset" || kind == "server";
             let sent_last_min: i64 = c
                 .query_row(
-                    if shared { "SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2 AND kind IN ('preset','server')" } else { "SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2 AND kind NOT IN ('preset','server')" },
+                    if shared { "SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2 AND kind IN ('preset','server','car')" } else { "SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2 AND kind NOT IN ('preset','server','car')" },
                     params![me, now() - 60],
                     |r| r.get(0),
                 )
@@ -1151,7 +1157,22 @@ fn disk(dir: &PathBuf) -> (i64, i64) {
     ((st.f_bavail as i64) * (st.f_frsize as i64), (st.f_blocks as i64) * (st.f_frsize as i64))
 }
 fn used_by_transfers(app: &App) -> i64 {
-    std::fs::read_dir(tdir(app)).map(|rd| rd.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len() as i64).sum()).unwrap_or(0)
+    // un meme fichier envoye a plusieurs personnes n'occupe le disque qu'une fois (lien physique)
+    let mut seen = std::collections::HashSet::new();
+    let Ok(rd) = std::fs::read_dir(tdir(app)) else { return 0 };
+    rd.flatten()
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                seen.insert(m.ino())
+            }
+            #[cfg(not(unix))]
+            seen.insert(m.len())
+        })
+        .map(|m| m.len() as i64)
+        .sum()
 }
 /// Etat du stockage : l'envoi de voitures se met en pause tout seul si le disque se remplit.
 fn storage(app: &App, c: &Connection) -> Value {
@@ -1177,9 +1198,30 @@ fn transfer_json(c: &Connection, me: i64, row: (i64, i64, i64, String, String, i
     let have = std::fs::metadata(tfile(app, id)).map(|m| m.len() as i64).unwrap_or(0);
     // place dans la file d'attente du serveur (0 = en cours ou pas concerne)
     let queue = app.slots.lock().unwrap_or_else(|p| p.into_inner()).waiting.iter().position(|(x, _)| *x == id).map(|p| p + 1).unwrap_or(0);
-    Ok(json!({"id": id, "from": user_name(c, snd)?, "to": user_name(c, rcp)?, "mine": snd == me, "car_id": car_id, "car_name": car_name,
+    let grp: i64 = c.query_row("SELECT grp FROM transfers WHERE id=?1", [id], |r| r.get(0)).unwrap_or(0);
+    Ok(json!({"id": id, "group": grp, "from": user_name(c, snd)?, "to": user_name(c, rcp)?, "mine": snd == me, "car_id": car_id, "car_name": car_name,
               "size": size, "sha": sha, "status": status, "created": created, "expires": expires, "uploaded": have, "queue": queue}))
 }
+/// Une voiture prete a etre telechargee laisse une trace dans la discussion (ou dans le groupe, une seule fois).
+fn announce(c: &Connection, id: i64) -> R<()> {
+    let r = transfer_row(c, id)?;
+    let g: i64 = c.query_row("SELECT grp FROM transfers WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)?;
+    let t = now();
+    if g > 0 {
+        let body = json!({"sha": r.6, "car_id": r.3, "car_name": r.4, "size": r.5}).to_string();
+        let have: i64 = c.query_row("SELECT COUNT(*) FROM gmessages WHERE grp=?1 AND sender=?2 AND kind='car' AND body=?3 AND created>?4", params![g, r.1, body, t - 3600], |r| r.get(0)).map_err(db_err)?;
+        if have == 0 {
+            c.execute("INSERT INTO gmessages(grp,sender,kind,body,created) VALUES(?1,?2,'car',?3,?4)", params![g, r.1, body, t]).map_err(db_err)?;
+            c.execute("UPDATE gmembers SET last_read=?3 WHERE grp=?1 AND user=?2", params![g, r.1, c.last_insert_rowid()]).map_err(db_err)?;
+        }
+        return Ok(());
+    }
+    let body = json!({"transfer": id, "car_id": r.3, "car_name": r.4, "size": r.5}).to_string();
+    c.execute("INSERT INTO messages(sender,recipient,kind,body,created) VALUES(?1,?2,'car',?3,?4)", params![r.1, r.2, body, t]).map_err(db_err)?;
+    Ok(())
+}
+/// Une voiture prete attend 3 jours : un pote absent un soir ne la perd pas.
+const READY_KEEP: i64 = 3 * 86400;
 type TRow = (i64, i64, i64, String, String, i64, String, String, i64, i64);
 fn transfer_row(c: &Connection, id: i64) -> R<TRow> {
     c.query_row("SELECT id,sender,recipient,car_id,car_name,size,sha,status,created,expires FROM transfers WHERE id=?1", [id], |r| {
@@ -1214,7 +1256,14 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
                 }
             }
             let other = user_id(c, s(b, "to"))?;
-            if !are_friends(c, me, other)? {
+            // dans un groupe, on peut envoyer a tous ses membres, meme s'ils ne sont pas amis entre eux
+            let grp = b.get("group").and_then(|v| v.as_i64()).unwrap_or(0);
+            if grp > 0 {
+                gate(c, me, "groups")?;
+                if member_status(c, grp, me)?.as_deref() != Some("member") || member_status(c, grp, other)?.as_deref() != Some("member") || other == me {
+                    return bad(403, "ce joueur n'est pas dans ce groupe");
+                }
+            } else if !are_friends(c, me, other)? {
                 return bad(403, "tu ne peux envoyer qu'à tes amis");
             }
             let (car_id, car_name) = (clean_text(s(b, "car_id"), 120), clean_text(s(b, "car_name"), 120));
@@ -1229,8 +1278,8 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
             // meme fichier deja sur le serveur pour ce pote : on le repropose sans le renvoyer
             let same: Option<(i64, String)> = c
                 .query_row(
-                    "SELECT id, status FROM transfers WHERE sender=?1 AND recipient=?2 AND sha=?3 AND status IN ('uploading','ready','refused','accepted') ORDER BY id DESC LIMIT 1",
-                    params![me, other, sha],
+                    "SELECT id, status FROM transfers WHERE sender=?1 AND recipient=?2 AND sha=?3 AND grp=?4 AND status IN ('uploading','ready','refused','accepted') ORDER BY id DESC LIMIT 1",
+                    params![me, other, sha, grp],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()
@@ -1240,10 +1289,32 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
                 if have >= 0 {
                     let t = now();
                     if st != "uploading" {
-                        c.execute("UPDATE transfers SET status='ready', created=?2, expires=?3, updated=?2 WHERE id=?1", params![id, t, t + 86400]).map_err(db_err)?;
+                        c.execute("UPDATE transfers SET status='ready', created=?2, expires=?3, updated=?2 WHERE id=?1", params![id, t, t + READY_KEEP]).map_err(db_err)?;
                     }
                     return Ok(json!({"id": id, "offset": have, "ready": st != "uploading", "again": st != "uploading"}));
                 }
+            }
+            let name = if car_name.is_empty() { car_id.clone() } else { car_name };
+            // ce fichier est deja la, envoye par moi a quelqu'un d'autre : inutile de le renvoyer
+            let twin: Option<i64> = c
+                .query_row("SELECT id FROM transfers WHERE sender=?1 AND sha=?2 AND size=?3 AND status IN ('ready','refused','accepted') ORDER BY id DESC LIMIT 1", params![me, sha, size], |r| r.get(0))
+                .optional()
+                .map_err(db_err)?;
+            if let Some(o) = twin.filter(|o| std::fs::metadata(tfile(app, *o)).map_or(false, |m| m.len() as i64 == size) && setting(c, "transfers_enabled", 1) == 1) {
+                let t = now();
+                c.execute(
+                    "INSERT INTO transfers(sender,recipient,car_id,car_name,size,sha,status,created,expires,updated,grp) VALUES(?1,?2,?3,?4,?5,?6,'uploading',?7,?8,?7,?9)",
+                    params![me, other, car_id, name, size, sha, t, t + READY_KEEP, grp],
+                )
+                .map_err(db_err)?;
+                let id = c.last_insert_rowid();
+                let _ = std::fs::remove_file(tfile(app, id));
+                if std::fs::hard_link(tfile(app, o), tfile(app, id)).is_ok() {
+                    c.execute("UPDATE transfers SET status='ready' WHERE id=?1", [id]).map_err(db_err)?;
+                    announce(c, id)?;
+                    return Ok(json!({"id": id, "offset": size, "ready": true}));
+                }
+                c.execute("DELETE FROM transfers WHERE id=?1", [id]).map_err(db_err)?;
             }
             let stg = storage(app, c);
             if !stg["available"].as_bool().unwrap_or(false) {
@@ -1254,13 +1325,13 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
                 return bad(507, "pas assez de place sur le serveur pour cette voiture : réessaie plus tard");
             }
             let active: i64 = c.query_row("SELECT COUNT(*) FROM transfers WHERE sender=?1 AND status IN ('uploading','ready','accepted')", [me], |r| r.get(0)).map_err(db_err)?;
-            if active >= 5 {
-                return bad(429, "5 envois en attente maximum : attends que tes potes répondent");
+            if active >= 40 {
+                return bad(429, "40 envois en attente maximum : attends que tes potes répondent");
             }
             let t = now();
             c.execute(
-                "INSERT INTO transfers(sender,recipient,car_id,car_name,size,sha,status,created,expires,updated) VALUES(?1,?2,?3,?4,?5,?6,'uploading',?7,?8,?7)",
-                params![me, other, car_id, if car_name.is_empty() { car_id.clone() } else { car_name }, size, sha, t, t + 6 * 3600],
+                "INSERT INTO transfers(sender,recipient,car_id,car_name,size,sha,status,created,expires,updated,grp) VALUES(?1,?2,?3,?4,?5,?6,'uploading',?7,?8,?7,?9)",
+                params![me, other, car_id, name, size, sha, t, t + 6 * 3600, grp],
             )
             .map_err(db_err)?;
             let id = c.last_insert_rowid();
@@ -1268,32 +1339,11 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
             std::fs::write(tfile(app, id), b"").map_err(|_| (500, "erreur interne du serveur".to_string()))?;
             Ok(json!({"id": id, "offset": 0, "ready": false}))
         }
-        "/v1/transfer/finish" => {
-            let row = transfer_row(c, tid)?;
-            if row.1 != me || row.7 != "uploading" {
-                return bad(404, "envoi introuvable");
-            }
-            let f = tfile(app, tid);
-            let have = std::fs::metadata(&f).map(|m| m.len() as i64).unwrap_or(0);
-            if have != row.5 {
-                return bad(409, "fichier incomplet");
-            }
-            let mut h = Sha256::new();
-            let mut fh = std::fs::File::open(&f).map_err(|_| (500, "erreur interne du serveur".to_string()))?;
-            std::io::copy(&mut fh, &mut h).map_err(|_| (500, "erreur interne du serveur".to_string()))?;
-            if hex::encode(h.finalize()) != row.6 {
-                delete_transfer(app, c, tid, "failed");
-                return bad(422, "fichier abîmé pendant l'envoi : recommence");
-            }
-            let t = now();
-            c.execute("UPDATE transfers SET status='ready', expires=?2, updated=?3 WHERE id=?1", params![tid, t + 86400, t]).map_err(db_err)?;
-            Ok(json!({"ok": true}))
-        }
         "/v1/transfers" => {
             let mut st = c
                 .prepare(
                     "SELECT id,sender,recipient,car_id,car_name,size,sha,status,created,expires FROM transfers
-                     WHERE (sender=?1 OR recipient=?1) AND status IN ('uploading','ready','refused','accepted','done') AND updated > ?2 ORDER BY id DESC LIMIT 50",
+                     WHERE (sender=?1 OR recipient=?1) AND status IN ('uploading','ready','refused','accepted','done','cancelled','expired') AND updated > ?2 ORDER BY id DESC LIMIT 200",
                 )
                 .map_err(db_err)?;
             let rows: Vec<TRow> = st
@@ -1313,7 +1363,7 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
             let t = now();
             match path {
                 "/v1/transfer/accept" if row.2 == me && matches!(row.7.as_str(), "ready" | "refused" | "accepted") => {
-                    c.execute("UPDATE transfers SET status='accepted', expires=?2, updated=?3 WHERE id=?1", params![tid, t + 86400, t]).map_err(db_err)?;
+                    c.execute("UPDATE transfers SET status='accepted', expires=?2, updated=?3 WHERE id=?1", params![tid, t + READY_KEEP, t]).map_err(db_err)?;
                 }
                 "/v1/transfer/refuse" if row.2 == me && matches!(row.7.as_str(), "ready" | "accepted") => {
                     c.execute("UPDATE transfers SET status='refused', expires=?2, updated=?3 WHERE id=?1", params![tid, t + 3600, t]).map_err(db_err)?;
@@ -1339,6 +1389,10 @@ fn preview(kind: &str, body: &str) -> String {
         let name = serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("name").and_then(|n| n.as_str()).map(|n| n.to_string())).unwrap_or_default();
         return format!("Serveur « {name} »");
     }
+    if kind == "car" {
+        let name = serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("car_name").and_then(|n| n.as_str()).map(|n| n.to_string())).unwrap_or_default();
+        return format!("Voiture « {name} »");
+    }
     if kind == "askcol" {
         return "Demande à voir la liste de voitures".into();
     }
@@ -1359,13 +1413,13 @@ fn object_body(b: &Value, key: &str, max: usize) -> R<String> {
     Ok(txt)
 }
 fn msg_content(kind: &str, body: String) -> Value {
-    if kind == "preset" || kind == "server" { serde_json::from_str::<Value>(&body).unwrap_or(Value::Null) } else { Value::String(body) }
+    if kind == "preset" || kind == "server" || kind == "car" { serde_json::from_str::<Value>(&body).unwrap_or(Value::Null) } else { Value::String(body) }
 }
 
 fn friends_json(c: &Connection, me: i64) -> R<Value> {
     let mut st = c
         .prepare(
-            "SELECT u.id, u.name, f.status, f.by_user, u.last_seen, (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=?1 AND m.seen=0) + (SELECT COUNT(*) FROM transfers t WHERE t.sender=u.id AND t.recipient=?1 AND t.status='ready') + (SELECT COUNT(*) FROM proposals p WHERE p.sender=?1 AND p.recipient=u.id AND p.status='requested')
+            "SELECT u.id, u.name, f.status, f.by_user, u.last_seen, (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id AND m.recipient=?1 AND m.seen=0) + (SELECT COUNT(*) FROM proposals p WHERE p.sender=?1 AND p.recipient=u.id AND p.status='requested')
              FROM friends f JOIN users u ON u.id = CASE WHEN f.a=?1 THEN f.b ELSE f.a END
              WHERE (f.a=?1 OR f.b=?1) ORDER BY u.name COLLATE NOCASE",
         )
@@ -1761,7 +1815,7 @@ fn groups_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
                 _ => return bad(400, "type de message inconnu"),
             };
             let shared = kind == "preset" || kind == "server";
-            let filt = if shared { "kind IN ('preset','server')" } else { "kind NOT IN ('preset','server')" };
+            let filt = if shared { "kind IN ('preset','server','car')" } else { "kind NOT IN ('preset','server','car')" };
             let n: i64 = c
                 .query_row(
                     &format!("SELECT (SELECT COUNT(*) FROM messages WHERE sender=?1 AND created>?2 AND {filt}) + (SELECT COUNT(*) FROM gmessages WHERE sender=?1 AND created>?2 AND {filt})"),

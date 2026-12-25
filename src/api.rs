@@ -398,6 +398,7 @@ impl Service {
         names.sort_by_key(|n| n.to_lowercase());
         let o = head.as_object_mut().unwrap();
         o.insert("unreadable".into(), json!(false));
+        o.insert("fp".into(), json!(crate::core::fingerprint(&base)));
         o.insert("source".into(), json!(source));
         o.insert("groups".into(), Value::Array(groups));
         o.insert("edits".into(), edits.to_json());
@@ -772,7 +773,7 @@ impl Service {
         for n in self.store.list_presets() {
             match self.store.load_preset_data(&n) {
                 Ok(d) => out.push(json!({"name": n, "created": d["created"], "source": d["source_car"], "count": d["ops"].as_array().map(|a| a.len()).unwrap_or(0),
-                    "mode": d["mode"], "description": d["description"], "source_name": d["source_name"], "result_md5": d["result_md5"],
+                    "mode": d["mode"], "description": d["description"], "source_name": d["source_name"], "fp": d["fingerprint"], "same": preset_key(&d), "result_md5": d["result_md5"],
                     "exact": !d["exact"].is_null(), "acd": d["acd"].as_str().map(|a| !a.is_empty()).unwrap_or(false)})),
                 Err(_) => out.push(json!({"name": n, "created": "", "source": "", "count": 0, "mode": "relative", "description": "(fichier illisible)"})),
             }
@@ -848,7 +849,7 @@ impl Service {
                 "my_orig": code_of_md5(&original_acd_md5(&self.cars[i])), "their_orig": code_of_md5(data["orig_md5"].as_str().unwrap_or("")),
                 "warnings": warnings(&base, &new)?}));
         }
-        if has_exact && same_car && same_ver && level == "normal" {
+        if has_exact && same_ver && level == "normal" {
             let new = sanitize_edits(&data["exact"])?;
             return Ok(json!({"edits": new.to_json(), "changes": changes_json(&describe_changes(&base, &new)?), "skipped": [], "mode": data["mode"],
                 "compat": {"level": "ok", "msg": ""}, "blocked": false, "exact": true, "code": rcode, "warnings": warnings(&base, &new)?}));
@@ -896,6 +897,25 @@ impl Service {
         Ok(json!({"presets": self.presets_detail()}))
     }
 
+    pub fn api_preset_rename(&mut self, b: &Value) -> AR {
+        let (old, new) = (s(b, "name"), s(b, "to").trim().to_string());
+        if new.is_empty() {
+            return Err("donne un nom au preset".into());
+        }
+        let mut d = self.store.load_preset_data(&old)?;
+        d["name"] = json!(new);
+        // changer seulement les majuscules vise le meme fichier sous Windows
+        let same = old.to_lowercase() == new.to_lowercase();
+        if same {
+            self.store.delete_preset(&old); // sinon Windows garde l'ancienne ecriture du nom
+        }
+        let saved = self.store.save_preset_data(&d, same)?;
+        if !same {
+            self.store.delete_preset(&old);
+        }
+        Ok(json!({"presets": self.presets_detail(), "saved": saved}))
+    }
+
     pub fn api_preset_export(&mut self, b: &Value) -> AR {
         let names: Vec<String> = match b.get("names") {
             Some(Value::Array(a)) if !a.is_empty() => a.iter().map(py_str).collect(),
@@ -932,11 +952,32 @@ impl Service {
     pub fn api_preset_import(&mut self, b: &Value) -> AR {
         let items = parse_shared(&s(b, "text")).map_err(ApiError)?;
         let mut names = vec![];
+        let mut known = 0;
         for it in &items {
-            names.push(self.store.save_preset_data(it, false).map_err(ApiError)?);
+            // deja range a l'identique : pas de copie « 2 », « 3 »…
+            let k = preset_key(it);
+            let same = self.store.list_presets().into_iter().find(|n| self.store.load_preset_data(n).map_or(false, |d| preset_key(&d) == k));
+            match same {
+                Some(n) => {
+                    known += 1;
+                    names.push(n);
+                }
+                None => names.push(self.store.save_preset_data(it, false).map_err(ApiError)?),
+            }
         }
-        Ok(json!({"imported": names, "presets": self.presets_detail()}))
+        Ok(json!({"imported": names, "known": known, "presets": self.presets_detail()}))
     }
+}
+
+/// Empreinte du contenu d'un preset : ni son nom ni sa date ne comptent
+fn preset_key(d: &Value) -> String {
+    let mut d = d.clone();
+    if let Some(o) = d.as_object_mut() {
+        for k in ["name", "created", "description"] {
+            o.remove(k);
+        }
+    }
+    sha1_smol::Sha1::from(serde_json::to_vec(&d).unwrap_or_default()).digest().to_string()
 }
 
 fn truthy_v(v: &Value) -> bool {

@@ -81,11 +81,11 @@ void main(){
 const VS_F = `#version 300 es
 layout(location=0) in vec2 p; uniform mat4 uVP; uniform float uY0; out vec3 w; void main(){ w=vec3(p.x*13.,uY0,p.y*13.); gl_Position=uVP*vec4(w,1.); }`;
 const FS_F = `#version 300 es
-precision highp float; in vec3 w; out vec4 o; uniform vec4 uBox; uniform vec3 uLi,uEye; uniform float uOn,uMove,uLift,uX;
+precision highp float; in vec3 w; out vec4 o; uniform vec4 uBox; uniform vec3 uLi,uEye; uniform float uOn,uMove,uLift;
 void main(){ float r=length(w.xz); vec2 q=abs(w.xz-uBox.xy)-uBox.zw+.22; float ds=length(max(q,0.))+min(max(q.x,q.y),0.); float sh=mix(1.,.16+.12*uLift,smoothstep(.34+uLift*.5,-.16,ds))*mix(1.,.72,smoothstep(1.5,0.,ds));
   float lit=(.05*uLi.x*exp(-r*r*.06)+.03*(uLi.y*exp(-pow(w.x-2.3,2.)*.5)+uLi.z*exp(-pow(w.x+2.3,2.)*.5))*exp(-r*r*.03)+.012*uOn);
   float ln=0.; if(uMove>.001){ float z=fract((w.z+uMove)*.25); ln=smoothstep(.03,.0,abs(abs(w.x)-1.75))*smoothstep(.5,.48,z)*.18; }
-  vec3 c=vec3(.93,.97,1.)*lit*sh+vec3(.8,.88,1.)*ln*exp(-r*.25); c+=uX*vec3(.55,.64,.76)*.06*exp(-r*.22)*sh; float a=mix(.78,1.,smoothstep(1.5,7.,r)); c=c*.55; c=pow(c/(c+.6)*1.5,vec3(1./2.2)); c=mix(c,vec3(.034,.039,.047),smoothstep(3.2,10.5,r)); o=vec4(c*a,a); }`;
+  vec3 c=vec3(.93,.97,1.)*lit*sh+vec3(.8,.88,1.)*ln*exp(-r*.25); float a=mix(.78,1.,smoothstep(1.5,7.,r)); c=c*.55; c=pow(c/(c+.6)*1.5,vec3(1./2.2)); c=mix(c,vec3(.034,.039,.047),smoothstep(3.2,10.5,r)); o=vec4(c*a,a); }`;
 /* cuisson : la carrosserie est dessinee a plat dans sa texture, et chaque decalcomanie y est projetee depuis la 3D */
 const VS_B = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 t; uniform vec2 uO; out vec3 wp,wn; void main(){ wp=p; wn=n; gl_Position=vec4((t+uO)*2.-1.,0.,1.); }`;
@@ -97,21 +97,42 @@ const VS_Q = `#version 300 es
 layout(location=0) in vec2 p; out vec2 q; void main(){ q=p*.5+.5; gl_Position=vec4(p,0.,1.); }`;
 const FS_Q = `#version 300 es
 precision highp float; in vec2 q; out vec4 o; uniform sampler2D tI; uniform vec4 uMul; void main(){ o=textureLod(tI,q,0.)*uMul; }`;
-const VS_S = `#version 300 es
-layout(location=0) in vec4 p; uniform mat4 uVP; uniform float uT,uPx; out float a; void main(){ vec3 w=vec3(p.x+sin(uT*.5+p.w*9.)*.15,mod(p.y-uT*(.32+p.w*.2),4.2)-.02,p.z+cos(uT*.4+p.w*7.)*.12); gl_Position=uVP*vec4(w,1.); gl_PointSize=clamp(uPx*(.012+.012*p.w)/gl_Position.w,1.,9.); a=smoothstep(0.,.3,w.y)*.75; }`;
-const FS_S = `#version 300 es
-precision mediump float; in float a; out vec4 o; void main(){ float d=length(gl_PointCoord-.5); float k=smoothstep(.5,.1,d)*a; o=vec4(vec3(k),k); }`;
+/* reglages en cours : valeur et ecart avec l'origine */
+function carFields() {
+  const fields = (S.cur.groups || []).flatMap(g => g.fields), F = (k, ax) => fields.find(f => f.key.toUpperCase() === k && f.sec.toUpperCase().startsWith(ax)), val = f => f ? nm(getIni(f.file, f.sec, f.key) ?? f.base) : null, dv = f => f ? (val(f) ?? 0) - (nm(f.base) ?? 0) : 0;
+  return { F, val, dv };
+}
+/* hauteur, carrossage, pincement et pneus de la voiture ouverte, appliques au modele */
+function poseOf(e) {
+  const { F, val, dv } = carFields(), cmp = S.cur.compounds || { list: [] }, cIdx = () => { const v = cmp.file ? nm(getIni(cmp.file, "COMPOUND_DEFAULT", "INDEX") ?? cmp.index) : null; return v ?? 0; }, c0 = cmp.list[nm(cmp.index) ?? 0] || cmp.list[0];
+  const P = e.pose, c = cmp.list[cIdx()] || c0, rat = (f, ax, k) => { const f_ = F(f, ax), a = f_ && nm(f_.base) ? val(f_) / nm(f_.base) : 1; return a * (c && c0 && c0[k] && c[k] ? c[k] / c0[k] : 1); }, cl = (v, a, b) => Math.max(a, Math.min(b, v || 0));
+    P.f = cl(dv(F("ROD_LENGTH", "FRONT")), -.12, .15); P.r = cl(dv(F("ROD_LENGTH", "REAR")), -.12, .15); P.cf = cl(dv(F("STATIC_CAMBER", "FRONT")), -12, 12); P.cr = cl(dv(F("STATIC_CAMBER", "REAR")), -12, 12); P.tf = cl(dv(F("TOE_OUT", "FRONT")) * 4, -.2, .2); P.tr = cl(dv(F("TOE_OUT", "REAR")) * 4, -.2, .2);
+    P.kf = cl(rat("RADIUS", "FRONT", "fr"), .8, 1.3); P.kr = cl(rat("RADIUS", "REAR", "rr"), .8, 1.3); P.wf = cl(rat("WIDTH", "FRONT", "fw"), .6, 1.6); P.wr = cl(rat("WIDTH", "REAR", "rw"), .6, 1.6); const R = e.y0 !== undefined && e.m?.pivots.lf ? e.m.pivots.lf[1] - e.y0 : .32; P.f += R * (P.kf - 1); P.r += R * (P.kr - 1);
+}
 
+/* decors qui ont un sens : ils pointent vers l'avant des deux cotes */
+const SYM = ["side", "diag", "fade", "sill", "check"], FREE = d => d.type !== "stripes" && d.type !== "sill";
+/* styles tout prets : couleurs, jantes et decors, a modifier ensuite */
+const STYLES = [
+  { n: "Bandes blanches", c: "#1f3f73", r: "#c9ccd1", d: [["stripes", "#f1f2f4"]] },
+  { n: "Noir et bronze", c: "#17191c", r: "#8d6b3c", f: "matte", d: [] },
+  { n: "Rallye", c: "#e9eaec", r: "#e9eaec", d: [["diag", "#b3262b"], ["sill", "#1b1e22"]] },
+  { n: "Damier", c: "#d8b13a", r: "#17191c", d: [["check", "#15171a"]] },
+  { n: "Dégradé", c: "#c3c8ce", r: "#2c3036", f: "metal", d: [["fade", "#12315e"]] },
+  { n: "Course", c: "#a81f26", r: "#d5d8dc", d: [["side", "#f1f2f4"], ["num", "#f1f2f4", { text: "7" }]] },
+  { n: "Vert anglais", c: "#1d3b2c", r: "#b08d4a", f: "metal", d: [["stripes", "#d9c48a", { size: .42 }]] },
+  { n: "Titane", c: "#565b61", r: "#17191c", f: "satin", d: [["sill", "#c9662a"], ["side", "#c9662a"]] },
+];
 class Studio3D {
-  constructor(cv) {
-    const gl = this.gl = cv.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" }); this.cv = cv;
+  /* share : une deuxieme voiture dans la meme image (test 400 m) */
+  constructor(cv, share) {
+    const gl = this.gl = share ? share.gl : cv.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" }); this.cv = cv;
     if (!gl) throw new Error("La 3D n'est pas disponible sur ce PC (WebGL 2).");
     this.xt = { s3: gl.getExtension("WEBGL_compressed_texture_s3tc"), bp: gl.getExtension("EXT_texture_compression_bptc"), rg: gl.getExtension("EXT_texture_compression_rgtc"), an: gl.getExtension("EXT_texture_filter_anisotropic") };
     const prog = (v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error("3D : " + gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.linkProgram(p); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u }; };
-    this.pg = { car: prog(VS, FS), floor: prog(VS_F, FS_F), bake: prog(VS_B, FS_B), quad: prog(VS_Q, FS_Q), snow: prog(VS_S, FS_S) };
+    this.prog = prog; this.pg = share ? share.pg : { car: prog(VS, FS), floor: prog(VS_F, FS_F), bake: prog(VS_B, FS_B), quad: prog(VS_Q, FS_Q) };
     const qb = gl.createBuffer(); this.quad = gl.createVertexArray(); gl.bindVertexArray(this.quad); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const sn = new Float32Array(420 * 4); for (let i = 0; i < 420; i++) sn.set([(Math.random() - .5) * 13, Math.random() * 4.2, (Math.random() - .5) * 13, Math.random()], i * 4);
-    this.snow = gl.createVertexArray(); gl.bindVertexArray(this.snow); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, sn, gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+    gl.bindVertexArray(null);
     this.tex = new Map(); this.white = this.mkTex(1, 1, new Uint8Array([255, 255, 255, 255]));
     this.cam = { a: .7, e: .12, d: 6.4, t: [0, .55, 0] }; this.goal = { a: .72, e: .16, d: 5.6, t: [0, .55, 0] };
     this.pose = { f: 0, r: 0, cf: 0, cr: 0, tf: 0, tr: 0, kf: 1, kr: 1, wf: 1, wr: 1 }; this.cur = { ...this.pose }; this.bounce = { y: 0, v: 0, w: 9, z: .3 };
@@ -196,20 +217,18 @@ class Studio3D {
   far() { return this.cam.d * Math.max(1, 1.62 / (this.asp || 1.6)); }
   eye() { const c = { ...this.cam, d: this.far() }; return [c.t[0] + Math.sin(c.a) * Math.cos(c.e) * c.d, Math.max(this.y0 + .12, c.t[1] + Math.sin(c.e) * c.d), c.t[2] + Math.cos(c.a) * Math.cos(c.e) * c.d]; }
   vp(w, h_) { this.asp = w / h_; this.VP = M4.mul(M4.persp(.62, w / h_, .08, 60), M4.look(this.eye(), this.cam.t)); return this.VP; }
-  draw(w, h_, opt = {}) {
+  draw(w, h_) {
     const gl = this.gl; if (!this.m) return; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h_); gl.clearColor(.034, .039, .047, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); const VP = this.vp(w, h_), y0 = this.y0;
     this.mm = {}; for (const p of ["body", "lf", "rf", "lr", "rr"]) this.mm[p] = this.partM(p);
     this.scene(VP, true);
     // sol mouille : la voiture se reflete dessous, puis le sol passe par-dessus en transparence
-    const f = this.pg.floor; gl.useProgram(f.p); gl.uniformMatrix4fv(f.u.uVP, false, VP); gl.uniform1f(f.u.uY0, y0); gl.uniform4f(f.u.uBox, (this.bb[0] + this.bb[3]) / 2, (this.bb[2] + this.bb[5]) / 2, (this.bb[3] - this.bb[0]) / 2 * .92, this.len / 2 * .96); gl.uniform3fv(f.u.uLi, this.li); gl.uniform3fv(f.u.uEye, this.eye()); gl.uniform1f(f.u.uOn, .3 + .7 * this.li[1]); gl.uniform1f(f.u.uMove, this.roll > .01 ? this.dist : 0); gl.uniform1f(f.u.uLift, this.pit ? ease(this.pit.t / .5) - ease((this.pit.t - 2.8) / .3) : 0); gl.uniform1f(f.u.uX, isXmas() ? 1 : 0);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
+    const f = this.pg.floor; gl.useProgram(f.p); gl.uniformMatrix4fv(f.u.uVP, false, VP); gl.uniform1f(f.u.uY0, y0); gl.uniform4f(f.u.uBox, (this.bb[0] + this.bb[3]) / 2, (this.bb[2] + this.bb[5]) / 2, (this.bb[3] - this.bb[0]) / 2 * .92, this.len / 2 * .96); gl.uniform3fv(f.u.uLi, this.li); gl.uniform3fv(f.u.uEye, this.eye()); gl.uniform1f(f.u.uOn, .3 + .7 * this.li[1]); gl.uniform1f(f.u.uMove, this.roll > .01 ? this.dist : 0); gl.uniform1f(f.u.uLift, this.pit ? ease(this.pit.t / .5) - ease((this.pit.t - 2.8) / .3) : 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
     this.scene(VP, false);
-    if (isXmas() && !opt.clean) { const s = this.pg.snow; gl.useProgram(s.p); gl.uniformMatrix4fv(s.u.uVP, false, M4.mul(VP, M4.tr(0, y0, 0))); gl.uniform1f(s.u.uT, this.time); gl.uniform1f(s.u.uPx, h_ * 1.6); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.bindVertexArray(this.snow); gl.drawArrays(gl.POINTS, 0, 420); gl.depthMask(true); gl.disable(gl.BLEND); }
     gl.bindVertexArray(null);
   }
-  scene(VP, flip) {
-    const gl = this.gl, { p, u } = this.pg.car; gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uEye, this.eye()); gl.uniform3fv(u.uLi, this.li); gl.uniform1f(u.uOn, .25 + .75 * this.li[1]); gl.uniform1f(u.uFlip, flip ? 1 : 0); gl.uniform1f(u.uY0, this.y0); gl.uniform1f(u.uExp, 1.25);
-    ["tD", "tT", "tM", "tN"].forEach((n, i) => gl.uniform1i(u[n], i)); gl.uniform3fv(u.uGlow, hexRgb(PREFS.accent || "#a9bfd6"));
+  scene(VP, flip, eye = this.eye()) {
+    const gl = this.gl, { p, u } = this.pg.car; gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uEye, eye); gl.uniform3fv(u.uLi, this.li); gl.uniform1f(u.uOn, .25 + .75 * this.li[1]); gl.uniform1f(u.uFlip, flip ? 1 : 0); gl.uniform1f(u.uY0, this.y0); gl.uniform1f(u.uExp, 1.25);
+    ["tD", "tT", "tM", "tN"].forEach((n, i) => gl.uniform1i(u[n], i)); gl.uniform3fv(u.uGlow, hexRgb(PREFS.accent || "#2dd4bf"));
     const z = this.bb[5] + .2 - (this.len + .4) * ease(this.wave), two = this.wave < 1 && this.prev, sets = two ? [[this.set, 1], [this.prev, -1]] : [[this.set, 0]];
     for (const pass of [0, 1]) {
       if (pass) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
@@ -258,7 +277,7 @@ class Studio3D {
       for (const dc of decals) {
         if (!dc.tex || !dc.p) continue; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dc.tex);
         for (const side of dc.mirror ? [1, -1] : [1]) {
-          const P = [dc.p[0] * side, dc.p[1], dc.p[2]], N = [dc.n[0] * side, dc.n[1], dc.n[2]], top = Math.abs(N[1]) > .72, ref = top ? [0, 0, 1] : [0, 1, 0]; let U = V3.norm(V3.cross(ref, N)), Vv = V3.cross(N, U); const an = (dc.rot || 0) * Math.PI / 180 * side, cs = Math.cos(an), sn = Math.sin(an); [U, Vv] = [V3.add(U.map(k => k * cs), Vv, sn), V3.add(Vv.map(k => k * cs), U, -sn)];
+          const P = [dc.p[0] * side, dc.p[1], dc.p[2]], N = [dc.n[0] * side, dc.n[1], dc.n[2]], top = Math.abs(N[1]) > .72, ref = top ? [0, 0, 1] : [0, 1, 0]; let U = V3.norm(V3.cross(ref, N)), Vv = V3.cross(N, U); if (SYM.includes(dc.type) && N[0] < 0) U = U.map(k => -k); const an = (dc.rot || 0) * Math.PI / 180 * side, cs = Math.cos(an), sn = Math.sin(an); [U, Vv] = [V3.add(U.map(k => k * cs), Vv, sn), V3.add(Vv.map(k => k * cs), U, -sn)];
           gl.uniform3fv(b.u.uP, P); gl.uniform3fv(b.u.uN, N); gl.uniform3fv(b.u.uU, U); gl.uniform3fv(b.u.uV, Vv); gl.uniform3f(b.u.uS, dc.size, dc.size * dc.ratio, dc.depth || .3);
           for (const g of gs) { gl.bindVertexArray(g.vao); for (let i = g.uvr[0]; i <= g.uvr[1]; i++) for (let j = g.uvr[2]; j <= g.uvr[3]; j++) { gl.uniform2f(b.u.uO, -i, -j); gl.drawElements(gl.TRIANGLES, g.in, gl.UNSIGNED_INT, g.io); } }
         }
@@ -269,7 +288,7 @@ class Studio3D {
   }
   read(t) { const gl = this.gl, o = new Uint8Array(t.w * t.h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, o); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return o; }
   shot(w, h_) {
-    const cv = this.cv, keep = [cv.width, cv.height], cam = this.cam, li = this.li, pit = this.pit, wave = this.wave, cur = this.cur; cv.width = w; cv.height = h_; this.asp = w / h_; this.cam = { a: .66, e: .13, d: this.len * 1.2, t: V3.add(this.center, [0, -.02, 0]) }; this.li = [1, 1, 1]; this.pit = null; this.wave = 1; this.draw(w, h_, { clean: true });
+    const cv = this.cv, keep = [cv.width, cv.height], cam = this.cam, li = this.li, pit = this.pit, wave = this.wave, cur = this.cur; cv.width = w; cv.height = h_; this.asp = w / h_; this.cam = { a: .66, e: .13, d: this.len * 1.2, t: V3.add(this.center, [0, -.02, 0]) }; this.li = [1, 1, 1]; this.pit = null; this.wave = 1; this.draw(w, h_);
     const c = document.createElement("canvas"); c.width = w; c.height = h_; c.getContext("2d").drawImage(cv, 0, 0); this.cam = cam; this.li = li; this.pit = pit; this.wave = wave; this.cur = cur; cv.width = keep[0]; cv.height = keep[1]; this.draw(cv.width, cv.height); return c;
   }
   free() { this.dead = true; this.buf = this.m = null; try { this.gl.getExtension("WEBGL_lose_context")?.loseContext(); } catch (e) { } }
@@ -289,24 +308,24 @@ function carView(box) {
   // on laisse passer les voitures survolees vite : le modele ne se charge que si on reste dessus
   if (S.st && !S.st.dead && S.st.id === d.id) queueMicrotask(go); else setTimeout(go, 350);
 }
-const SPOT_VIEW = { all: [.72, .16, 1.28], engine: [.5, .34, 1.02], trans: [1.35, .1, 1.1], susp: [.95, .08, 1.0], geo: [2.3, .08, 1.05], tyres: [1.9, .06, 1.05], brakes: [1.2, .06, 1.0], mass: [1.25, .3, 1.25], aero: [2.5, .22, 1.15], steer: [.85, .3, 1.05] };
+const SPOT_VIEW = { all: [.72, .16, 1.28], engine: [.5, .34, 1.02], trans: [1.35, .1, 1.1], susp: [.95, .08, 1.0], tyres: [1.9, .06, 1.05], brakes: [1.2, .06, 1.0], mass: [1.25, .3, 1.25], aero: [2.5, .22, 1.15], steer: [.85, .3, 1.05] };
 function buildStudio(pane, mini) {
   // meme voiture : la scene 3D est reprise telle quelle, sans tout recharger
   if (S.st && !S.st.dead && S.st.el && S.st.id === S.cur.id) { pane.append(S.st.el); if (!mini) pane.classList.add("nopad"); return S.st.sync(mini); }
   closeStudio(); const id = S.cur.id, cv = h("canvas", { class: "s3", "aria-label": "Voiture en 3D : glisse pour tourner, molette pour zoomer" }), bar_ = h("i"), info = h("div", { class: "s3i" }, h("span", null, "Ouverture du modèle…"), h("div", { class: "pb" }, bar_)), side = h("div", { class: "s3p" }), tools = h("div", { class: "s3t" }), tip = h("div", { class: "s3h" });
   const leave = () => { (S.no3d ||= {})[id] = true; setTimeout(() => { if (S.cur?.id === id && S.tab === "studio") renderMain(); else if (S.st?.mini) closeStudio(); }); };
-  const spots = h("div", { class: "sps" }), stage = h("div", { class: "s3w" }, cv, tip, tools, info, spots); const root = h("div", { class: "std" + (mini ? " mini" : "") }, stage, side); pane.append(root); if (!mini) pane.classList.add("nopad");
+  const spots = h("div", { class: "sps" }), push = h("button", { class: "chipb push", hidden: true, title: "La caisse s'enfonce puis remonte, selon tes ressorts et tes amortisseurs", onclick: () => bump(-1.15) }, "Appuyer sur la voiture"), stage = h("div", { class: "s3w" }, cv, tip, tools, info, spots, push); const root = h("div", { class: "std" + (mini ? " mini" : "") }, stage, side); pane.append(root); if (!mini) pane.classList.add("nopad");
   let e; try { e = S.st = new Studio3D(cv); } catch (x) { root.remove(); return leave(); }
   e.mini = !!mini;
   const D = { skins: [], shop: null, base: "", edit: null, name: "", col: {}, fin: "gloss", decals: [], sel: null, place: false, tab: "liv", ready: false };
-  let frame = 0, last = 0, dirtyF = true, idle = false; const wake = () => { dirtyF = true; };
+  let frame = 0, last = 0, dirtyF = true; const wake = () => { dirtyF = true; };
   // PC sans carte graphique : si la voiture saccade, la photo la remplace et les reglages restent fluides
   const gaps = [], slow = () => { gaps.sort((a, b) => a - b); S.slow3d = gaps[7] > 140; if (S.slow3d) { root.parentElement?.classList.remove("on"); root.remove(); closeStudio(); } };
   const tick = now => {
     if (e.dead) return; if (!cv.isConnected) { if (frame++ > 5) { if (S.st === e) S.st = null; e.free(); return; } return requestAnimationFrame(tick); } frame = 0;
     const dt = Math.min(.05, last ? (now - last) / 1000 : 0), prev = last, dpr = Math.min(1.75, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), hh = Math.round(cv.clientHeight * dpr); last = now;
-    // immobile, seule la neige bouge : 30 images par seconde suffisent
-    if (!document.hidden && w && hh && e.m && (dirtyF || e.busy() || (idle = !idle))) { if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; wake(); } if (dirtyF || e.busy() || (isXmas() && !calm() && !e.mini)) { e.step(dt); dirtyF = false; e.draw(w, hh, { clean: e.mini }); if (e.mini) { placeSpots(); if (e.shown && S.slow3d === undefined && (gaps.push(now - prev), gaps.length > 14)) slow(); } } }
+    // rien ne bouge : rien a redessiner
+    if (!document.hidden && w && hh && e.m && (dirtyF || e.busy())) { if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; wake(); } e.step(dt); dirtyF = false; e.draw(w, hh); if (e.mini) { placeSpots(); if (e.shown && S.slow3d === undefined && (gaps.push(now - prev), gaps.length > 14)) slow(); } }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -320,7 +339,7 @@ function buildStudio(pane, mini) {
     const B = e.bb, p = e.m.pivots, y0 = e.y0, H = B[4] - y0, sd = Math.sin(e.cam.a) >= 0 ? 1 : -1, w = (a, b, z) => p[sd > 0 ? a : b] || [sd * B[3] * .85, y0 + .32, z], f = w("lf", "rf", B[5] - .85), r = w("lr", "rr", B[2] + .8), x = Math.max(Math.abs(B[0]), Math.abs(B[3])) * sd * .92, rad = v => v[1] - y0;
     // les cotes gauche et droit du modele peuvent etre inverses : on garde la roue du cote visible
     const near = v => [Math.abs(v[0]) * sd, v[1], v[2]];
-    return { engine: S.cur?.rear_engine ? [0, y0 + H * .8, r[2] + .25] : [0, y0 + H * .68, f[2] + .1], trans: [x, y0 + H * .2, (f[2] + r[2]) / 2], susp: near([f[0], y0 + rad(f) * 2.25, f[2]]), brakes: near(f), geo: near([r[0], y0 + rad(r) * 2.25, r[2]]), tyres: near([r[0], y0 + rad(r) * .55, r[2]]), mass: [0, B[4], (f[2] + r[2]) / 2 - .2], aero: [0, y0 + H * .8, B[2] + .12], steer: [sd * Math.abs(B[3]) * .4, y0 + H * .74, f[2] - (f[2] - r[2]) * .36] }[k];
+    return { engine: S.cur?.rear_engine ? [0, y0 + H * .8, r[2] + .25] : [0, y0 + H * .68, f[2] + .1], trans: [x, y0 + H * .2, (f[2] + r[2]) / 2], susp: near([f[0], y0 + rad(f) * 2.25, f[2]]), brakes: near(f), tyres: near([r[0], y0 + rad(r) * .55, r[2]]), mass: [0, B[4], (f[2] + r[2]) / 2 - .2], aero: [0, y0 + H * .8, B[2] + .12], steer: [sd * Math.abs(B[3]) * .4, y0 + H * .74, f[2] - (f[2] - r[2]) * .36] }[k];
   };
   const placeSpots = () => {
     if (!e.VP || !e.m) return; const W = cv.clientWidth, H_ = cv.clientHeight, M = e.VP, L = [];
@@ -329,7 +348,7 @@ function buildStudio(pane, mini) {
     L.sort((a, b) => a.y - b.y); for (let n = 0; n < 4; n++) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + 4, oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + 3; if (ox > 0 && oy > 0) { const up = a.y <= b.y ? 1 : -1; a.y -= up * oy / 2; b.y += up * oy / 2; } }
     for (const q of L) q.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(W - q.w - 4, q.x)))}px,${Math.round(Math.max(4, Math.min(H_ - q.h - 4, q.y)))}px)`;
   };
-  e.spots = m => { for (const k in spotEl) { spotEl[k].classList.toggle("on", S.zone === k && !S.tq.trim()); spotEl[k].classList.toggle("chg", !!m[k]); spotEl[k].hidden = !document.querySelector(`#zn [data-z="${k}"]`); } };
+  e.spots = m => { push.hidden = S.zone !== "susp" || !!S.tq.trim(); for (const k in spotEl) { spotEl[k].classList.toggle("on", S.zone === k && !S.tq.trim()); spotEl[k].classList.toggle("chg", !!m[k]); spotEl[k].hidden = !document.querySelector(`#zn [data-z="${k}"]`); } };
   e.look = z => { if (!e.m) return; let [a, el, k] = SPOT_VIEW[z] || SPOT_VIEW.all; if (z === "engine" && S.cur?.rear_engine) a = 2.55; e.auto = false; e.goal.a = a + Math.round((e.goal.a - a) / 6.28319) * 6.28319; e.goal.e = el; e.goal.d = e.len * k; wake(); };
   e.live = () => { pose(); if (S.zone === "susp") bump(-.3); wake(); };
   cv.addEventListener("pointerdown", ev => { dr = [ev.offsetX, ev.offsetY]; moved = 0; cv.setPointerCapture(ev.pointerId); if (D.sel && D.place) { const q = e.m && e.pick(ev.offsetX, ev.offsetY); if (q) { dr = "decal"; place(q); } } });
@@ -375,19 +394,40 @@ function buildStudio(pane, mini) {
     const c = document.createElement("canvas"), g = c.getContext("2d"), col = d.color || "#ffffff";
     if (d.type === "stripes") { c.width = 256; c.height = 1024; g.fillStyle = col; g.fillRect(34, 0, 78, 1024); g.fillRect(144, 0, 78, 1024); d.ratio = 4 * (d.long || 1); }
     else if (d.type === "side") { c.width = 1024; c.height = 128; g.fillStyle = col; g.beginPath(); g.moveTo(0, 86); g.lineTo(1024, 20); g.lineTo(1024, 62); g.lineTo(0, 108); g.fill(); g.globalAlpha = .75; g.beginPath(); g.moveTo(120, 118); g.lineTo(1024, 76); g.lineTo(1024, 88); g.lineTo(120, 126); g.fill(); d.ratio = .125; }
+    else if (d.type === "diag") { c.width = 1024; c.height = 512; g.fillStyle = col; [[560, 250], [420, 70], [330, 40], [265, 20]].forEach(([x, w]) => { g.beginPath(); g.moveTo(x + 210, 0); g.lineTo(x + 210 + w, 0); g.lineTo(x - 90 + w, 512); g.lineTo(x - 90, 512); g.fill(); }); d.ratio = .5; }
+    else if (d.type === "check") { c.width = 1024; c.height = 384; g.fillStyle = col; for (let i = 0; i < 16; i++) for (let j = 0; j < 6; j++) if ((i + j) % 2) { const k = Math.min(1, Math.max(0, (i - 1 + (j % 3) * .4) / 11)); if (k <= 0) continue; const w = 64 * Math.sqrt(k); g.fillRect(i * 64 + 32 - w / 2, j * 64 + 32 - w / 2, w + .5, w + .5); } d.ratio = .375; }
+    else if (d.type === "fade") { c.width = 512; c.height = 128; const a = g.createLinearGradient(0, 0, 512, 0), k = hexRgb(col).map(x => Math.round(x * 255)).join(","); a.addColorStop(0, `rgba(${k},0)`); a.addColorStop(.45, `rgba(${k},.35)`); a.addColorStop(.85, `rgba(${k},1)`); g.fillStyle = a; g.fillRect(0, 0, 512, 128); d.ratio = .3; }
+    else if (d.type === "sill") { c.width = 1024; c.height = 128; g.fillStyle = col; g.fillRect(0, 48, 1024, 80); g.fillRect(0, 14, 1024, 14); d.ratio = .058; }
     else if (d.type === "num") { c.width = c.height = 512; g.fillStyle = col; g.beginPath(); g.arc(256, 256, 246, 0, 6.3); g.fill(); g.fillStyle = lum(col) > .5 ? "#101215" : "#f4f5f7"; const t = String(d.text || "7").slice(0, 3); g.font = `800 ${t.length > 2 ? 230 : 320}px 'Segoe UI', Arial, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, 256, 272); d.ratio = 1; }
     else if (d.type === "text") { const t = String(d.text || "Texte").slice(0, 40); g.font = "800 180px 'Segoe UI', Arial, sans-serif"; const w = Math.ceil(g.measureText(t).width) + 40; c.width = Math.min(2048, w); c.height = 240; g.font = "800 180px 'Segoe UI', Arial, sans-serif"; g.fillStyle = col; g.textBaseline = "middle"; g.textAlign = "center"; g.fillText(t, c.width / 2, 128, c.width - 20); d.ratio = c.height / c.width; }
     else if (d.type === "img" && /^data:image\//.test(d.img || "")) { const im = new Image(); im.src = d.img; await im.decode(); c.width = im.width; c.height = im.height; g.drawImage(im, 0, 0); d.ratio = c.height / c.width; }
     if (e.dead) return; if (d.tex) e.gl.deleteTexture(d.tex); const px = g.getImageData(0, 0, c.width, c.height); d.tex = e.mkTex(c.width, c.height, new Uint8Array(px.data.buffer), false);
   };
   const place = q => { const d = D.sel; if (!d) return; d.p = q.p; d.n = Math.abs(q.n[1]) > .8 ? [0, 1, 0] : V3.norm([q.n[0], q.n[1] * .4, q.n[2]]); if (d.type === "stripes") { d.p = [0, e.bb[4], e.center[2]]; d.n = [0, 1, 0]; } apply(true); };
+  /* place de depart d'un decor sur cette voiture */
+  const decal = (type, extra = {}, sd = 1) => {
+    const B = e.bb, H = B[4] - e.y0, d = { type, color: "#f4f5f7", rot: 0, mirror: type !== "stripes" && type !== "text", ...extra };
+    if (type === "stripes") { const size = extra.size || .62; return Object.assign(d, { p: [0, B[4], e.center[2]], n: [0, 1, 0], size, long: (e.len + .3) / (size * 4), depth: 1.6 }); }
+    // sur le flanc, a la hauteur de la portiere ; le bas de caisse reste en bas
+    const y = e.y0 + H * ({ sill: .25, check: .4, diag: .42, fade: .5 }[type] || .46), z = e.center[2] + ({ diag: -.12, check: -.1, fade: -.05 }[type] || 0) * e.len, w = { num: .5, side: e.len * .72, diag: e.len * .62, check: e.len * .62, fade: e.len * 1.02, sill: e.len * .98 }[type] || .9;
+    return Object.assign(d, { p: [sd * (B[3] - .12), y, z], n: [sd, 0, 0], size: w, depth: { fade: .5, sill: .4 }[type] || .34 });
+  };
   const addDecal = async (type, extra = {}) => {
-    if (D.decals.length >= 24) return toast("24 éléments maximum sur une livrée.", true); const B = e.bb, d = { type, color: "#f4f5f7", rot: 0, mirror: type !== "stripes" && type !== "text", ...extra };
-    if (type === "stripes") Object.assign(d, { p: [0, B[4], e.center[2]], n: [0, 1, 0], size: .62, long: (e.len + .3) / (.62 * 4), depth: 1.6 }); else {
-      // sur le flanc : la vraie surface de la portiere, trouvee par un rayon
-      const y = e.y0 + (B[4] - e.y0) * .46, side_ = Math.cos(e.goal.a - 1.5708) >= 0 ? 1 : -1; Object.assign(d, { p: [side_ * (B[3] - .12), y, e.center[2]], n: [side_, 0, 0], size: type === "num" ? .5 : type === "side" ? e.len * .72 : .9, depth: .34 });
+    if (D.decals.length >= 24) return toast("24 éléments maximum sur une livrée.", true);
+    const d = decal(type, extra, Math.cos(e.goal.a - 1.5708) >= 0 ? 1 : -1); await mkDecal(d); D.decals.push(d); D.sel = d; D.place = FREE(d); if (type !== "stripes") { e.goal.a = (d.p[0] > 0 ? 1.35 : -1.35) + Math.round((e.goal.a - (d.p[0] > 0 ? 1.35 : -1.35)) / 6.28319) * 6.28319; e.goal.e = .1; } draw(); apply(true);
+  };
+  // ---- styles tout prets
+  const styleData = async t => { const col = { [e.paint]: t.c }, rim = parts.find(p => p[0] === "Jantes"); if (rim) col[rim[1]] = t.r; const L = t.d.map(([k, c, x]) => decal(k, { color: c, ...x })); for (const d of L) await mkDecal(d); return { col, fin: t.f && (t.f === "metal" || D.canMat) ? t.f : "gloss", decals: L }; };
+  const useStyle = async t => { const x = await styleData(t); if (e.dead) return; Object.assign(D, x, { base: "", edit: null, name: t.n, sel: null, tab: "paint" }); draw(); apply(); };
+  // vraie image de chaque style sur cette voiture, calculee une fois
+  const styleShots = async () => {
+    const C = (S.sty ||= {}), k = id; if (C[k] || !e.paint) return; const o = C[k] = [];
+    for (const t of STYLES) {
+      while (!e.dead && (e.mini || e.wave < 1 || e.pit || document.hidden || busyA)) await new Promise(r => setTimeout(r, 250)); if (e.dead || S.slow3d) { if (o.length < STYLES.length) delete C[k]; return; }
+      const x = await styleData(t), s = mkSet(""); await e.loadSet(s); if (e.dead) return void delete C[k]; for (const [n, c] of Object.entries(x.col)) s.tint[n] = hexRgb(c); s.fin = { ...FINISH[x.fin][1] };
+      const old = e.set, pv = e.prev; e.bake(s, x.decals); e.set = s; e.prev = null; const c = e.shot(400, 225); e.set = old; e.prev = pv; e.drop(s); for (const d of x.decals) e.gl.deleteTexture(d.tex); wake();
+      o.push(c.toDataURL("image/jpeg", .86)); const im = side.querySelector(`[data-sty="${o.length - 1}"] img`); if (im) { im.src = o.at(-1); im.style.visibility = ""; } await new Promise(r => setTimeout(r, 60));
     }
-    await mkDecal(d); D.decals.push(d); D.sel = d; D.place = type !== "stripes"; if (type !== "stripes") { e.goal.a = (d.p[0] > 0 ? 1.35 : -1.35) + Math.round((e.goal.a - (d.p[0] > 0 ? 1.35 : -1.35)) / 6.28319) * 6.28319; e.goal.e = .1; } draw(); apply(true);
   };
   const pickImg = () => { const i = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp" }); i.onchange = async () => { const f = i.files[0]; if (!f) return; try { const im = await createImageBitmap(f), k = Math.min(1, 512 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k)); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); await addDecal("img", { img: c.toDataURL("image/png") }); } catch (x) { toast("Image illisible.", true); } }; i.click(); };
   const save = async (btn, name) => {
@@ -412,61 +452,50 @@ function buildStudio(pane, mini) {
       D.edit = j.id; D.name = name; PREFS.skin = { ...(PREFS.skin || {}), [id]: j.id }; savePrefs(); const im = $("#main .banner img"); if (im) im.src = skinImg(id, j.id, "preview.jpg") + "?" + Date.now(); renderHomeImg(id); toast(`Livrée « ${name} » créée. Choisis-la dans Content Manager pour rouler avec.`); D.tab = "liv"; draw();
     } catch (x) { toast(x.message, true); } finally { btn.disabled = false; btn.textContent = "Enregistrer la livrée"; wake(); }
   };
-  // ---- pose et pneus, lus dans les reglages en cours
-  const fields = (S.cur.groups || []).flatMap(g => g.fields), F = (k, ax) => fields.find(f => f.key.toUpperCase() === k && f.sec.toUpperCase().startsWith(ax)), val = f => f ? nm(getIni(f.file, f.sec, f.key) ?? f.base) : null, dv = f => f ? (val(f) ?? 0) - (nm(f.base) ?? 0) : 0;
-  const cmp = S.cur.compounds || { list: [] }, cIdx = () => { const v = cmp.file ? nm(getIni(cmp.file, "COMPOUND_DEFAULT", "INDEX") ?? cmp.index) : null; return v ?? 0; }, c0 = cmp.list[nm(cmp.index) ?? 0] || cmp.list[0];
-  const pose = () => { const P = e.pose, c = cmp.list[cIdx()] || c0, rat = (f, ax, k) => { const f_ = F(f, ax), a = f_ && nm(f_.base) ? val(f_) / nm(f_.base) : 1; return a * (c && c0 && c0[k] && c[k] ? c[k] / c0[k] : 1); }, cl = (v, a, b) => Math.max(a, Math.min(b, v || 0));
-    P.f = cl(dv(F("ROD_LENGTH", "FRONT")), -.12, .15); P.r = cl(dv(F("ROD_LENGTH", "REAR")), -.12, .15); P.cf = cl(dv(F("STATIC_CAMBER", "FRONT")), -12, 12); P.cr = cl(dv(F("STATIC_CAMBER", "REAR")), -12, 12); P.tf = cl(dv(F("TOE_OUT", "FRONT")) * 4, -.2, .2); P.tr = cl(dv(F("TOE_OUT", "REAR")) * 4, -.2, .2);
-    P.kf = cl(rat("RADIUS", "FRONT", "fr"), .8, 1.3); P.kr = cl(rat("RADIUS", "REAR", "rr"), .8, 1.3); P.wf = cl(rat("WIDTH", "FRONT", "fw"), .6, 1.6); P.wr = cl(rat("WIDTH", "REAR", "rw"), .6, 1.6); const R = e.y0 !== undefined && e.m?.pivots.lf ? e.m.pivots.lf[1] - e.y0 : .32; P.f += R * (P.kf - 1); P.r += R * (P.kr - 1); wake(); };
+  // ---- pose de la voiture, lue dans les reglages en cours
+  const { F, val } = carFields(), pose = () => { poseOf(e); wake(); };
   const damp = () => { const k = val(F("SPRING_RATE", "FRONT")) || 60000, c = val(F("DAMP_BUMP", "FRONT")) || 3500, r = val(F("DAMP_REBOUND", "FRONT")) || c * 1.6, m = (nm(curOf("car.ini", "BASIC", "TOTALMASS")) || 1400) / 4; const w = Math.sqrt(k / m); return { w: Math.max(4, Math.min(28, w)), z: Math.max(.05, Math.min(1.4, (c + r) / 2 / (2 * Math.sqrt(k * m)))) }; };
   const bump = v => { Object.assign(e.bounce, damp()); e.bounce.v = v; wake(); };
   // ---- panneau
   const seg = (opts, cur, on) => h("div", { class: "seg" }, opts.map(([v, l]) => h("button", { class: cur === v ? "on" : "", onclick: () => on(v) }, l)));
   const draw = () => {
     if (e.dead || e.mini) return; tip.textContent = D.tab === "paint" && D.sel && D.place ? "Clique sur la carrosserie pour placer" : ""; cv.classList.toggle("aim", !!tip.textContent);
-    const tabs = h("div", { class: "s3tabs" }, [["liv", "Livrées"], ["paint", "Peinture"], ["tyre", "Pneus"], ["pos", "Posture"]].map(([k, l]) => h("button", { class: D.tab === k ? "on" : "", "data-t": k, onclick: () => { D.tab = k; draw(); } }, l))), box = h("div", { class: "s3b" });
+    const tabs = h("div", { class: "s3tabs" }, [["liv", "Livrées"], ["paint", "Peinture"]].map(([k, l]) => h("button", { class: D.tab === k ? "on" : "", "data-t": k, onclick: () => { D.tab = k; draw(); } }, l))), box = h("div", { class: "s3b" });
     if (D.tab === "liv") {
       const pick = PREFS.skin?.[id];
       box.append(h("button", { class: "btn primary", id: "newLiv", disabled: !e.paint, onclick: () => { D.edit = null; D.name = ""; D.tab = "paint"; draw(); } }, "Créer ma livrée"),
+        ...(e.paint ? [h("div", { class: "s3r" }, h("b", null, "Styles tout prêts"), helpIcon("Des livrées déjà faites, montrées sur ta voiture.\nClique sur une pour la mettre, change ce que tu veux dans Peinture, puis enregistre-la.\nRien n'est écrit dans le jeu tant que tu n'enregistres pas.")), h("div", { class: "s3g" }, STYLES.map((t, i) => h("div", { class: "s3k sty", role: "button", tabindex: 0, "data-sty": i, onclick: () => useStyle(t), onkeydown: ev => { if (ev.key === "Enter") useStyle(t); } }, h("img", { alt: "", src: S.sty?.[id]?.[i] || "", style: "background:" + t.c + (S.sty?.[id]?.[i] ? "" : ";visibility:visible") }), h("span", null, t.n)))), h("div", { class: "s3r" }, h("b", null, "Livrées du mod"))] : []),
         D.skins.length ? h("div", { class: "s3g" }, D.skins.map(s => h("div", { class: "s3k" + (pick === s.id ? " on" : ""), role: "button", tabindex: 0, title: s.name, onclick: () => choose(s), onkeydown: ev => { if (ev.key === "Enter") choose(s); } }, s.preview ? h("img", { src: skinImg(id, s.id, "preview.jpg") + (s.mine ? "?" + (s.recipe?.recipe ? JSON.stringify(s.recipe.recipe.col || {}).length + (s.recipe.recipe.decals?.length || 0) : 0) : ""), loading: "lazy", alt: "" }) : h("div", { class: "noimg" }), h("span", null, s.name),
           s.mine ? h("div", { class: "s3a" }, h("button", { class: "chipb", onclick: ev => { ev.stopPropagation(); editSkin(s); } }, "Modifier"), h("button", { class: "chipb", onclick: async ev => { ev.stopPropagation(); if (!await confirmBox("Supprimer la livrée", `« ${s.name} » est supprimée du jeu. Les livrées du mod ne bougent pas.`, "Supprimer")) return; try { D.skins = (await api("livery_delete", { id, skin: s.id })).skins; if (PREFS.skin?.[id] === s.id) { const m = { ...PREFS.skin }; delete m[id]; PREFS.skin = m; savePrefs(); } if (D.edit === s.id) D.edit = null; draw(); toast("Livrée supprimée"); } catch (x) { toast(x.message, true); } } }, "Supprimer")) : null))) : h("p", { class: "note" }, "Ce mod n'a aucune livrée."), h("p", { class: "note" }, "Pour rouler avec une livrée, choisis-la dans Content Manager, sur la page de la voiture."));
-    } else if (D.tab === "paint") {
+    } else {
       if (!e.paint) box.append(h("p", { class: "note" }, D.ready ? "Peinture non modifiable sur ce mod." : "Lecture de la peinture…"));
       else {
         const ch = r => (n, v) => { D.col[n] = v; r(); };
         for (const [l, n] of parts) { const inp = h("input", { type: "color", value: D.col[n] || "#8b9096", title: "Autre couleur", onchange: ev => { D.col[n] = ev.target.value; draw(); apply(); } }); box.append(h("div", { class: "s3r" }, h("b", null, l), D.col[n] ? h("button", { class: "secr", onclick: () => { delete D.col[n]; draw(); apply(); } }, "↺ Origine") : null), h("div", { class: "s3c" }, PAINTS.map(c => h("button", { class: D.col[n] === c ? "on" : "", style: "background:" + c, "aria-label": "Couleur " + c, onclick: () => { D.col[n] = c; draw(); apply(); } })), inp)); }
         box.append(h("div", { class: "s3r" }, h("b", null, "Finition")), seg(Object.entries(FINISH).filter(([k]) => k === "gloss" || (k === "metal" ? parts[0] : D.canMat)).map(([k, v]) => [k, v[0]]), D.fin, v => { D.fin = v; if (v === "metal" && !D.col[e.paint]) D.col[e.paint] = "#8b9096"; draw(); apply(); }));
-        box.append(h("div", { class: "s3r" }, h("b", null, "Décors")), h("div", { class: "btnrow" }, [["Bandes", () => addDecal("stripes")], ["Filet latéral", () => addDecal("side")], ["Numéro", () => addDecal("num", { text: "7" })], ["Texte", () => addDecal("text", { text: "Réunion" })], ["Image…", pickImg]].map(([l, f]) => h("button", { class: "chipb", onclick: f }, "+ " + l))));
-        const NM = { stripes: "Bandes", side: "Filet latéral", num: "Numéro", text: "Texte", img: "Image" };
+        box.append(h("div", { class: "s3r" }, h("b", null, "Décors")), h("div", { class: "btnrow" }, [["Bandes", () => addDecal("stripes")], ["Filet latéral", () => addDecal("side")], ["Diagonales", () => addDecal("diag")], ["Damier", () => addDecal("check")], ["Dégradé", () => addDecal("fade")], ["Bas de caisse", () => addDecal("sill")], ["Numéro", () => addDecal("num", { text: "7" })], ["Texte", () => addDecal("text", { text: "Réunion" })], ["Image…", pickImg]].map(([l, f]) => h("button", { class: "chipb", onclick: f }, "+ " + l))));
+        const NM = { stripes: "Bandes", side: "Filet latéral", diag: "Diagonales", check: "Damier", fade: "Dégradé", sill: "Bas de caisse", num: "Numéro", text: "Texte", img: "Image" };
         box.append(h("div", { class: "s3d" }, D.decals.map(d => { const on = D.sel === d; let tm; const re = (q) => { clearTimeout(tm); tm = setTimeout(async () => { await mkDecal(d); apply(true); }, q || 60); };
-          return h("div", { class: "s3e" + (on ? " on" : "") }, h("div", { class: "s3r" }, h("button", { class: "s3n", onclick: () => { D.sel = on ? null : d; D.place = d.type !== "stripes"; draw(); } }, NM[d.type] + (d.text ? " « " + d.text + " »" : "")), h("button", { class: "secr", "aria-label": "Retirer", onclick: () => { D.decals = D.decals.filter(x => x !== d); if (on) D.sel = null; draw(); apply(true); } }, "Retirer")),
+          return h("div", { class: "s3e" + (on ? " on" : "") }, h("div", { class: "s3r" }, h("button", { class: "s3n", onclick: () => { D.sel = on ? null : d; D.place = FREE(d); draw(); } }, NM[d.type] + (d.text ? " « " + d.text + " »" : "")), h("button", { class: "secr", "aria-label": "Retirer", onclick: () => { D.decals = D.decals.filter(x => x !== d); if (on) D.sel = null; draw(); apply(true); } }, "Retirer")),
             on ? h("div", { class: "s3f" }, d.type === "num" || d.type === "text" ? h("label", null, "Texte", h("input", { type: "text", maxlength: d.type === "num" ? 3 : 40, value: d.text || "", oninput: ev => { d.text = ev.target.value; re(150); } })) : null, d.type !== "img" ? h("label", null, "Couleur", h("input", { type: "color", value: d.color, oninput: ev => { d.color = ev.target.value; re(80); } })) : null,
               h("label", null, "Taille", h("input", { type: "range", min: 0, max: 100, value: Math.round(Math.log(d.size / .08) / Math.log(60) * 100), oninput: ev => { d.size = .08 * 60 ** (ev.target.value / 100); if (d.type === "stripes") { d.long = (e.len + .3) / (d.size * 4); d.ratio = 4 * d.long; } apply(true); } })), d.type !== "stripes" ? h("label", null, "Rotation", h("input", { type: "range", min: -180, max: 180, step: 1, value: d.rot, oninput: ev => { d.rot = +ev.target.value; apply(true); } })) : null,
               d.type !== "stripes" ? h("label", { class: "ck" }, h("input", { type: "checkbox", checked: d.mirror, onchange: ev => { d.mirror = ev.target.checked; apply(true); } }), "Des deux côtés") : null) : null); })));
         const nameI = h("input", { type: "text", maxlength: 60, placeholder: "Nom de la livrée", value: D.name, oninput: ev => D.name = ev.target.value }), sb = h("button", { class: "btn primary", id: "livSave", onclick: () => save(sb, nameI.value) }, "Enregistrer la livrée");
         box.append(h("div", { class: "s3s" }, nameI, sb), h("p", { class: "note" }, "Tu crées une nouvelle livrée : celles du mod ne bougent pas. Tes potes la voient seulement s'ils ont le même dossier."));
       }
-    } else if (D.tab === "tyre") {
-      fieldInputs.clear(); const i = cIdx();
-      if (cmp.list.length > 1 && cmp.index !== null && cmp.index !== undefined) box.append(h("div", { class: "s3r" }, h("b", null, "Gomme au départ"), helpIcon("La gomme montée quand tu entres en piste.\nPlus tendre : plus de grip, mais elle s'use plus vite. Plus dure : l'inverse.\nTu peux toujours en changer dans le jeu, au stand.")), h("div", { class: "s3y" }, cmp.list.map((c, k) => h("button", { class: k === i ? "on" : "", onclick: () => { if (k === cIdx() || e.pit) return; const set = () => { const b = nm(cmp.index); if (k === b) delIni(cmp.file, "COMPOUND_DEFAULT", "INDEX"); else setIni(cmp.file, "COMPOUND_DEFAULT", "INDEX", String(k)); pose(); renderFooter(); }; if (e.m) e.pitStop(() => { set(); draw(); }); else { set(); draw(); } wake(); } }, h("i", { class: "ty" }), h("span", null, h("b", null, c.name || "Gomme " + (k + 1)), h("small", null, `${Math.round(c.rw * 1000)} mm · grip ${c.grip.toFixed(2).replace(".", ",")}`))))));
-      const fs = (S.cur.groups || []).filter(g => g.zone === "tyres").flatMap(g => g.fields.map(f => ({ ...f, label: f.label + (g.name.includes("avant") ? " avant" : " arrière") }))); box.append(h("div", { class: "s3r" }, h("b", null, cmp.list.length > 1 ? "Réglages (toutes les gommes)" : "Réglages")), ...fs.map(f => fieldRow(f))); hook(box);
-    } else {
-      fieldInputs.clear(); const fs = ["ROD_LENGTH", "STATIC_CAMBER", "TOE_OUT", "SPRING_RATE", "DAMP_BUMP", "DAMP_REBOUND"].flatMap(k => ["FRONT", "REAR"].map(a => [F(k, a), a])).filter(x => x[0]);
-      box.append(h("button", { class: "btn", onclick: () => { bump(-1.15); } }, "Appuyer sur la voiture"), h("p", { class: "note" }, "La caisse s'enfonce puis remonte, selon les ressorts et les amortisseurs réglés dessous."), ...fs.map(([f, a]) => fieldRow({ ...f, label: /avant|arri/i.test(f.label) ? f.label : f.label + (a === "FRONT" ? " avant" : " arrière") }))); hook(box);
     }
-    const top = side.querySelector(".s3b")?.scrollTop || 0, same = side.dataset.t === D.tab; side.dataset.t = D.tab; side.replaceChildren(tabs, box); if (same) box.scrollTop = top; if (S.online) side.querySelectorAll(".f input").forEach(x => x.disabled = true);
+    const top = side.querySelector(".s3b")?.scrollTop || 0, same = side.dataset.t === D.tab; side.dataset.t = D.tab; side.replaceChildren(tabs, box); if (same) box.scrollTop = top;
   };
-  const hook = box => box.addEventListener("input", () => { pose(); if (D.tab === "pos") bump(-.35); });
   e.el = root; e.id = id; e.sync = m => {
-    e.mini = !!m; root.classList.toggle("mini", e.mini); if (!e.m) return void (e.mini || draw()); pose(); if (e.mini) { e.rolling = e.auto = false; D.sel = null; ready(); e.look(S.zone); } else { e.goal.d = e.len * 1.28; e.goal.e = .16; bump(-.3); draw(); drawTools(); } wake();
+    e.mini = !!m; root.classList.toggle("mini", e.mini); if (!e.m) return void (e.mini || draw()); pose(); if (e.mini) { e.rolling = e.auto = false; D.sel = null; ready(); e.look(S.zone); } else { e.goal.d = e.len * 1.28; e.goal.e = .16; bump(-.3); draw(); drawTools(); setTimeout(styleShots, 1500); } wake();
   };
   // la photo laisse la place au modele une fois ses matieres chargees
   const ready = () => { if (!e.mini) return; root.parentElement?.classList.add("on"); e.shown = true; drawZones(); placeSpots(); };
-  window.__studio = { D, e, apply, choose, addDecal, draw };
+  window.__studio = { D, e, apply, choose, addDecal, draw, useStyle };
   draw(); drawTools();
   (async () => {
     try {
-      const [st] = await Promise.all([api("studio", { id }), e.load(id)]); if (e.dead) return; D.skins = st.skins; D.shop = st.shop; findParts(); const want = skinOf(PREFS.skin?.[id]) || D.skins[0]; D.base = want?.id || ""; const s = mkSet(D.base); e.set = s; pose(); Object.assign(e.cur, e.pose); D.ready = true; draw(); info.querySelector("span").textContent = "Peinture et matières…"; info.classList.add("mini"); wake(); await e.loadSet(s, v => { bar_.style.width = v * 100 + "%"; wake(); }); info.style.display = "none"; ready(); if (e.mini) e.look(S.zone); wake();
+      const [st] = await Promise.all([api("studio", { id }), e.load(id)]); if (e.dead) return; D.skins = st.skins; D.shop = st.shop; findParts(); const want = skinOf(PREFS.skin?.[id]) || D.skins[0]; D.base = want?.id || ""; const s = mkSet(D.base); e.set = s; pose(); Object.assign(e.cur, e.pose); D.ready = true; draw(); if (!e.mini) setTimeout(styleShots, 2500); info.querySelector("span").textContent = "Peinture et matières…"; info.classList.add("mini"); wake(); await e.loadSet(s, v => { bar_.style.width = v * 100 + "%"; wake(); }); info.style.display = "none"; ready(); if (e.mini) e.look(S.zone); wake();
     } catch (x) { if (e.dead) return; if (!D.ready) return leave(); info.classList.remove("mini"); info.style.display = ""; info.replaceChildren(h("span", null, x.message)); try { D.skins = (await api("studio", { id })).skins; } catch (y) { } draw(); }
   })();
 }

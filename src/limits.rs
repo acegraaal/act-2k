@@ -306,7 +306,7 @@ pub fn warnings(base: &Files, files: &Files) -> Vec<String> {
         let tol = (l.max - l.min) * 2e-3; // l'arrondi d'ecriture n'est pas un depassement
         let high = a > l.max + tol;
         if high || a < l.min - tol {
-            out.push(format!("{name} {} : {}. Conseillé pour cette voiture : {} à {}.", if high { "trop haut" } else { "trop bas" }, effect(k, high), fr(l.lo, ""), fr(l.hi, unit)));
+            out.push(format!("{name} {} : {}. Conseillé pour cette voiture : {} à {}.", if high { "trop haut" } else { "trop bas" }, effect(k, high), if unit == "m" { fr(l.lo * 1000.0, "") } else { fr(l.lo, "") }, if unit == "m" { fr(l.hi * 1000.0, "mm") } else { fr(l.hi, unit) }));
         }
     }
     // ressorts et amortisseurs doivent aller ensemble : amortissement relatif compare a l'origine
