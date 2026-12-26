@@ -2937,7 +2937,7 @@ async function frRefresh() {
       const d = r || frCache("sync");
       const prevF = FR.friends, prevG = FR.groups, prevIn = FR.incoming, prevR = FR.me?.reports || 0;
       if (d) { FR.me = d.me || FR.me; FR.friends = d.friends || []; FR.groups = d.groups || []; FR.loaded = true; }
-      if (r) { FR.incoming = r.incoming || 0; if (FR.notifReady) { frNotifyDiff(prevF, prevG, prevIn); if (PREFS.notifs !== false && (FR.me?.reports || 0) > prevR) notify("Rapport", "un nouveau rapport est arrivé", async () => { if (S.page !== "friends") await goFriends(); if (S.page !== "friends") return; FR.sel = null; FR.gsel = null; FR.view = "admin"; FR.admin.tab = "rep"; renderMain(); frAdminLoad(); }); } FR.notifReady = true; }
+      if (r) { FR.incoming = r.incoming || 0; if (FR.notifReady) { frNotifyDiff(prevF, prevG, prevIn); if (PREFS.notifs !== false && (FR.me?.reports || 0) > prevR) notify("Rapport", "un nouveau rapport est arrivé", async () => { if (S.page !== "friends") await goFriends(); if (S.page !== "friends") return; FR.sel = null; FR.gsel = null; FR.view = "admin"; FR.admin.tab = "rep"; renderMain(); frAdminLoad(); }); } else if (PREFS.notifs !== false) { const g = FR.groups.find(g => driveSee() && driveNew(g) && g.mods_last && !g.mods_last.mine && PREFS.driveSeen?.[g.id]); if (g) notify(g.name, `« ${g.mods_last.name} » a été ${g.mods_last.upd ? "mis à jour" : "ajouté"} pendant ton absence`, () => frOpenMods(g.id), true); } FR.notifReady = true; }
       if (r) { frWaitLoop(); frAuto(r); }
       else if (FR.offline) FR.loaded = true;
       else if (FR.maint !== null) { FR.loaded = true; frWaitLoop(); } // la fin de maintenance arrive en direct
@@ -2951,7 +2951,7 @@ async function frRefresh() {
 /* ---------- notifications discretes (sans son) ---------- */
 function frNotifyDiff(prevF, prevG, prevIn) {
   if (PREFS.notifs === false) return;
-  for (const g of FR.groups) { const p = prevG.find(x => x.id === g.id), n = p && p.status === "member" ? (g.mods || 0) - (p.mods || 0) : 0; if (n > 0 && !FR.jobs.some(j => j.kind === "dput" && j.group === g.id) && !(S.page === "friends" && FR.gsel === g.id && FR.view === "drive" && document.hasFocus())) notify(g.name, n > 1 ? `${n} nouveaux mods sur le serveur` : "un nouveau mod sur le serveur", async () => { if (S.page !== "friends") await goFriends(); FR.ltab = "drive"; frSelectGroup(g.id, "drive"); }); }
+  for (const g of FR.groups) { const p = prevG.find(x => x.id === g.id), n = p && p.status === "member" ? (g.mods || 0) - (p.mods || 0) : 0; if (n > 0 && !FR.jobs.some(j => j.kind === "dput" && j.group === g.id) && !(S.page === "friends" && FR.gsel === g.id && FR.view === "drive" && document.hasFocus())) notify(g.name, n > 1 ? `${n} nouveaux mods` : g.mods_last && !g.mods_last.upd ? `${g.mods_last.by || "quelqu'un"} a ajouté « ${g.mods_last.name} »` : "un nouveau mod", () => frOpenMods(g.id), true); else if (n === 0 && p && (g.mods_at || 0) > (p.mods_at || 0) && g.mods_last?.upd && !g.mods_last.mine) notify(g.name, `« ${g.mods_last.name} » a été mis à jour`, () => frOpenMods(g.id), true); }
   const viewing = n => S.page === "friends" && FR.sel === n && FR.view === "chat" && document.hasFocus();
   const pf = new Map((prevF || []).map(f => [f.name, f]));
   for (const f of FR.friends) {
@@ -2971,6 +2971,7 @@ function frNotifyDiff(prevF, prevG, prevIn) {
   }
 }
 async function frOpenChat(name) { if (S.page !== "friends") await goFriends(); frSelect(name, "chat"); }
+async function frOpenMods(id) { if (S.page !== "friends") await goFriends(); FR.ltab = "msgs"; frSelectGroup(id, "drive"); }
 async function frOpenGroup(id) { if (S.page !== "friends") await goFriends(); frSelectGroup(id); }
 function notify(title, text, onopen, group) {
   let box = $("#notifs"); if (!box) { box = h("div", { id: "notifs" }); document.body.append(box); }
@@ -4175,23 +4176,34 @@ function srvCard(x) {
   draw();
   return box;
 }
+const BOOT = Math.floor(Date.now() / 1000) - 1;
+/* serveur occupé : on le dit une fois, la suite se fait toute seule */
+async function frQueued() {
+  const j = FR.jobs.find(j => j.phase === "queue"); if (!j) { document.querySelector(".qpop")?.closest(".ov")?.querySelector(".btn.primary")?.click(); if (!FR.jobs.some(jobLive)) FR.qSaid = false; return; }
+  if (FR.qSaid || Date.now() / 1000 - j.since < 2 || document.querySelector(".ov")) return; FR.qSaid = true;
+  const v = await modal({ title: "File d'attente", body: [h("p", { class: "qpop" }, `Il y a trop de transferts en même temps sur le serveur. « ${j.car} » attend son tour et démarre tout seul.`), progressEl(j)], actions: [{ label: "Annuler le transfert", kind: "ghost", value: "stop" }, { label: "OK", kind: "primary", value: "ok" }] });
+  if (v === "stop") api("fr_cancel", { key: j.key }).then(frJobsTick).catch(() => {});
+}
 let jobsT = 0;
 async function frJobsTick() {
   clearTimeout(jobsT);
   try { FR.jobs = (await api("fr_jobs")).jobs; } catch (e) { }
   if (document.querySelector(".mcar")) carCards();
-  for (const j of FR.jobs) { const el = document.querySelector(`.prog[data-key="${CSS.escape(j.key)}"]`); if (el && !["done", "error", "cancelled"].includes(j.phase)) el.replaceWith(progressEl(j)); }
+  for (const j of FR.jobs) if (!["done", "error", "cancelled"].includes(j.phase)) for (const el of document.querySelectorAll(`.prog[data-key="${CSS.escape(j.key)}"]`)) el.replaceWith(progressEl(j));
   txPill();
   const nTx = txActiveCount(); if (nTx !== FR.lastTx) { FR.lastTx = nTx; frMeRefresh(); }
   const run = $(".txrun"); if (run && FR.view === "tx") run.replaceWith(txRunEl());
   const active = FR.jobs.some(j => !["done", "error", "cancelled"].includes(j.phase));
+  frQueued();
   for (const j of FR.jobs) if (j.phase === "choose" && !(FR.chooseLater && FR.chooseLater.has(j.key + j.started))) frChoosePlace(j);
   const fin = FR.jobs.filter(j => ["done", "error", "cancelled"].includes(j.phase) && !FR.seenJobs.has(j.key + j.phase + j.started));
-  driveDone(fin);
+  /* déjà finis avant l'ouverture de cette page : rien à redire */
+  for (const j of fin.splice(0)) (j.started || 0) < BOOT ? FR.seenJobs.add(j.key + j.phase + j.started) : fin.push(j);
+  driveDone(fin); const said = FR.saidErr ||= new Map(), T0 = Date.now(); // la même erreur pour plusieurs fichiers : un seul message
   for (const j of fin) {
     FR.seenJobs.add(j.key + j.phase + j.started);
     if (j.phase === "done" && j.kind === "recv") { const sn = / · son$/.test(j.car) || j.sound_only; toast(sn ? `Son de « ${j.car.replace(/ · son$/, "")} » installé` : j.installed ? `« ${j.car} » installée dans AC` : `« ${j.car} » enregistrée`); if (j.installed) api("rescan").then(d => { applyInit(d); frResync(); carCards(); }).catch(() => { }); }
-    if (j.phase === "error") { if (j.kind === "recv") { (FR.jobErr ||= {})[j.id] = j.msg; toast(`« ${j.car} » n'a pas pu être reçue : ${j.msg}. Elle reste dans la discussion, tu peux réessayer.`, true); } else toast(`${j.car} : ${j.msg}`, true); }
+    if (j.phase === "error") { if (j.kind === "recv") { (FR.jobErr ||= {})[j.id] = j.msg; toast(`« ${j.car} » n'a pas pu être reçue : ${j.msg}. Elle reste dans la discussion, tu peux réessayer.`, true); } else if (T0 - (said.get(j.msg) || 0) > 8000 || !j.msg.includes("limite") && !fin.some(x => x !== j && x.msg === j.msg)) { said.set(j.msg, T0); const n = fin.filter(x => x.phase === "error" && x.kind === j.kind && x.msg === j.msg).length; toast(`${n > 1 ? n + " mods" : j.car} : ${j.msg}`, true); } }
     if (j.phase === "cancelled") toast(`Transfert de « ${j.car} » annulé`);
   }
   // une voiture envoyee a plusieurs : un seul message quand tout est parti
@@ -4315,7 +4327,7 @@ function frAdminBody() {
   const A = FR.admin;
   if (!A.stats) return h("div", { class: "bd adm-body" }, h("div", { class: "pstats" }, [1, 2, 3, 4].map(() => h("div", { class: "skel", style: "height:64px" }))));
   const st = A.stats, se = st.settings, sto = st.storage;
-  const set = async body => { try { const r = await frCall("POST", "/v1/admin/settings", body); if (r) { const old = lacks(r.settings, body); st.settings = r.settings; st.storage = r.storage; if (r.drive) { st.drive = r.drive; if (["drive", "mods"].includes(FR.admin.tab)) driveAdminLoad(); } toast(old ? OLD_SRV : "Enregistré", old); const b = $(".adm-body"); if (b) b.replaceWith(frAdminBody()); frRefresh(); } } catch (e) { toast(e.message, true); } };
+  const set = async body => { try { const r = await frCall("POST", "/v1/admin/settings", body); if (r) { const old = lacks(r.settings, body); st.settings = r.settings; st.storage = r.storage; if (r.net) st.net = r.net; if (r.drive) { st.drive = r.drive; if (["drive", "mods"].includes(FR.admin.tab)) driveAdminLoad(); } toast(old ? OLD_SRV : "Enregistré", old); const b = $(".adm-body"); if (b) b.replaceWith(frAdminBody()); frRefresh(); } } catch (e) { toast(e.message, true); } };
   const tile = (l, v, sub) => h("div", { class: "tile" }, h("small", null, l), h("b", null, fmt(v || 0)), sub ? h("span", null, sub) : null);
   const tog = (k, l, sub) => h("div", { class: "srow" }, h("div", { class: "l" }, l, sub ? h("small", null, sub) : null), swt(!!se[k], e => set({ [k]: e.target.checked })));
   const num = (k, l, unit, min, max, sub) => { const i = h("input", { type: "number", min, max, value: se[k], style: "width:90px;text-align:right" }); i.addEventListener("change", () => set({ [k]: +i.value })); return h("div", { class: "srow" }, h("div", { class: "l" }, l, sub ? h("small", null, sub) : null), i, h("span", { class: "note", style: "width:60px" }, unit)); };
@@ -4345,7 +4357,9 @@ function frAdminBody() {
     fsec("Cooldowns", "Limites par joueur. L'admin n'est jamais limité.", h("div", null, num("msg_per_min", "Messages par minute", "/ min", 1, 600), num("transfer_cooldown_min", "Délai entre deux envois de voiture", "min", 0, 1440, "0 = pas de délai"), num("friendreq_per_hour", "Demandes d'ami par heure", "/ h", 1, 500))),
     fsec("Version minimum de l'app", "Les joueurs avec une version plus ancienne voient « Mise à jour nécessaire » à la place des amis.", h("div", { class: "srow" }, h("div", { class: "l" }, "Version minimum", h("small", null, "Ta version : " + APPV)),
       (() => { const i = h("input", { type: "text", value: se.min_app || "", style: "width:110px;text-align:right", maxlength: 20 }); return h("div", { class: "btnrow" }, i, h("button", { class: "btn", onclick: () => set({ min_app: i.value.trim() }) }, "Enregistrer"), h("button", { class: "btn ghost", onclick: () => set({ min_app: APPV }) }, "Exiger la mienne")); })())),
-    fsec("Transferts simultanés", "Au-delà, les envois et téléchargements attendent leur tour (file d'attente). 4 convient à une connexion maison.", h("div", null, num("tx_slots", "Transferts en même temps sur le serveur", "max", 1, 20))),
+    "net_mbit" in se ? fsec("Ta connexion", "Les téléchargements passent par ta box. Ces limites la protègent, quoi que fassent les joueurs. Toi, tu n'as pas de limite de volume.", h("div", null, num("net_mbit", "Vitesse max pour tous les téléchargements réunis", "Mbit/s", 0, 10000, "0 = pas de limite"), num("user_day_gb", "Volume max par joueur sur 24 h", "Go", 0, 10000, "0 = pas de limite"), num("all_day_gb", "Volume max pour tout le monde sur 24 h", "Go", 0, 100000, "0 = pas de limite"), tog("signup_on", "Nouveaux comptes", "Coupé : plus personne ne peut s'inscrire, ceux qui ont un compte ne voient aucune différence")),
+      st.net ? h("div", { class: "note", style: "margin-top:10px" }, `Dernières 24 h : ${fmtSize(st.net.down)} téléchargés, ${fmtSize(st.net.up)} reçus.` + (st.net.top.length ? " Les plus gros : " + st.net.top.map(t => `${t.name} (${fmtSize(t.down + t.up)})`).join(", ") + "." : "")) : null) : null,
+    fsec("Transferts simultanés", "Au-delà, les envois et téléchargements attendent leur tour (file d'attente). Un même joueur en a 2 au maximum.", h("div", null, num("tx_slots", "Transferts en même temps sur le serveur", "max", 1, 20))),
     fsec("Stockage des envois", "L'envoi se met en pause tout seul si une limite est atteinte.", h("div", null, num("quota_gb", "Place max pour les voitures en attente", "Go", 1, 500), num("min_free_gb", "Espace libre minimum à garder sur le disque", "Go", 1, 500)), gauge)];
   else if (A.tab === "drive") body = driveAdminEl(num, tog, se);
   else if (A.tab === "mods") body = driveManager(num, tog, se);

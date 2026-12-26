@@ -264,7 +264,7 @@ pub fn open(f: &Path, name: &str, kunos: impl Fn(&str, &str) -> bool) -> R<Value
         } else {
             let (n, i, unreadable) = crate::api::car_facts(&dir, id);
             let acd = dir.join("data.acd");
-            fp = if acd.is_file() { crate::util::code_of_md5(&crate::util::file_md5(&acd)) } else { String::new() };
+            fp = friends::car_sig(if acd.is_file() { crate::util::code_of_md5(&crate::util::file_md5(&acd)) } else { String::new() }, &dir);
             why = if kunos(id, i["author"].as_str().unwrap_or("")) { "voiture du jeu" } else { "" };
             lock = unreadable;
             (title, info, img) = (n, i, crate::api::preview_in(&dir));

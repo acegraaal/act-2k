@@ -478,7 +478,41 @@ pub fn track_sig(dir: &Path) -> String {
         return String::new();
     }
     l.sort();
-    crate::util::code_of_md5(&format!("{:x}", md5::compute(l.join("|").as_bytes())))
+    let base = crate::util::code_of_md5(&format!("{:x}", md5::compute(l.join("|").as_bytes())));
+    with_extra(base, "track", dir)
+}
+/// Version d'une voiture : ses reglages d'usine (`code`), et ses modeles 3D
+pub fn car_sig(code: String, dir: &Path) -> String {
+    if code.is_empty() { code } else { with_extra(code, "car", dir) }
+}
+/// Ajoute « .XXXX » : ce que le code de base ne voit pas. Map : fichiers de config du mod ; voiture : noms et tailles des modeles 3D.
+/// Les anciens codes, sans cette partie, se comparent sur la premiere moitie seulement.
+fn with_extra(base: String, kind: &str, dir: &Path) -> String {
+    let mut l: Vec<String> = vec![];
+    let mut todo: Vec<(PathBuf, String, u8)> = vec![(dir.to_path_buf(), String::new(), 0)];
+    while let Some((d, rel, depth)) = todo.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                // data et extension, y compris ceux des autres traces de la map
+                if kind == "track" && (n == "data" || n == "extension" || depth == 0 && !matches!(n.as_str(), "ui" | "ai" | "skins" | "texture" | "content") || rel.contains("extension") && depth < 4) {
+                    todo.push((e.path(), format!("{rel}{n}/"), depth + 1));
+                }
+                continue;
+            }
+            let m = e.metadata().map(|m| m.len()).unwrap_or(0);
+            if kind == "car" {
+                if n.ends_with(".kn5") {
+                    l.push(format!("{n}:{m}"));
+                }
+            } else if (n.ends_with(".ini") || n.ends_with(".lua")) && track_ok(&e.path()) && m < 4 << 20 {
+                l.push(format!("{rel}{n}:{:x}", md5::compute(std::fs::read(e.path()).unwrap_or_default())));
+            }
+        }
+    }
+    l.sort();
+    format!("{base}.{}", format!("{:x}", md5::compute(l.join("|").as_bytes()))[..4].to_uppercase())
 }
 /// Maps livrees avec le jeu ou ses DLC
 pub fn kunos_track(id: &str) -> bool {
@@ -1149,6 +1183,10 @@ fn push_file(st: &Value, tok: &str, base: &mut String, zp: &Path, size: u64, wha
             Err(ureq::Error::Status(429, r)) => {
                 let v: Value = r.into_json().unwrap_or(Value::Null);
                 if v["queued"].as_bool() != Some(true) {
+                    tries += 1;
+                    if tries > 20 {
+                        return Err("serveur trop occupé, réessaie plus tard".into());
+                    }
                     std::thread::sleep(Duration::from_secs(5));
                     continue;
                 }
@@ -1160,6 +1198,7 @@ fn push_file(st: &Value, tok: &str, base: &mut String, zp: &Path, size: u64, wha
                 std::thread::sleep(Duration::from_secs(3));
                 continue;
             }
+            Err(ureq::Error::Status(403, r)) => return Err(err_of(ureq::Error::Status(403, r))),
             Err(ureq::Error::Status(409, r)) => {
                 // le serveur indique ou reprendre
                 let v: Value = r.into_json().unwrap_or(Value::Null);
@@ -1361,10 +1400,19 @@ fn pull_file(st: &Value, tok: &str, base: &mut String, what: &str, id: i64, size
                         job_set(key, json!({"phase": "queue", "since": now_s()}));
                     }
                     job_set(key, json!({"pos": v["pos"].as_u64().unwrap_or(1)}));
+                    std::thread::sleep(Duration::from_secs(3));
+                    continue;
                 }
-                std::thread::sleep(Duration::from_secs(3));
+                // serveur deborde : on insiste un moment, pas pour toujours
+                tries += 1;
+                if tries > 20 {
+                    return Err("serveur trop occupé, réessaie plus tard".into());
+                }
+                std::thread::sleep(Duration::from_secs(5));
                 continue;
             }
+            // limite du jour : inutile d'insister, le debut du fichier est garde pour la suite
+            Err(ureq::Error::Status(403, resp)) => return Err(err_of(ureq::Error::Status(403, resp))),
             Ok(resp) => {
                 if job_phase(key) != "download" {
                     job_set(key, json!({"phase": "download", "since": now_s()}));
@@ -1481,7 +1529,11 @@ pub fn receive_car(root: PathBuf, ac: PathBuf, t: Value, dest: Dest) -> Value {
             let _ = agent(30).post(&format!("{base}/v1/transfer/done")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
             Ok(place.to_string_lossy().to_string())
         })();
-        let _ = std::fs::remove_file(&zp);
+        // telechargement coupe : le debut est garde, le prochain essai reprend au meme endroit
+        let part = matches!(&res, Err(m) if m != CANCEL) && std::fs::metadata(&zp).map_or(false, |m| m.len() > 0 && m.len() < size);
+        if !part {
+            let _ = std::fs::remove_file(&zp);
+        }
         if matches!(&res, Ok(m) if m == CHOOSE) {
             return;
         }
@@ -1763,6 +1815,7 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
         let tok = st["token"].as_str().unwrap_or("").to_string();
         let mut base = base_url(&st);
         clean_old_zips();
+        let mut stop: Option<String> = None;
         for (key, t) in &go {
             let (id, size, sha) = (t["id"].as_i64().unwrap_or(0), t["size"].as_u64().unwrap_or(0), t["sha"].as_str().unwrap_or("").to_lowercase());
             let (kind, item) = (t["kind"].as_str().unwrap_or(""), t["item"].as_str().unwrap_or("").to_string());
@@ -1774,6 +1827,9 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
                 }
                 if is_cancelled(key) {
                     return Err(CANCEL.into());
+                }
+                if let Some(m) = &stop {
+                    return Err(m.clone());
                 }
                 if !safe_item(&item) || !["car", "track"].contains(&kind) || size == 0 {
                     return Err("mod invalide".into());
@@ -1809,6 +1865,12 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
             })();
             if matches!(&res, Err(m) if m == CANCEL) {
                 let _ = std::fs::remove_file(&zp);
+            }
+            // limite du jour atteinte : les suivants n'essaient meme pas
+            if let Err(m) = &res {
+                if m.contains("limite") {
+                    stop = Some(m.clone());
+                }
             }
             finish(&root, key, res.map(|p| json!({"place": p, "installed": true})));
         }

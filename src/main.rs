@@ -348,7 +348,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                     return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false });
                 }
                 let (_, name, orig, dir, info) = cars.iter().find(|c| c.0 == id)?.clone();
-                let fp = if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() };
+                let fp = friends::car_sig(if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() }, &dir);
                 Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false })
             }).collect();
             if items.is_empty() {
@@ -415,7 +415,8 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 .map(|(id, name, orig, live)| {
                     let code = |p: &PathBuf| if p.is_file() { util::code_of_md5(&util::file_md5(p)) } else { String::new() };
                     let (fp, lv) = (code(&orig), if live != orig { code(&live) } else { String::new() });
-                    let mut e = json!({"id": id, "name": name, "fp": fp});
+                    let sig = friends::car_sig(fp.clone(), &ac.join("content").join("cars").join(&id));
+                    let mut e = json!({"id": id, "name": name, "fp": fp, "sig": sig});
                     if !lv.is_empty() && lv != fp {
                         e["lv"] = json!(lv);
                     }

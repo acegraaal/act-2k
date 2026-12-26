@@ -18,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 mod drive;
+mod net;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_BODY: usize = 2 * 1024 * 1024;
@@ -62,37 +63,52 @@ impl Limiter {
 const TX_SLOTS: i64 = 4;
 #[derive(Default)]
 struct Slots {
-    /// transfert -> (derniere activite, requetes en cours)
-    active: HashMap<i64, (Instant, u32)>,
-    /// file d'attente dans l'ordre d'arrivee : (transfert, dernier passage)
-    waiting: Vec<(i64, Instant)>,
+    /// transfert -> (derniere activite, requetes en cours, joueur)
+    active: HashMap<i64, (Instant, u32, i64)>,
+    /// file d'attente dans l'ordre d'arrivee : (transfert, dernier passage, joueur)
+    waiting: Vec<(i64, Instant, i64)>,
 }
+/// Places qu'un meme joueur peut prendre en meme temps
+const SLOTS_USER: usize = 2;
 impl Slots {
     fn clean(&mut self) {
-        self.active.retain(|_, (t, busy)| *busy > 0 || t.elapsed() < Duration::from_secs(25));
-        self.waiting.retain(|(_, t)| t.elapsed() < Duration::from_secs(20));
+        self.active.retain(|_, (t, busy, _)| *busy > 0 || t.elapsed() < Duration::from_secs(25));
+        self.waiting.retain(|(_, t, _)| t.elapsed() < Duration::from_secs(10));
     }
     /// Ok si le transfert peut avancer, sinon sa place dans la file (1 = le prochain).
-    fn take(&mut self, id: i64, max: usize) -> Result<(), usize> {
+    fn take(&mut self, id: i64, who: i64, max: usize) -> Result<(), usize> {
         self.clean();
         if let Some(a) = self.active.get_mut(&id) {
+            // deux connexions au plus sur le meme fichier (une coupee, une qui reprend)
+            if a.1 >= 2 {
+                return Err(1);
+            }
             a.0 = Instant::now();
             a.1 += 1;
             return Ok(());
         }
-        let pos = match self.waiting.iter().position(|(x, _)| *x == id) {
+        // un transfert a lui, coupe ou annule, ne le fait pas attendre
+        let mine: Vec<(i64, bool)> = self.active.iter().filter(|(_, a)| a.2 == who).map(|(k, a)| (*k, a.1 == 0 && a.0.elapsed() > Duration::from_secs(4))).collect();
+        if mine.len() >= SLOTS_USER {
+            if let Some(o) = mine.iter().find(|m| m.1) {
+                self.active.remove(&o.0);
+            }
+        }
+        let pos = match self.waiting.iter().position(|w| w.0 == id) {
             Some(p) => {
                 self.waiting[p].1 = Instant::now();
                 p
             }
             None => {
-                self.waiting.push((id, Instant::now()));
+                self.waiting.push((id, Instant::now(), who));
                 self.waiting.len() - 1
             }
         };
-        if self.active.len() < max && pos == 0 {
-            self.waiting.remove(0);
-            self.active.insert(id, (Instant::now(), 1));
+        // le premier de la file qui a encore droit a une place : un joueur a sa limite ne bloque pas les autres
+        let full = |u: i64| self.active.values().filter(|a| a.2 == u).count() >= SLOTS_USER;
+        if self.active.len() < max && self.waiting.iter().position(|w| !full(w.2)) == Some(pos) {
+            self.waiting.remove(pos);
+            self.active.insert(id, (Instant::now(), 1, who));
             return Ok(());
         }
         Err(pos + 1)
@@ -103,9 +119,15 @@ impl Slots {
             a.1 = a.1.saturating_sub(1);
         }
     }
+    /// Fichier parti en entier : sa place est libre tout de suite, sauf si une autre connexion le lit encore
+    fn sent(&mut self, id: i64) {
+        if self.active.get(&id).map_or(false, |a| a.1 <= 1) {
+            self.active.remove(&id);
+        }
+    }
     fn release(&mut self, id: i64) {
         self.active.remove(&id);
-        self.waiting.retain(|(x, _)| *x != id);
+        self.waiting.retain(|w| w.0 != id);
     }
 }
 
@@ -314,6 +336,8 @@ fn open_db(path: &PathBuf) -> rusqlite::Result<Connection> {
         CREATE INDEX IF NOT EXISTS rep_status ON reports(status, id);",
     )?;
     drive::init(&c)?;
+    net::init(&c)?;
+    net::reload(&c);
     // 1.16 : le proprietaire (boss) nomme des admins, qui ont moins de droits que lui. Les admins d'avant sont proprietaires.
     let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('users') WHERE name='boss'", [], |r| r.get(0))?;
     if have == 0 {
@@ -586,6 +610,8 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             auth(&c, token)?.0
         };
+        // chaque attente occupe une place : un seul compte ne peut pas toutes les prendre
+        let Some(_hold) = net::hold_wait(me) else { return bad(429, "serveur occupé") };
         let since = b.get("since").and_then(|v| v.as_u64()).unwrap_or(0);
         let deadline = Instant::now() + Duration::from_secs(25);
         let mut ev = app.ev.lock().unwrap_or_else(|p| p.into_inner());
@@ -606,6 +632,9 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
         (Method::Post, "/v1/register") => {
             if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("reg:{ip}"), 5, Duration::from_secs(3600)) {
                 return bad(429, "trop de comptes créés depuis cette connexion, réessaie plus tard");
+            }
+            if setting(&c, "signup_on", 1) == 0 {
+                return bad(403, "les inscriptions sont fermées pour le moment");
             }
             let (name, pw) = (s(b, "name").trim(), s(b, "password"));
             if !valid_name(name) {
@@ -1237,7 +1266,7 @@ fn transfer_json(c: &Connection, me: i64, row: (i64, i64, i64, String, String, i
     let (id, snd, rcp, car_id, car_name, size, sha, status, created, expires) = row;
     let have = std::fs::metadata(tfile(app, id)).map(|m| m.len() as i64).unwrap_or(0);
     // place dans la file d'attente du serveur (0 = en cours ou pas concerne)
-    let queue = app.slots.lock().unwrap_or_else(|p| p.into_inner()).waiting.iter().position(|(x, _)| *x == id).map(|p| p + 1).unwrap_or(0);
+    let queue = app.slots.lock().unwrap_or_else(|p| p.into_inner()).waiting.iter().position(|w| w.0 == id).map(|p| p + 1).unwrap_or(0);
     let grp: i64 = c.query_row("SELECT grp FROM transfers WHERE id=?1", [id], |r| r.get(0)).unwrap_or(0);
     Ok(json!({"id": id, "group": grp, "from": user_name(c, snd)?, "to": user_name(c, rcp)?, "mine": snd == me, "car_id": car_id, "car_name": car_name,
               "size": size, "sha": sha, "status": status, "created": created, "expires": expires, "uploaded": have, "queue": queue}))
@@ -1543,6 +1572,12 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
                 let (n, at): (i64, i64) = c.prepare_cached("SELECT COUNT(*), COALESCE(MAX(updated),0) FROM drive WHERE grp=?1 AND status='ready'").map_err(db_err)?.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
                 g["mods"] = json!(n);
                 g["mods_at"] = json!(at);
+                // le dernier mod ajoute ou mis a jour, pour la notification
+                if let Ok(x) = c.query_row("SELECT d.name,d.item,d.kind,d.updated-d.created>1,u.name,d.user FROM drive d LEFT JOIN users u ON u.id=d.user WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC,d.id DESC LIMIT 1", [id], |r| {
+                    Ok(json!({"name": r.get::<_, String>(0)?, "item": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "upd": r.get::<_, bool>(3)?, "by": r.get::<_, Option<String>>(4)?, "mine": r.get::<_, Option<i64>>(5)? == Some(me)}))
+                }) {
+                    g["mods_last"] = x;
+                }
                 g["live"] = json!(drive::live_of(c, id, me));
             }
             let last: Option<(String, String, String, i64, i64)> = c
@@ -1899,7 +1934,7 @@ fn admin_settings(c: &Connection) -> Value {
            "transfers_enabled": setting(c, "transfers_enabled", 1) == 1, "chat_on": setting(c, "chat_on", 1) == 1,
            "groups_on": setting(c, "groups_on", 1) == 1, "drive_on": setting(c, "drive_on", 1) == 1, "drive_gb": setting(c, "drive_gb", drive::TOTAL), "drive_user_gb": setting(c, "drive_user_gb", drive::EACH), "drive_idle_days": setting(c, "drive_idle_days", 0), "drive_auto": setting(c, "drive_auto", 0) == 1, "friendreq_on": setting(c, "friendreq_on", 1) == 1,
            "quota_gb": setting(c, "quota_gb", 15), "min_free_gb": setting(c, "min_free_gb", MIN_FREE), "msg_per_min": setting(c, "msg_per_min", 30),
-           "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20), "tx_slots": setting(c, "tx_slots", TX_SLOTS),
+           "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20), "tx_slots": setting(c, "tx_slots", TX_SLOTS), "net_mbit": setting(c, "net_mbit", net::MBIT), "user_day_gb": setting(c, "user_day_gb", net::USER_GB), "all_day_gb": setting(c, "all_day_gb", net::ALL_GB), "signup_on": setting(c, "signup_on", 1) == 1,
            "min_app": setting_str(c, "min_app", MIN_APP), "announce": setting_str(c, "announce", ""), "maint_kind": setting_str(c, "maint_kind", "maintenance"), "announce_until": setting(c, "announce_until", 0), "maint_at": setting(c, "maint_at", 0)})
 }
 
@@ -1928,6 +1963,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
                 "transfers_waiting": q("SELECT COUNT(*) FROM transfers WHERE status IN ('uploading','ready','refused','accepted')"),
                 "storage": storage(app, c),
                 "drive": drive::space(app, c),
+                "net": net::stats(c),
                 "mods": q("SELECT COUNT(*) FROM drive WHERE status='ready'"),
                 "settings": admin_settings(c),
                 "groups": q("SELECT COUNT(*) FROM groups"),
@@ -1995,7 +2031,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             Ok(json!({"ok": true}))
         }
         "/v1/admin/settings" => {
-            for k in ["maintenance", "transfers_enabled", "chat_on", "groups_on", "friendreq_on", "drive_on", "drive_auto"] {
+            for k in ["maintenance", "transfers_enabled", "chat_on", "groups_on", "friendreq_on", "drive_on", "drive_auto", "signup_on"] {
                 if let Some(v) = b.get(k).and_then(|v| v.as_bool()) {
                     set_setting(c, k, v as i64)?;
                 }
@@ -2004,7 +2040,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             if b.get("drive_idle_days").and_then(|v| v.as_i64()).map_or(false, |d| d != setting(c, "drive_idle_days", 0)) {
                 set_setting(c, "drive_idle_at", now())?;
             }
-            for (k, lo, hi) in [("drive_idle_days", 0, 3650), ("drive_gb", 1, 4000), ("drive_user_gb", 1, 4000), ("quota_gb", 1, 500), ("min_free_gb", 1, 500), ("msg_per_min", 1, 600), ("transfer_cooldown_min", 0, 1440), ("friendreq_per_hour", 1, 500), ("tx_slots", 1, 20)] {
+            for (k, lo, hi) in [("net_mbit", 0, 10000), ("user_day_gb", 0, 10000), ("all_day_gb", 0, 100000), ("drive_idle_days", 0, 3650), ("drive_gb", 1, 4000), ("drive_user_gb", 1, 4000), ("quota_gb", 1, 500), ("min_free_gb", 1, 500), ("msg_per_min", 1, 600), ("transfer_cooldown_min", 0, 1440), ("friendreq_per_hour", 1, 500), ("tx_slots", 1, 20)] {
                 if let Some(v) = b.get(k).and_then(|v| v.as_i64()) {
                     set_setting(c, k, v.clamp(lo, hi))?;
                 }
@@ -2035,7 +2071,8 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             if let Some(min) = b.get("maint_in_min").and_then(|v| v.as_i64()) {
                 set_setting(c, "maint_at", if min <= 0 { 0 } else { now() + min.clamp(1, 7 * 24 * 60) * 60 })?;
             }
-            Ok(json!({"settings": admin_settings(c), "storage": storage(app, c), "drive": drive::space(app, c)}))
+            net::reload(c);
+            Ok(json!({"settings": admin_settings(c), "net": net::stats(c), "storage": storage(app, c), "drive": drive::space(app, c)}))
         }
         "/v1/admin/rename" => {
             let id = user_id(c, s(b, "name"))?;
@@ -2364,7 +2401,14 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
             Err((code, m)) => return fail(req, code, &m),
         };
         match transfer_row(&c, id) {
-            Ok(r) => (me, r, setting(&c, "tx_slots", TX_SLOTS).clamp(1, 20) as usize),
+            Ok(r) => match net::check(&c, me) {
+                Ok(()) => (me, r, setting(&c, "tx_slots", TX_SLOTS).clamp(1, 20) as usize),
+                Err((code, m)) => {
+                    drop(c);
+                    let _ = req.respond(json_resp(code, json!({"error": m, "limit": true})));
+                    return;
+                }
+            },
             Err((code, m)) => return fail(req, code, &m),
         }
     };
@@ -2373,7 +2417,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
     // file d'attente : pas plus de `max` envois/telechargements a la fois sur le serveur
     let ok_state = (path == "/v1/transfer/chunk" && r.1 == me && r.7 == "uploading") || (path == "/v1/transfer/download" && r.2 == me && r.7 == "accepted");
     if ok_state {
-        if let Err(pos) = app.slots.lock().unwrap_or_else(|p| p.into_inner()).take(id, max) {
+        if let Err(pos) = app.slots.lock().unwrap_or_else(|p| p.into_inner()).take(id, me, max) {
             let _ = req.respond(json_resp(429, json!({"error": format!("file d'attente : {pos}e"), "queued": true, "pos": pos})));
             return;
         }
@@ -2408,6 +2452,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
         {
             let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             let _ = c.execute("UPDATE transfers SET updated=?2 WHERE id=?1", params![id, now()]);
+            net::add(&c, me, 0, n as i64);
         }
         let _ = req.respond(json_resp(200, json!({"offset": have + n as i64})));
         // le destinataire suit la progression (tous les 5 %)
@@ -2425,9 +2470,11 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
             return fail(req, 500, "lecture impossible");
         }
         let len = (have - off) as usize;
-        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], fh, Some(len), None);
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0 }, Some(len), None);
         resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
-        let _ = req.respond(resp);
+        if req.respond(resp).is_ok() {
+            app.slots.lock().unwrap_or_else(|p| p.into_inner()).sent(id);
+        }
     }
 }
 
@@ -2449,6 +2496,10 @@ fn handle(app: &App, mut req: Request) {
     };
     let path = req.url().split('?').next().unwrap_or("").to_string();
     let method = req.method().clone();
+    let Some(_hold) = net::hold_ip(&ip) else {
+        let _ = req.respond(json_resp(429, json!({"error": "trop de connexions en même temps, attends un peu"})));
+        return;
+    };
     let token = header(&req, "Authorization").and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string()));
     // version minimum de l'app pour les fonctions en ligne (reglable par l'admin)
     if path != "/v1/health" {
@@ -2529,6 +2580,7 @@ fn maintenance(app: &App) {
         app.lim.lock().unwrap_or_else(|p| p.into_inner()).gc();
         let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
         let t = now();
+        net::clean(&c);
         let _ = c.execute("DELETE FROM sessions WHERE last < ?1", [t - 90 * 86400]);
         let _ = c.execute("DELETE FROM messages WHERE created < ?1", [t - 180 * 86400]);
         // sauvegarde quotidienne, 7 jours gardes
@@ -2639,7 +2691,7 @@ fn main() {
     }
     let mut workers = vec![];
     // assez de threads pour les attentes longues (/v1/wait) de tous les joueurs connectes
-    for _ in 0..64 {
+    for _ in 0..160 {
         let (s, a) = (server.clone(), app.clone());
         workers.push(std::thread::spawn(move || loop {
             if let Ok(req) = s.recv() {

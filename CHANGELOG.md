@@ -4,6 +4,17 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.13]
+! Mise à jour obligatoire
++ Mods d'un groupe : quand un pote met à jour une voiture ou une map, tu es prévenu avec son nom, même si l'app était fermée à ce moment-là.
++ Bouton « Mettre à jour » sur les mods que tu as dans une autre version, et « Tout mettre à jour » s'il y en a plusieurs. Ta version est gardée de côté.
++ Trop de téléchargements en même temps : une petite fenêtre te dit que tu es dans la file d'attente, puis ça démarre tout seul.
+- Mods : une map dont seuls les fichiers de config ont changé, ou une voiture dont seul le modèle 3D a changé, est bien vue comme une nouvelle version.
+- Un téléchargement coupé reprend où il en était, aussi pour une voiture reçue d'un pote.
+- Un joueur qui télécharge beaucoup ne bloque plus la file pour les autres.
+- Cliquer sur l'alerte d'un nouveau mod ouvre bien les mods du groupe, avec le bon onglet à gauche.
+- Serveur occupé : l'app n'insiste plus sans fin, elle te le dit.
+
 ## [2.11.12]
 ! Mise à jour obligatoire
 + Serveurs : l'onglet montre maintenant les vrais serveurs de jeu, allumés ou éteints, avec la map, les joueurs et les mods qu'il faut. Les voitures et les maps à partager restent dans chaque groupe, onglet « Mods ».

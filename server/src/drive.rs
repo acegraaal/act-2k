@@ -505,14 +505,19 @@ pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&
         if up && (r.1 != Some(me) || r.4 != "uploading") || !up && r.4 != "ready" {
             return Err((404, "ce mod n'est plus dans le drive".to_string()));
         }
+        net::check(&c, me).map_err(|(code, m)| (code, format!("\u{1}{m}")))?;
         Ok((me, r, setting(&c, "tx_slots", TX_SLOTS).clamp(1, 20) as usize))
     })();
     let (me, r, max) = match got {
         Ok(x) => x,
+        Err((code, m)) if m.starts_with('\u{1}') => {
+            let _ = req.respond(json_resp(code, json!({"error": &m[1..], "limit": true})));
+            return;
+        }
         Err((code, m)) => return fail(req, code, &m),
     };
     let sl = slot(id, me);
-    if let Err(pos) = app.slots.lock().unwrap_or_else(|p| p.into_inner()).take(sl, max) {
+    if let Err(pos) = app.slots.lock().unwrap_or_else(|p| p.into_inner()).take(sl, me, max) {
         let _ = req.respond(json_resp(429, json!({"error": format!("file d'attente : {pos}e"), "queued": true, "pos": pos})));
         return;
     }
@@ -543,7 +548,11 @@ pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&
             let _ = std::fs::OpenOptions::new().write(true).open(&f).and_then(|fh| fh.set_len(have as u64));
             return fail(req, 500, "écriture impossible sur le serveur");
         }
-        let _ = app.db.lock().unwrap_or_else(|p| p.into_inner()).execute("UPDATE drive SET updated=?2 WHERE id=?1", [id, now()]);
+        {
+            let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+            let _ = c.execute("UPDATE drive SET updated=?2 WHERE id=?1", [id, now()]);
+            net::add(&c, me, 0, n as i64);
+        }
         let _ = req.respond(json_resp(200, json!({"offset": have + n as i64})));
     } else {
         if *req.method() != Method::Get || have != r.2 {
@@ -557,9 +566,11 @@ pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&
         if fh.seek(SeekFrom::Start(off as u64)).is_err() {
             return fail(req, 500, "lecture impossible");
         }
-        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], fh, Some((have - off) as usize), None);
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0 }, Some((have - off) as usize), None);
         resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
-        let _ = req.respond(resp);
+        if req.respond(resp).is_ok() {
+            app.slots.lock().unwrap_or_else(|p| p.into_inner()).sent(sl);
+        }
     }
 }
 /// Envois abandonnes (6 h sans rien recevoir) et fichiers dont le groupe a ete supprime.
