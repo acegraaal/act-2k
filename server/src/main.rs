@@ -17,6 +17,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tiny_http::{Header, Method, Request, Response, Server};
 
+mod drive;
+mod net;
+
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_BODY: usize = 2 * 1024 * 1024;
 const CATS: [&str; 3] = ["cars", "tracks", "presets"];
@@ -60,37 +63,52 @@ impl Limiter {
 const TX_SLOTS: i64 = 4;
 #[derive(Default)]
 struct Slots {
-    /// transfert -> (derniere activite, requetes en cours)
-    active: HashMap<i64, (Instant, u32)>,
-    /// file d'attente dans l'ordre d'arrivee : (transfert, dernier passage)
-    waiting: Vec<(i64, Instant)>,
+    /// transfert -> (derniere activite, requetes en cours, joueur)
+    active: HashMap<i64, (Instant, u32, i64)>,
+    /// file d'attente dans l'ordre d'arrivee : (transfert, dernier passage, joueur)
+    waiting: Vec<(i64, Instant, i64)>,
 }
+/// Places qu'un meme joueur peut prendre en meme temps
+const SLOTS_USER: usize = 2;
 impl Slots {
     fn clean(&mut self) {
-        self.active.retain(|_, (t, busy)| *busy > 0 || t.elapsed() < Duration::from_secs(25));
-        self.waiting.retain(|(_, t)| t.elapsed() < Duration::from_secs(20));
+        self.active.retain(|_, (t, busy, _)| *busy > 0 || t.elapsed() < Duration::from_secs(25));
+        self.waiting.retain(|(_, t, _)| t.elapsed() < Duration::from_secs(10));
     }
     /// Ok si le transfert peut avancer, sinon sa place dans la file (1 = le prochain).
-    fn take(&mut self, id: i64, max: usize) -> Result<(), usize> {
+    fn take(&mut self, id: i64, who: i64, max: usize) -> Result<(), usize> {
         self.clean();
         if let Some(a) = self.active.get_mut(&id) {
+            // deux connexions au plus sur le meme fichier (une coupee, une qui reprend)
+            if a.1 >= 2 {
+                return Err(1);
+            }
             a.0 = Instant::now();
             a.1 += 1;
             return Ok(());
         }
-        let pos = match self.waiting.iter().position(|(x, _)| *x == id) {
+        // un transfert a lui, coupe ou annule, ne le fait pas attendre
+        let mine: Vec<(i64, bool)> = self.active.iter().filter(|(_, a)| a.2 == who).map(|(k, a)| (*k, a.1 == 0 && a.0.elapsed() > Duration::from_secs(4))).collect();
+        if mine.len() >= SLOTS_USER {
+            if let Some(o) = mine.iter().find(|m| m.1) {
+                self.active.remove(&o.0);
+            }
+        }
+        let pos = match self.waiting.iter().position(|w| w.0 == id) {
             Some(p) => {
                 self.waiting[p].1 = Instant::now();
                 p
             }
             None => {
-                self.waiting.push((id, Instant::now()));
+                self.waiting.push((id, Instant::now(), who));
                 self.waiting.len() - 1
             }
         };
-        if self.active.len() < max && pos == 0 {
-            self.waiting.remove(0);
-            self.active.insert(id, (Instant::now(), 1));
+        // le premier de la file qui a encore droit a une place : un joueur a sa limite ne bloque pas les autres
+        let full = |u: i64| self.active.values().filter(|a| a.2 == u).count() >= SLOTS_USER;
+        if self.active.len() < max && self.waiting.iter().position(|w| !full(w.2)) == Some(pos) {
+            self.waiting.remove(pos);
+            self.active.insert(id, (Instant::now(), 1, who));
             return Ok(());
         }
         Err(pos + 1)
@@ -101,9 +119,15 @@ impl Slots {
             a.1 = a.1.saturating_sub(1);
         }
     }
+    /// Fichier parti en entier : sa place est libre tout de suite, sauf si une autre connexion le lit encore
+    fn sent(&mut self, id: i64) {
+        if self.active.get(&id).map_or(false, |a| a.1 <= 1) {
+            self.active.remove(&id);
+        }
+    }
     fn release(&mut self, id: i64) {
         self.active.remove(&id);
-        self.waiting.retain(|(x, _)| *x != id);
+        self.waiting.retain(|w| w.0 != id);
     }
 }
 
@@ -200,7 +224,7 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         "/v1/profile" | "/v1/rename" | "/v1/collection" => friends(),
         // maintenance et fonctions coupees : tout le monde est prevenu tout de suite
         "/v1/admin/settings" => c.prepare("SELECT id FROM users").and_then(|mut st| st.query_map([], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default(),
-        "/v1/admin/restrict" | "/v1/admin/ban" | "/v1/admin/rename" => uid(s(b, "name")).into_iter().collect(),
+        "/v1/admin/restrict" | "/v1/admin/ban" | "/v1/admin/rename" | "/v1/admin/role" | "/v1/admin/drive/access" => uid(s(b, "name")).into_iter().collect(),
         p if p.starts_with("/v1/groups/") && p != "/v1/groups/messages" && p != "/v1/groups/create" => {
             let mut m = members(gid);
             if p == "/v1/groups/invite" {
@@ -211,6 +235,10 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         p if p.starts_with("/v1/proposals/") => c
             .query_row("SELECT sender, recipient FROM proposals WHERE id=?1", [gid], |r| Ok(vec![r.get::<_, i64>(0)?, r.get::<_, i64>(1)?]))
             .unwrap_or_default(),
+        // un doublon est publie tout de suite : le groupe est prevenu des le depart
+        "/v1/admin/drive/act" => drive::members_of(c, &drive::ids(b)),
+        "/v1/drive/start" => drive::members(c, gid),
+        "/v1/drive/delete" | "/v1/drive/note" => drive::members(c, drive::group_of(c, gid)),
         "/v1/transfer/start" => uid(s(b, "to")).into_iter().collect(),
         p if p.starts_with("/v1/transfer/") => c
             .query_row("SELECT sender, recipient FROM transfers WHERE id=?1", [gid], |r| Ok(vec![r.get::<_, i64>(0)?, r.get::<_, i64>(1)?]))
@@ -307,6 +335,14 @@ fn open_db(path: &PathBuf) -> rusqlite::Result<Connection> {
             status TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS rep_status ON reports(status, id);",
     )?;
+    drive::init(&c)?;
+    net::init(&c)?;
+    net::reload(&c);
+    // 1.16 : le proprietaire (boss) nomme des admins, qui ont moins de droits que lui. Les admins d'avant sont proprietaires.
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('users') WHERE name='boss'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch("ALTER TABLE users ADD COLUMN boss INTEGER NOT NULL DEFAULT 0; UPDATE users SET boss=1 WHERE admin=1;")?;
+    }
     let cols: Vec<String> = c.prepare("PRAGMA table_info(users)")?.query_map([], |r| r.get::<_, String>(1))?.filter_map(|x| x.ok()).collect();
     if !cols.iter().any(|x| x == "restrict") {
         c.execute_batch("ALTER TABLE users ADD COLUMN restrict TEXT NOT NULL DEFAULT '';")?;
@@ -484,7 +520,12 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
     let mut out = json!({"name": name, "code": code, "searchable": srch == 1, "recovery": has_recov, "admin": admin == 1, "features": feats, "notice": notice_json(c),
               "profile": serde_json::from_str::<Value>(&prof).unwrap_or(json!({})),
               "privacy": {"cars": pc == 1, "tracks": pt == 1, "presets": pp == 1}});
+    let lv = drive::level(c, id)?;
+    out["drive"] = json!(lv);
+    out["features"]["drive_note"] = json!(true);
+    out["features"]["drive"] = json!(admin == 1 || (lv == 2 && setting(c, "drive_on", 1) == 1));
     if admin == 1 {
+        out["boss"] = json!(is_boss(c, id)?);
         out["reports"] = json!(c.query_row("SELECT COUNT(*) FROM reports WHERE status='ready' AND seen=0", [], |r| r.get::<_, i64>(0)).map_err(db_err)?);
     }
     Ok(out)
@@ -558,6 +599,9 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
         bump(app, &[row.2]);
         return Ok(json!({"ok": true}));
     }
+    if path == "/v1/drive/finish" {
+        return drive::finish(app, token, b);
+    }
     if path == "/v1/report/finish" {
         return report_finish(app, token, b);
     }
@@ -567,6 +611,8 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             auth(&c, token)?.0
         };
+        // chaque attente occupe une place : un seul compte ne peut pas toutes les prendre
+        let Some(_hold) = net::hold_wait(me) else { return bad(429, "serveur occupé") };
         let since = b.get("since").and_then(|v| v.as_u64()).unwrap_or(0);
         let deadline = Instant::now() + Duration::from_secs(25);
         let mut ev = app.ev.lock().unwrap_or_else(|p| p.into_inner());
@@ -587,6 +633,9 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
         (Method::Post, "/v1/register") => {
             if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("reg:{ip}"), 5, Duration::from_secs(3600)) {
                 return bad(429, "trop de comptes créés depuis cette connexion, réessaie plus tard");
+            }
+            if setting(&c, "signup_on", 1) == 0 {
+                return bad(403, "les inscriptions sont fermées pour le moment");
             }
             let (name, pw) = (s(b, "name").trim(), s(b, "password"));
             if !valid_name(name) {
@@ -695,6 +744,14 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
                 if *method == Method::Post && (path.starts_with("/v1/transfer")) {
                     return transfers_route(app, &c, me, path, b);
                 }
+                if *method == Method::Post && path == "/v1/drive/live" {
+                    let (r, who) = drive::live_set(&c, me, ip, b)?;
+                    bump(app, &who);
+                    return Ok(r);
+                }
+                if *method == Method::Post && path.starts_with("/v1/drive/") {
+                    return drive::route(app, &c, me, path, b);
+                }
                 if *method == Method::Post && path == "/v1/report/start" {
                     return report_start(app, &c, me, b);
                 }
@@ -708,7 +765,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
                     app.slots.lock().unwrap_or_else(|p| p.into_inner()).release(id);
                 }
             }
-            if res.is_ok() && !aff.is_empty() && !matches!(path, "/v1/transfers" | "/v1/proposals" | "/v1/groups" | "/v1/sync" | "/v1/search" | "/v1/friends/collection" | "/v1/friends/profile") {
+            if res.is_ok() && !aff.is_empty() && !matches!(path, "/v1/drive/list" | "/v1/drive/pics" | "/v1/transfers" | "/v1/proposals" | "/v1/groups" | "/v1/sync" | "/v1/search" | "/v1/friends/collection" | "/v1/friends/profile") {
                 drop(c);
                 bump(app, &aff);
             }
@@ -1118,7 +1175,17 @@ fn notice_json(c: &Connection) -> Value {
 fn setting_str(c: &Connection, k: &str, def: &str) -> String {
     c.query_row("SELECT value FROM settings WHERE key=?1", [k], |r| r.get::<_, String>(0)).unwrap_or_else(|_| def.to_string())
 }
-const FEATURES: [(&str, &str, &str); 4] = [
+/// Espace libre toujours garde sur le disque, en Go
+pub const MIN_FREE: i64 = 12;
+/// Octets encore a recevoir pour les envois en cours : ils sont deja promis
+fn coming(app: &App, c: &Connection) -> i64 {
+    let sum = |sql: &str, f: &dyn Fn(i64) -> PathBuf| -> i64 {
+        c.prepare(sql).and_then(|mut s| s.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map(|it| it.filter_map(|x| x.ok()).map(|(id, size)| (size - std::fs::metadata(f(id)).map(|m| m.len() as i64).unwrap_or(0)).max(0)).sum())).unwrap_or(0)
+    };
+    sum("SELECT id,size FROM transfers WHERE status='uploading'", &|id| tfile(app, id)) + sum("SELECT id,size FROM drive WHERE status='uploading'", &|id| drive::file(app, id))
+}
+const FEATURES: [(&str, &str, &str); 5] = [
+    ("drive", "drive_on", "l'ajout de mods au drive est désactivé"),
     ("chat", "chat_on", "la discussion est désactivée"),
     ("transfers", "transfers_enabled", "l'envoi de voitures est désactivé"),
     ("groups", "groups_on", "les groupes sont désactivés"),
@@ -1157,9 +1224,12 @@ fn disk(dir: &PathBuf) -> (i64, i64) {
     ((st.f_bavail as i64) * (st.f_frsize as i64), (st.f_blocks as i64) * (st.f_frsize as i64))
 }
 fn used_by_transfers(app: &App) -> i64 {
+    used_in(&tdir(app))
+}
+fn used_in(dir: &PathBuf) -> i64 {
     // un meme fichier envoye a plusieurs personnes n'occupe le disque qu'une fois (lien physique)
     let mut seen = std::collections::HashSet::new();
-    let Ok(rd) = std::fs::read_dir(tdir(app)) else { return 0 };
+    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
     rd.flatten()
         .filter_map(|e| e.metadata().ok())
         .filter(|m| {
@@ -1179,7 +1249,7 @@ fn storage(app: &App, c: &Connection) -> Value {
     let (free, total) = disk(&app.dir);
     let used = used_by_transfers(app);
     let quota = setting(c, "quota_gb", 15) * 1_073_741_824;
-    let min_free = setting(c, "min_free_gb", 5) * 1_073_741_824;
+    let min_free = setting(c, "min_free_gb", MIN_FREE) * 1_073_741_824;
     let enabled = setting(c, "transfers_enabled", 1) == 1;
     let low = free < min_free || (total > 0 && free * 100 / total < 10);
     let reason = if !enabled {
@@ -1197,7 +1267,7 @@ fn transfer_json(c: &Connection, me: i64, row: (i64, i64, i64, String, String, i
     let (id, snd, rcp, car_id, car_name, size, sha, status, created, expires) = row;
     let have = std::fs::metadata(tfile(app, id)).map(|m| m.len() as i64).unwrap_or(0);
     // place dans la file d'attente du serveur (0 = en cours ou pas concerne)
-    let queue = app.slots.lock().unwrap_or_else(|p| p.into_inner()).waiting.iter().position(|(x, _)| *x == id).map(|p| p + 1).unwrap_or(0);
+    let queue = app.slots.lock().unwrap_or_else(|p| p.into_inner()).waiting.iter().position(|w| w.0 == id).map(|p| p + 1).unwrap_or(0);
     let grp: i64 = c.query_row("SELECT grp FROM transfers WHERE id=?1", [id], |r| r.get(0)).unwrap_or(0);
     Ok(json!({"id": id, "group": grp, "from": user_name(c, snd)?, "to": user_name(c, rcp)?, "mine": snd == me, "car_id": car_id, "car_name": car_name,
               "size": size, "sha": sha, "status": status, "created": created, "expires": expires, "uploaded": have, "queue": queue}))
@@ -1237,6 +1307,17 @@ fn delete_transfer(app: &App, c: &Connection, id: i64, status: &str) {
 }
 fn valid_sha(s: &str) -> bool {
     s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+/// Proprietaire du serveur : le seul a regler le serveur, renommer, et nommer des admins
+fn is_boss(c: &Connection, id: i64) -> R<bool> {
+    c.query_row("SELECT admin=1 AND boss=1 FROM users WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)
+}
+/// Un admin nomme ne touche ni au proprietaire, ni aux autres admins
+fn may_touch(c: &Connection, me: i64, id: i64) -> R<()> {
+    if id != me && (is_boss(c, id)? || is_admin(c, id)? && !is_boss(c, me)?) {
+        return bad(403, "tu ne peux pas modifier un autre admin");
+    }
+    Ok(())
 }
 fn is_admin(c: &Connection, me: i64) -> R<bool> {
     Ok(c.query_row("SELECT admin FROM users WHERE id=?1", [me], |r| r.get::<_, i64>(0)).map_err(db_err)? == 1)
@@ -1321,7 +1402,7 @@ fn transfers_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) ->
             if !stg["available"].as_bool().unwrap_or(false) {
                 return bad(507, stg["reason"].as_str().unwrap_or("stockage indisponible"));
             }
-            let free = stg["free"].as_i64().unwrap_or(0);
+            let free = stg["free"].as_i64().unwrap_or(0) - coming(app, c);
             if stg["used"].as_i64().unwrap_or(0) + size > stg["quota"].as_i64().unwrap_or(0) || free - size < stg["min_free"].as_i64().unwrap_or(0) {
                 return bad(507, "pas assez de place sur le serveur pour cette voiture : réessaie plus tard");
             }
@@ -1477,6 +1558,7 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
     let rows: Vec<(i64, String, i64, String, i64, i64)> =
         st.query_map([me], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))).map_err(db_err)?.filter_map(|x| x.ok()).collect();
     let mut out = vec![];
+    let see = drive::level(c, me)? > 0;
     for (id, name, owner, status, inv, unread) in rows {
         let mut q = c.prepare_cached("SELECT u.name, m.status, u.last_seen FROM gmembers m JOIN users u ON u.id=m.user WHERE m.grp=?1 ORDER BY m.joined").map_err(db_err)?;
         let members: Vec<Value> = q
@@ -1487,6 +1569,19 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
         let mut g = json!({"id": id, "name": name, "owner": user_name(c, owner)?, "mine": owner == me, "status": status,
                            "invited_by": user_name(c, inv)?, "unread": if status == "member" { unread } else { 0 }, "members": members});
         if status == "member" {
+            if see {
+                let (n, at): (i64, i64) = c.prepare_cached("SELECT COUNT(*), COALESCE(MAX(updated),0) FROM drive WHERE grp=?1 AND status='ready'").map_err(db_err)?.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
+                g["mods"] = json!(n);
+                g["mods_at"] = json!(at);
+                // le dernier mod ajoute ou mis a jour, pour la notification
+                if let Ok(x) = c.query_row("SELECT d.name,d.item,d.kind,d.updated-d.created>1,u.name,d.user,d.info,d.note FROM drive d LEFT JOIN users u ON u.id=d.user WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC,d.id DESC LIMIT 1", [id], |r| {
+                    Ok(json!({"name": r.get::<_, String>(0)?, "item": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "upd": r.get::<_, bool>(3)?, "by": r.get::<_, Option<String>>(4)?, "mine": r.get::<_, Option<i64>>(5)? == Some(me),
+                        "version": serde_json::from_str::<Value>(&r.get::<_, String>(6)?).ok().and_then(|i| i["version"].as_str().map(String::from)).unwrap_or_default(), "note": r.get::<_, String>(7)?}))
+                }) {
+                    g["mods_last"] = x;
+                }
+                g["live"] = json!(drive::live_of(c, id, me));
+            }
             let last: Option<(String, String, String, i64, i64)> = c
                 .prepare_cached("SELECT x.kind, x.body, u.name, x.sender, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 AND x.kind<>'deleted' ORDER BY x.id DESC LIMIT 1")
                 .map_err(db_err)?
@@ -1839,15 +1934,19 @@ fn groups_route(c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
 fn admin_settings(c: &Connection) -> Value {
     json!({"maintenance": setting(c, "maintenance", 0) == 1, "maintenance_msg": setting_str(c, "maintenance_msg", ""),
            "transfers_enabled": setting(c, "transfers_enabled", 1) == 1, "chat_on": setting(c, "chat_on", 1) == 1,
-           "groups_on": setting(c, "groups_on", 1) == 1, "friendreq_on": setting(c, "friendreq_on", 1) == 1,
-           "quota_gb": setting(c, "quota_gb", 15), "min_free_gb": setting(c, "min_free_gb", 5), "msg_per_min": setting(c, "msg_per_min", 30),
-           "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20), "tx_slots": setting(c, "tx_slots", TX_SLOTS),
+           "groups_on": setting(c, "groups_on", 1) == 1, "drive_on": setting(c, "drive_on", 1) == 1, "drive_gb": setting(c, "drive_gb", drive::TOTAL), "drive_user_gb": setting(c, "drive_user_gb", drive::EACH), "drive_idle_days": setting(c, "drive_idle_days", 0), "drive_auto": setting(c, "drive_auto", 0) == 1, "friendreq_on": setting(c, "friendreq_on", 1) == 1,
+           "quota_gb": setting(c, "quota_gb", 15), "min_free_gb": setting(c, "min_free_gb", MIN_FREE), "msg_per_min": setting(c, "msg_per_min", 30),
+           "transfer_cooldown_min": setting(c, "transfer_cooldown_min", 0), "friendreq_per_hour": setting(c, "friendreq_per_hour", 20), "tx_slots": setting(c, "tx_slots", TX_SLOTS), "net_mbit": setting(c, "net_mbit", net::MBIT), "user_day_gb": setting(c, "user_day_gb", net::USER_GB), "all_day_gb": setting(c, "all_day_gb", net::ALL_GB), "signup_on": setting(c, "signup_on", 1) == 1,
            "min_app": setting_str(c, "min_app", MIN_APP), "announce": setting_str(c, "announce", ""), "maint_kind": setting_str(c, "maint_kind", "maintenance"), "announce_until": setting(c, "announce_until", 0), "maint_at": setting(c, "maint_at", 0)})
 }
 
 fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
     if !is_admin(c, me)? {
         return bad(403, "réservé à l'admin");
+    }
+    let boss = is_boss(c, me)?;
+    if !boss && matches!(path, "/v1/admin/settings" | "/v1/admin/rename" | "/v1/admin/role") {
+        return bad(403, "réservé au propriétaire du serveur");
     }
     let t = now();
     match path {
@@ -1865,6 +1964,9 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
                 "banned": q("SELECT COUNT(*) FROM users WHERE banned=1"),
                 "transfers_waiting": q("SELECT COUNT(*) FROM transfers WHERE status IN ('uploading','ready','refused','accepted')"),
                 "storage": storage(app, c),
+                "drive": drive::space(app, c),
+                "net": net::stats(c),
+                "mods": q("SELECT COUNT(*) FROM drive WHERE status='ready'"),
                 "settings": admin_settings(c),
                 "groups": q("SELECT COUNT(*) FROM groups"),
                 "version": VERSION,
@@ -1874,7 +1976,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             let q = clean_text(s(b, "q"), 40);
             let mut st = c
                 .prepare(
-                    "SELECT u.name, u.created, u.last_seen, u.admin, u.banned, u.restrict,
+                    "SELECT u.name, u.created, u.last_seen, u.admin, u.banned, u.restrict, u.boss,
                        (SELECT COUNT(*) FROM friends f WHERE (f.a=u.id OR f.b=u.id) AND f.status='accepted'),
                        (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id)
                      FROM users u WHERE u.name LIKE ?1 ORDER BY u.last_seen DESC LIMIT 300",
@@ -1884,7 +1986,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             let rows: Vec<Value> = st
                 .query_map([like], |r| {
                     Ok(json!({"name": r.get::<_, String>(0)?, "created": r.get::<_, i64>(1)?, "last_seen": r.get::<_, i64>(2)?, "admin": r.get::<_, i64>(3)? == 1,
-                              "banned": r.get::<_, i64>(4)? == 1, "restrict": r.get::<_, String>(5)?, "friends": r.get::<_, i64>(6)?, "messages": r.get::<_, i64>(7)?}))
+                              "banned": r.get::<_, i64>(4)? == 1, "restrict": r.get::<_, String>(5)?, "boss": r.get::<_, i64>(6)? == 1 && r.get::<_, i64>(3)? == 1, "friends": r.get::<_, i64>(7)?, "messages": r.get::<_, i64>(8)?}))
                 })
                 .map_err(db_err)?
                 .filter_map(|x| x.ok())
@@ -1911,8 +2013,9 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
                 st.query_map([id], |r| Ok(json!({"name": r.get::<_, String>(0)?, "status": r.get::<_, String>(1)?}))).map_err(db_err)?.filter_map(|x| x.ok()).collect();
             let msgs: i64 = c.query_row("SELECT COUNT(*) FROM messages WHERE sender=?1", [id], |r| r.get(0)).map_err(db_err)?;
             let restrict: String = c.query_row("SELECT restrict FROM users WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)?;
+            let lv: i64 = c.query_row("SELECT drive FROM users WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)?;
             let groups: i64 = c.query_row("SELECT COUNT(*) FROM gmembers WHERE user=?1 AND status='member'", [id], |r| r.get(0)).map_err(db_err)?;
-            Ok(json!({"restrict": restrict.split(',').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "groups": groups, "name": name, "created": created, "last_seen": seen, "admin": adm == 1, "banned": ban == 1, "code": code,
+            Ok(json!({"drive": lv, "restrict": restrict.split(',').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "groups": groups, "name": name, "created": created, "last_seen": seen, "admin": adm == 1, "boss": is_boss(c, id)?, "banned": ban == 1, "code": if boss { code } else { None },
                       "profile": serde_json::from_str::<Value>(&prof).unwrap_or(json!({})), "collection": coll, "friends": friends, "messages": msgs}))
         }
         "/v1/admin/ban" => {
@@ -1920,20 +2023,26 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             if id == me {
                 return bad(400, "tu ne peux pas te suspendre toi-même");
             }
+            may_touch(c, me, id)?;
             let ban = b.get("ban").and_then(|v| v.as_bool()).unwrap_or(true);
-            c.execute("UPDATE users SET banned=?2 WHERE id=?1", params![id, ban as i64]).map_err(db_err)?;
+            // un admin suspendu perd son role
+            c.execute("UPDATE users SET banned=?2, admin=CASE WHEN ?2=1 THEN 0 ELSE admin END WHERE id=?1", params![id, ban as i64]).map_err(db_err)?;
             if ban {
                 c.execute("DELETE FROM sessions WHERE user=?1", [id]).map_err(db_err)?;
             }
             Ok(json!({"ok": true}))
         }
         "/v1/admin/settings" => {
-            for k in ["maintenance", "transfers_enabled", "chat_on", "groups_on", "friendreq_on"] {
+            for k in ["maintenance", "transfers_enabled", "chat_on", "groups_on", "friendreq_on", "drive_on", "drive_auto", "signup_on"] {
                 if let Some(v) = b.get(k).and_then(|v| v.as_bool()) {
                     set_setting(c, k, v as i64)?;
                 }
             }
-            for (k, lo, hi) in [("quota_gb", 1, 500), ("min_free_gb", 1, 500), ("msg_per_min", 1, 600), ("transfer_cooldown_min", 0, 1440), ("friendreq_per_hour", 1, 500), ("tx_slots", 1, 20)] {
+            // la regle demarre maintenant : un jour de delai avant la premiere suppression
+            if b.get("drive_idle_days").and_then(|v| v.as_i64()).map_or(false, |d| d != setting(c, "drive_idle_days", 0)) {
+                set_setting(c, "drive_idle_at", now())?;
+            }
+            for (k, lo, hi) in [("net_mbit", 0, 10000), ("user_day_gb", 0, 10000), ("all_day_gb", 0, 100000), ("drive_idle_days", 0, 3650), ("drive_gb", 1, 4000), ("drive_user_gb", 1, 4000), ("quota_gb", 1, 500), ("min_free_gb", 1, 500), ("msg_per_min", 1, 600), ("transfer_cooldown_min", 0, 1440), ("friendreq_per_hour", 1, 500), ("tx_slots", 1, 20)] {
                 if let Some(v) = b.get(k).and_then(|v| v.as_i64()) {
                     set_setting(c, k, v.clamp(lo, hi))?;
                 }
@@ -1964,17 +2073,41 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             if let Some(min) = b.get("maint_in_min").and_then(|v| v.as_i64()) {
                 set_setting(c, "maint_at", if min <= 0 { 0 } else { now() + min.clamp(1, 7 * 24 * 60) * 60 })?;
             }
-            Ok(json!({"settings": admin_settings(c), "storage": storage(app, c)}))
+            net::reload(c);
+            Ok(json!({"settings": admin_settings(c), "net": net::stats(c), "storage": storage(app, c), "drive": drive::space(app, c)}))
         }
         "/v1/admin/rename" => {
             let id = user_id(c, s(b, "name"))?;
             rename_user(c, id, s(b, "new").trim())?;
             Ok(json!({"ok": true}))
         }
+        "/v1/admin/role" => {
+            let id = user_id(c, s(b, "name"))?;
+            if id == me {
+                return bad(400, "tu ne peux pas changer ton propre rôle");
+            }
+            may_touch(c, me, id)?;
+            let on = b.get("admin").and_then(|v| v.as_bool()).ok_or((400, "rôle invalide".to_string()))?;
+            if on && c.query_row("SELECT banned FROM users WHERE id=?1", [id], |r| r.get::<_, i64>(0)).map_err(db_err)? == 1 {
+                return bad(400, "ce compte est suspendu");
+            }
+            c.execute("UPDATE users SET admin=?2, boss=0, restrict=CASE WHEN ?2=1 THEN '' ELSE restrict END WHERE id=?1", params![id, on as i64]).map_err(db_err)?;
+            Ok(json!({"ok": true}))
+        }
         "/v1/admin/restrict" => {
             let id = user_id(c, s(b, "name"))?;
+            may_touch(c, me, id)?;
             let list: Vec<&str> = b.get("features").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter(|x| FEATURES.iter().any(|f| f.0 == *x)).collect()).unwrap_or_default();
             c.execute("UPDATE users SET restrict=?2 WHERE id=?1", params![id, list.join(",")]).map_err(db_err)?;
+            Ok(json!({"ok": true}))
+        }
+        "/v1/admin/drive" => drive::admin_list(app, c),
+        "/v1/admin/drive/act" => drive::admin_act(app, c, b),
+        "/v1/admin/drive/access" => {
+            let id = user_id(c, s(b, "name"))?;
+            may_touch(c, me, id)?;
+            let l = b.get("level").and_then(|v| v.as_i64()).filter(|l| (0..=2).contains(l)).ok_or((400, "accès invalide".to_string()))?;
+            c.execute("UPDATE users SET drive=?2 WHERE id=?1", params![id, l]).map_err(db_err)?;
             Ok(json!({"ok": true}))
         }
         "/v1/admin/transfers" => {
@@ -2085,7 +2218,7 @@ fn report_start(app: &App, c: &Connection, me: i64, b: &Value) -> R<Value> {
         return bad(429, "10 rapports par jour maximum : réessaie demain");
     }
     let free = disk(&app.dir).0;
-    if reports_used(c) + size > REPORTS_QUOTA || free - size < setting(c, "min_free_gb", 5) * 1_073_741_824 {
+    if reports_used(c) + size > REPORTS_QUOTA || free - size < setting(c, "min_free_gb", MIN_FREE) * 1_073_741_824 {
         return bad(507, "plus de place sur le serveur pour les rapports");
     }
     let short = |k: &str, n: usize| clean_text(s(b, k), n);
@@ -2270,7 +2403,14 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
             Err((code, m)) => return fail(req, code, &m),
         };
         match transfer_row(&c, id) {
-            Ok(r) => (me, r, setting(&c, "tx_slots", TX_SLOTS).clamp(1, 20) as usize),
+            Ok(r) => match net::check(&c, me) {
+                Ok(()) => (me, r, setting(&c, "tx_slots", TX_SLOTS).clamp(1, 20) as usize),
+                Err((code, m)) => {
+                    drop(c);
+                    let _ = req.respond(json_resp(code, json!({"error": m, "limit": true})));
+                    return;
+                }
+            },
             Err((code, m)) => return fail(req, code, &m),
         }
     };
@@ -2279,7 +2419,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
     // file d'attente : pas plus de `max` envois/telechargements a la fois sur le serveur
     let ok_state = (path == "/v1/transfer/chunk" && r.1 == me && r.7 == "uploading") || (path == "/v1/transfer/download" && r.2 == me && r.7 == "accepted");
     if ok_state {
-        if let Err(pos) = app.slots.lock().unwrap_or_else(|p| p.into_inner()).take(id, max) {
+        if let Err(pos) = app.slots.lock().unwrap_or_else(|p| p.into_inner()).take(id, me, max) {
             let _ = req.respond(json_resp(429, json!({"error": format!("file d'attente : {pos}e"), "queued": true, "pos": pos})));
             return;
         }
@@ -2314,6 +2454,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
         {
             let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             let _ = c.execute("UPDATE transfers SET updated=?2 WHERE id=?1", params![id, now()]);
+            net::add(&c, me, 0, n as i64);
         }
         let _ = req.respond(json_resp(200, json!({"offset": have + n as i64})));
         // le destinataire suit la progression (tous les 5 %)
@@ -2331,9 +2472,11 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
             return fail(req, 500, "lecture impossible");
         }
         let len = (have - off) as usize;
-        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], fh, Some(len), None);
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0 }, Some(len), None);
         resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
-        let _ = req.respond(resp);
+        if req.respond(resp).is_ok() {
+            app.slots.lock().unwrap_or_else(|p| p.into_inner()).sent(id);
+        }
     }
 }
 
@@ -2355,6 +2498,10 @@ fn handle(app: &App, mut req: Request) {
     };
     let path = req.url().split('?').next().unwrap_or("").to_string();
     let method = req.method().clone();
+    let Some(_hold) = net::hold_ip(&ip) else {
+        let _ = req.respond(json_resp(429, json!({"error": "trop de connexions en même temps, attends un peu"})));
+        return;
+    };
     let token = header(&req, "Authorization").and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string()));
     // version minimum de l'app pour les fonctions en ligne (reglable par l'admin)
     if path != "/v1/health" {
@@ -2374,6 +2521,9 @@ fn handle(app: &App, mut req: Request) {
     }
     if path == "/v1/transfer/chunk" || path == "/v1/transfer/download" {
         return binary(app, req, &ip, &path, token.as_deref());
+    }
+    if path == "/v1/drive/chunk" || path == "/v1/drive/download" {
+        return drive::binary(app, req, &ip, &path, token.as_deref());
     }
     if path == "/v1/report/chunk" || path == "/v1/admin/report/download" {
         return report_binary(app, req, &ip, &path, token.as_deref());
@@ -2424,6 +2574,7 @@ fn maintenance(app: &App) {
         std::thread::sleep(Duration::from_secs(60));
         cleanup_transfers(app);
         cleanup_reports(app);
+        drive::cleanup(app);
         tick += 1;
         if tick % 10 != 0 {
             continue;
@@ -2431,6 +2582,7 @@ fn maintenance(app: &App) {
         app.lim.lock().unwrap_or_else(|p| p.into_inner()).gc();
         let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
         let t = now();
+        net::clean(&c);
         let _ = c.execute("DELETE FROM sessions WHERE last < ?1", [t - 90 * 86400]);
         let _ = c.execute("DELETE FROM messages WHERE created < ?1", [t - 180 * 86400]);
         // sauvegarde quotidienne, 7 jours gardes
@@ -2498,12 +2650,12 @@ fn main() {
         let t = now();
         let id = match user_id(&db, &name) {
             Ok(id) => {
-                db.execute("UPDATE users SET pass=?2, admin=1, banned=0 WHERE id=?1", params![id, ph]).expect("base");
+                db.execute("UPDATE users SET pass=?2, admin=1, boss=1, banned=0 WHERE id=?1", params![id, ph]).expect("base");
                 db.execute("DELETE FROM sessions WHERE user=?1", [id]).expect("base");
                 id
             }
             Err(_) => {
-                db.execute("INSERT INTO users(name,pass,created,last_seen,admin) VALUES(?1,?2,?3,?3,1)", params![name, ph, t]).expect("base");
+                db.execute("INSERT INTO users(name,pass,created,last_seen,admin,boss) VALUES(?1,?2,?3,?3,1,1)", params![name, ph, t]).expect("base");
                 user_id(&db, &name).expect("base")
             }
         };
@@ -2541,7 +2693,7 @@ fn main() {
     }
     let mut workers = vec![];
     // assez de threads pour les attentes longues (/v1/wait) de tous les joueurs connectes
-    for _ in 0..64 {
+    for _ in 0..160 {
         let (s, a) = (server.clone(), app.clone());
         workers.push(std::thread::spawn(move || loop {
             if let Ok(req) = s.recv() {

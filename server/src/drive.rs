@@ -1,0 +1,640 @@
+//! Drive de mods d'un groupe : ses membres y rangent leurs voitures et leurs maps.
+//! Un fichier par mod, garde jusqu'a ce que quelqu'un le retire. Seuls les membres du groupe y ont acces.
+use super::*;
+
+const PIC_MAX: usize = 60_000;
+/// Limites de depart, en Go : tout le monde, et par joueur
+pub const TOTAL: i64 = 20;
+pub const EACH: i64 = 10;
+/// Un mod ajoute depuis moins longtemps n'est jamais retire pour faire de la place
+const FRESH: i64 = 3 * 86400;
+const ITEMS_MAX: i64 = 1000;
+
+pub fn init(c: &Connection) -> rusqlite::Result<()> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS drive(
+            id INTEGER PRIMARY KEY, grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+            user INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            kind TEXT NOT NULL, item TEXT NOT NULL COLLATE NOCASE, name TEXT NOT NULL, info TEXT NOT NULL, pic TEXT NOT NULL,
+            fp TEXT NOT NULL, size INTEGER NOT NULL, sha TEXT NOT NULL, status TEXT NOT NULL,
+            created INTEGER NOT NULL, updated INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS drive_grp ON drive(grp, status);",
+    )?;
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('users') WHERE name='drive'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch("ALTER TABLE users ADD COLUMN drive INTEGER NOT NULL DEFAULT 0;")?;
+    }
+    // 1.14 : dernier telechargement, nombre, suppression programmee, mod protege
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('drive') WHERE name='keep'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch(
+            "ALTER TABLE drive ADD COLUMN used INTEGER NOT NULL DEFAULT 0; ALTER TABLE drive ADD COLUMN dl INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE drive ADD COLUMN del_at INTEGER NOT NULL DEFAULT 0; ALTER TABLE drive ADD COLUMN keep INTEGER NOT NULL DEFAULT 0;
+             CREATE TABLE IF NOT EXISTS drive_log(id INTEGER PRIMARY KEY, name TEXT NOT NULL, grp TEXT NOT NULL, size INTEGER NOT NULL, why TEXT NOT NULL, at INTEGER NOT NULL);",
+        )?;
+        // l'espace libre minimum passe a 12 Go, une seule fois ; une valeur plus haute est gardee
+        c.execute("UPDATE settings SET value='12' WHERE key='min_free_gb' AND CAST(value AS INTEGER)<12", [])?;
+    }
+    // 1.18 : tout membre peut mettre un mod a jour. `user` = celui qui a mis cette version, `author` = celui qui l'a ajoute.
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('drive') WHERE name='author'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch(
+            "BEGIN; ALTER TABLE drive ADD COLUMN author INTEGER REFERENCES users(id) ON DELETE SET NULL;
+             ALTER TABLE drive ADD COLUMN note TEXT NOT NULL DEFAULT ''; UPDATE drive SET author=(SELECT id FROM users WHERE id=drive.user); COMMIT;",
+        )?;
+    }
+    Ok(())
+}
+const NOTE_MAX: usize = 300;
+fn dir(app: &App) -> PathBuf {
+    app.dir.join("drive")
+}
+pub fn file(app: &App, id: i64) -> PathBuf {
+    dir(app).join(format!("{id}.zip"))
+}
+// --------------------------------------------------------------------------- //
+//  Serveurs de jeu allumes : l'app de celui qui heberge le redit toutes les 30 s. Rien n'est garde sur le disque.
+// --------------------------------------------------------------------------- //
+/// sans nouvelles depuis ce temps, le serveur est considere comme coupe
+const LIVE_TTL: i64 = 100;
+struct Live {
+    at: i64,
+    since: i64,
+    list: Vec<Value>,
+}
+static LIVE: Mutex<Option<HashMap<(i64, i64), Live>>> = Mutex::new(None);
+
+fn game_id(t: &str) -> String {
+    let t = t.trim();
+    if t.len() < 120 && !t.starts_with('.') && t.chars().all(|c| c.is_ascii_alphanumeric() || "_-. '()+&".contains(c)) { t.to_string() } else { String::new() }
+}
+/// Adresse publique IPv4 (le jeu ne connait pas l'IPv6)
+fn public_v4(ip: &str) -> Option<String> {
+    let a: std::net::Ipv4Addr = ip.parse().ok()?;
+    let o = a.octets();
+    let cgnat = o[0] == 100 && (64..128).contains(&o[1]);
+    (!a.is_private() && !a.is_loopback() && !a.is_link_local() && !a.is_unspecified() && !a.is_multicast() && !cgnat).then(|| a.to_string())
+}
+/// L'app dit quels serveurs tournent chez elle. Liste vide : plus rien.
+pub fn live_set(c: &Connection, me: i64, ip: &str, b: &Value) -> R<(Value, Vec<i64>)> {
+    let g = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+    need(c, me, 1)?;
+    member(c, g, me)?;
+    let mut list = vec![];
+    for x in b.get("servers").and_then(|v| v.as_array()).into_iter().flatten().take(5) {
+        let n = |k: &str| x.get(k).and_then(|v| v.as_i64()).unwrap_or(0).clamp(0, 1000);
+        let port = x.get("port").and_then(|v| v.as_i64()).unwrap_or(0);
+        let host = s(x, "host").trim();
+        let host = if host.is_empty() { public_v4(ip).unwrap_or_default() } else if host.len() <= 100 && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)) { host.to_string() } else { String::new() };
+        let mut cars: Vec<String> = x.get("cars").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()).map(game_id).filter(|c| !c.is_empty()).take(100).collect();
+        cars.sort();
+        cars.dedup();
+        let name = clean_text(s(x, "name"), 80).replace('\n', " ");
+        let mut o = json!({"name": if name.is_empty() { "Serveur".into() } else { name }, "track": game_id(s(x, "track")), "layout": game_id(s(x, "layout")), "cars": cars, "clients": n("clients"), "max": n("max"), "pass": x["pass"].as_bool() == Some(true)});
+        if !host.is_empty() && (1..=65535).contains(&port) {
+            o["join"] = json!({"host": host, "port": port});
+        }
+        list.push(o);
+    }
+    let mut l = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+    let m = l.get_or_insert_with(HashMap::new);
+    m.retain(|_, v| now() - v.at < LIVE_TTL);
+    let old = m.remove(&(g, me));
+    // les joueurs qui entrent et sortent ne previennent personne : seul un vrai changement reveille les apps
+    let key = |l: &[Value]| l.iter().map(|x| format!("{}|{}|{}|{}|{}", x["name"], x["track"], x["layout"], x["cars"], x["join"])).collect::<Vec<_>>();
+    let changed = key(old.as_ref().map(|o| o.list.as_slice()).unwrap_or(&[])) != key(&list);
+    if !list.is_empty() {
+        m.insert((g, me), Live { at: now(), since: old.map(|o| o.since).unwrap_or_else(now), list });
+    }
+    drop(l);
+    Ok((json!({"ok": true}), if changed { members(c, g) } else { vec![] }))
+}
+/// Serveurs allumes dans ce groupe. Quelqu'un qui n'est plus membre ne compte plus.
+pub fn live_of(c: &Connection, g: i64, me: i64) -> Vec<Value> {
+    let l = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+    let Some(m) = l.as_ref() else { return vec![] };
+    let mut o: Vec<(i64, Value)> = vec![];
+    for ((_, u), v) in m.iter().filter(|((x, _), v)| *x == g && now() - v.at < LIVE_TTL) {
+        if member_status(c, g, *u).ok().flatten().as_deref() != Some("member") {
+            continue;
+        }
+        let by = user_name(c, *u).unwrap_or_default();
+        for x in &v.list {
+            let mut x = x.clone();
+            x["by"] = json!(by);
+            x["mine"] = json!(*u == me);
+            x["since"] = json!(v.since);
+            o.push((v.since, x));
+        }
+    }
+    o.sort_by_key(|x| x.0);
+    o.into_iter().map(|x| x.1).collect()
+}
+
+fn author(c: &Connection, id: i64) -> R<Option<i64>> {
+    c.query_row("SELECT author FROM drive WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)
+}
+fn old_note(c: &Connection, id: i64) -> String {
+    c.query_row("SELECT note FROM drive WHERE id=?1", [id], |r| r.get(0)).unwrap_or_default()
+}
+/// (groupe, celui qui a envoye cette version, taille, sha, etat)
+type Row = (i64, Option<i64>, i64, String, String);
+fn row(c: &Connection, id: i64) -> R<Row> {
+    c.query_row("SELECT grp,user,size,sha,status FROM drive WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .optional()
+        .map_err(db_err)?
+        .ok_or((404, "ce mod n'est plus dans le drive".into()))
+}
+fn member(c: &Connection, g: i64, me: i64) -> R<()> {
+    if member_status(c, g, me)?.as_deref() != Some("member") {
+        return bad(403, "tu n'es pas dans ce groupe");
+    }
+    Ok(())
+}
+/// Acces donne par l'admin, joueur par joueur : 0 aucun, 1 installer, 2 installer et ajouter. L'admin a tout.
+pub fn level(c: &Connection, me: i64) -> R<i64> {
+    let (l, adm): (i64, i64) = c.query_row("SELECT drive,admin FROM users WHERE id=?1", [me], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
+    Ok(if adm == 1 { 2 } else { l })
+}
+fn need(c: &Connection, me: i64, min: i64) -> R<()> {
+    let l = level(c, me)?;
+    if l < min {
+        return bad(403, if l == 0 { "tu n'as pas accès aux serveurs de mods" } else { "tu peux installer les mods, mais pas en ajouter" });
+    }
+    Ok(())
+}
+fn drop_item(app: &App, c: &Connection, id: i64) {
+    let _ = c.execute("DELETE FROM drive WHERE id=?1", [id]);
+    let _ = std::fs::remove_file(file(app, id));
+}
+pub fn members(c: &Connection, g: i64) -> Vec<i64> {
+    c.prepare("SELECT user FROM gmembers WHERE grp=?1 AND status='member'").and_then(|mut s| s.query_map([g], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default()
+}
+pub fn group_of(c: &Connection, id: i64) -> i64 {
+    row(c, id).map(|r| r.0).unwrap_or(0)
+}
+/// Place prise et limites
+pub fn space(app: &App, c: &Connection) -> Value {
+    let (free, total) = disk(&app.dir);
+    let quota = setting(c, "drive_gb", TOTAL) << 30;
+    let min_free = setting(c, "min_free_gb", MIN_FREE) << 30;
+    let low = free < min_free || (total > 0 && free * 100 / total < 10);
+    json!({"used": used_in(&dir(app)), "quota": quota, "free": free, "min_free": min_free, "low": low})
+}
+
+pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Value> {
+    let id = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+    match path {
+        "/v1/drive/list" => {
+            need(c, me, 1)?;
+            member(c, id, me)?;
+            let boss = group_owner(c, id)? == me || is_admin(c, me)?;
+            let put = level(c, me)? >= 2;
+            let items: Vec<Value> = c
+                .prepare("SELECT d.id,d.kind,d.item,d.name,d.info,d.fp,d.size,d.sha,d.created,d.updated,u.name,d.user,d.pic<>'',d.del_at,d.keep,MAX(d.used,d.updated),d.author,a.name,d.note FROM drive d LEFT JOIN users u ON u.id=d.user LEFT JOIN users a ON a.id=d.author WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC, d.id DESC")
+                .map_err(db_err)?
+                .query_map([id], |r| {
+                    let (who, author): (Option<i64>, Option<i64>) = (r.get(11)?, r.get(16)?);
+                    Ok(json!({"id": r.get::<_, i64>(0)?, "kind": r.get::<_, String>(1)?, "item": r.get::<_, String>(2)?, "name": r.get::<_, String>(3)?,
+                        "info": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or(json!({})), "fp": r.get::<_, String>(5)?, "size": r.get::<_, i64>(6)?, "sha": r.get::<_, String>(7)?,
+                        "created": r.get::<_, i64>(8)?, "updated": r.get::<_, i64>(9)?, "by": r.get::<_, Option<String>>(10)?, "mine": who == Some(me), "can": boss || author == Some(me), "put": put, "edit": put && (boss || author == Some(me) || who == Some(me)), "first": r.get::<_, Option<String>>(17)?, "note": r.get::<_, String>(18)?, "pic": r.get::<_, bool>(12)?, "del": leaves(c, r.get(13)?, r.get(14)?, r.get(15)?)}))
+                })
+                .map_err(db_err)?
+                .filter_map(|x| x.ok())
+                .collect();
+            let sp = space(app, c);
+            Ok(json!({"items": items, "now": now(), "space": {"used": sp["used"], "quota": sp["quota"], "low": sp["low"]}}))
+        }
+        // les images a part : la liste reste legere, l'app garde celles qu'elle a deja
+        "/v1/drive/pics" => {
+            need(c, me, 1)?;
+            member(c, id, me)?;
+            let mut o = serde_json::Map::new();
+            for n in b.get("items").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_i64()).take(30) {
+                if let Ok(p) = c.query_row("SELECT pic FROM drive WHERE id=?1 AND grp=?2", [n, id], |r| r.get::<_, String>(0)) {
+                    o.insert(n.to_string(), json!(p));
+                }
+            }
+            Ok(json!({"pics": o}))
+        }
+        "/v1/drive/start" => {
+            gate(c, me, "groups")?;
+            gate(c, me, "drive")?;
+            need(c, me, 2)?;
+            member(c, id, me)?;
+            let kind = s(b, "kind");
+            let item = s(b, "item").to_string();
+            let ok = !item.is_empty() && item.len() < 120 && !item.starts_with('.') && item.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '\'' | '(' | ')' | '+' | '&'));
+            let (size, sha) = (b.get("size").and_then(|v| v.as_i64()).unwrap_or(0), s(b, "sha").to_lowercase());
+            if !ok || !["car", "track"].contains(&kind) || !valid_sha(&sha) || size <= 0 {
+                return bad(400, "mod invalide");
+            }
+            if size > MAX_FILE {
+                return bad(413, "mod trop lourd (2 Go maximum une fois compressé)");
+            }
+            let mut name = clean_text(s(b, "name"), 120);
+            if name.is_empty() {
+                name = item.clone();
+            }
+            // fiche : quelques textes courts, rien d'autre
+            let mut info = json!({});
+            for k in ["brand", "author", "year", "version", "place", "length"] {
+                let v = clean_text(s(&b["info"], k), 60);
+                if !v.is_empty() {
+                    info[k] = json!(v);
+                }
+            }
+            let fp = clean_text(s(b, "fp"), 64);
+            // image : jpeg en base64, petit, ou rien
+            let pic = Some(s(b, "pic")).filter(|p| p.len() <= PIC_MAX && p.starts_with("/9j/") && p.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c))).unwrap_or("");
+            let old: Option<(i64, String)> = c
+                .query_row("SELECT id,sha FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND status='ready'", params![id, kind, item], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+                .map_err(db_err)?;
+            // sans note dans la demande (bouton « Ajouter », ou app plus ancienne) : celle d'avant reste
+            let note = b.get("note").and_then(|v| v.as_str()).map(|t| clean_text(t, NOTE_MAX));
+            if let Some((o, osha)) = &old {
+                if *osha == sha {
+                    if let Some(n) = &note {
+                        c.execute("UPDATE drive SET note=?2 WHERE id=?1", params![o, n]).map_err(db_err)?;
+                    }
+                    return Ok(json!({"id": o, "offset": size, "ready": true, "same": true}));
+                }
+            }
+            let n: i64 = c.query_row("SELECT COUNT(*) FROM drive WHERE grp=?1 AND status='ready'", [id], |r| r.get(0)).map_err(db_err)?;
+            if n >= ITEMS_MAX && old.is_none() {
+                return bad(429, "ce drive est plein (1000 mods)");
+            }
+            // envoi coupe : on reprend ou il en etait
+            let up: Option<i64> = c.query_row("SELECT id FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND user=?4 AND sha=?5 AND size=?6 AND status='uploading'", params![id, kind, item, me, sha, size], |r| r.get(0)).optional().map_err(db_err)?;
+            if let Some(u) = up {
+                if let Ok(m) = std::fs::metadata(file(app, u)) {
+                    if let Some(n) = &note {
+                        c.execute("UPDATE drive SET note=?2 WHERE id=?1", params![u, n]).map_err(db_err)?;
+                    }
+                    return Ok(json!({"id": u, "offset": m.len(), "ready": false, "upd": old.is_some()}));
+                }
+                drop_item(app, c, u);
+            }
+            let sp = space(app, c);
+            let g = |k: &str| sp[k].as_i64().unwrap_or(0);
+            // le meme fichier que j'ai deja mis dans un autre groupe : pas renvoye, pas de place en plus
+            let twin: Option<i64> = c
+                .query_row("SELECT id FROM drive WHERE user=?1 AND sha=?2 AND size=?3 AND status='ready' LIMIT 1", params![me, sha, size], |r| r.get(0))
+                .optional()
+                .map_err(db_err)?
+                .filter(|t| std::fs::metadata(file(app, *t)).map_or(false, |m| m.len() as i64 == size));
+            if twin.is_none() {
+                // assez de place sur le disque et dans la limite, envois en cours compris
+                let full = |sp: &Value| -> Option<&'static str> {
+                    let g = |k: &str| sp[k].as_i64().unwrap_or(0);
+                    let soon = coming(app, c) + size;
+                    if sp["low"] == json!(true) || g("free") - soon < g("min_free") {
+                        Some("le disque du serveur est presque plein : impossible d'ajouter un mod pour le moment")
+                    } else if g("used") + soon > g("quota") {
+                        Some("il n'y a plus de place pour les mods sur le serveur")
+                    } else {
+                        None
+                    }
+                };
+                let mut why = full(&sp);
+                if why.is_some() && setting(c, "drive_auto", 0) == 1 {
+                    // les moins utilises d'abord, jusqu'a avoir la place ; rien si ca ne suffirait pas
+                    let old: Vec<(i64, i64)> = c
+                        .prepare("SELECT id,size FROM drive WHERE status='ready' AND keep=0 AND id<>?2 AND MAX(used,updated)<?1 ORDER BY MAX(used,updated)")
+                        .map_err(db_err)?
+                        .query_map([now() - FRESH, old.as_ref().map_or(0, |o| o.0)], |r| Ok((r.get(0)?, r.get(1)?)))
+                        .map_err(db_err)?
+                        .filter_map(|x| x.ok())
+                        .collect();
+                    let soon = coming(app, c) + size;
+                    let miss = (g("used") + soon - g("quota")).max(soon + g("min_free") - g("free"));
+                    if old.iter().map(|o| o.1).sum::<i64>() >= miss {
+                        for (o, _) in old {
+                            if full(&space(app, c)).is_none() {
+                                break;
+                            }
+                            gone(app, c, o, "plus de place");
+                        }
+                        why = full(&space(app, c));
+                    }
+                }
+                if let Some(m) = why {
+                    return bad(507, m);
+                }
+                let mine: i64 = c.query_row("SELECT COALESCE(SUM(size),0) FROM (SELECT DISTINCT sha,size FROM drive WHERE user=?1)", [me], |r| r.get(0)).map_err(db_err)?;
+                let max = setting(c, "drive_user_gb", EACH);
+                if !is_boss(c, me)? && mine + size > max << 30 {
+                    return Err((507, format!("tu as atteint ta limite de {max} Go dans les drives : retire un de tes mods avant")));
+                }
+            }
+            let t = now();
+            c.execute("INSERT INTO drive(grp,user,author,kind,item,name,info,pic,fp,size,sha,status,created,updated,note) VALUES(?1,?2,?2,?3,?4,?5,?6,?7,?8,?9,?10,'uploading',?11,?11,?12)", params![id, me, kind, item, name, info.to_string(), pic, fp, size, sha, t, note.unwrap_or_else(|| old_note(c, old.as_ref().map_or(0, |o| o.0)))])
+                .map_err(db_err)?;
+            let new = c.last_insert_rowid();
+            let _ = std::fs::create_dir_all(dir(app));
+            let _ = std::fs::remove_file(file(app, new));
+            if let Some(tw) = twin {
+                if std::fs::hard_link(file(app, tw), file(app, new)).is_ok() {
+                    publish(app, c, new)?;
+                    return Ok(json!({"id": new, "offset": size, "ready": true, "upd": old.is_some()}));
+                }
+            }
+            if std::fs::write(file(app, new), b"").is_err() {
+                drop_item(app, c, new);
+                return bad(500, "erreur interne du serveur");
+            }
+            Ok(json!({"id": new, "offset": 0, "ready": false, "upd": old.is_some()}))
+        }
+        // la note se change apres coup, sans renvoyer le mod
+        "/v1/drive/note" => {
+            let r = row(c, id)?;
+            need(c, me, 2)?;
+            member(c, r.0, me)?;
+            if r.4 != "ready" {
+                return bad(404, "ce mod n'est plus dans le groupe");
+            }
+            if r.1 != Some(me) && author(c, id)? != Some(me) && group_owner(c, r.0)? != me && !is_admin(c, me)? {
+                return bad(403, "seul celui qui a ajouté ou mis à jour ce mod peut changer la note");
+            }
+            c.execute("UPDATE drive SET note=?2 WHERE id=?1", params![id, clean_text(s(b, "note"), NOTE_MAX)]).map_err(db_err)?;
+            Ok(json!({"ok": true}))
+        }
+        "/v1/drive/delete" => {
+            let r = row(c, id)?;
+            // un envoi en cours s'annule par celui qui l'envoie ; un mod en ligne se retire par celui qui l'a ajoute
+            let mine = if r.4 == "ready" { author(c, id)? } else { r.1 } == Some(me);
+            if !is_admin(c, me)? {
+                member(c, r.0, me)?;
+                if !mine && group_owner(c, r.0)? != me {
+                    return bad(403, "seul celui qui l'a ajouté ou le créateur du groupe peut le retirer");
+                }
+            }
+            drop_item(app, c, id);
+            Ok(json!({"ok": true}))
+        }
+        _ => bad(404, "route inconnue"),
+    }
+}
+/// Page admin : qui a acces, la place de chacun, et les mods les plus lourds
+pub fn admin_list(app: &App, c: &Connection) -> R<Value> {
+    let users: Vec<Value> = c
+        .prepare("SELECT u.name,u.admin,u.drive,u.last_seen,(SELECT COUNT(*) FROM drive d WHERE d.user=u.id AND d.status='ready'),(SELECT COALESCE(SUM(size),0) FROM (SELECT DISTINCT sha,size FROM drive d WHERE d.user=u.id)) FROM users u WHERE u.banned=0 ORDER BY u.admin DESC, u.drive DESC, u.last_seen DESC LIMIT 1000")
+        .map_err(db_err)?
+        .query_map([], |r| Ok(json!({"name": r.get::<_, String>(0)?, "admin": r.get::<_, i64>(1)? == 1, "level": r.get::<_, i64>(2)?, "last_seen": r.get::<_, i64>(3)?, "mods": r.get::<_, i64>(4)?, "size": r.get::<_, i64>(5)?})))
+        .map_err(db_err)?
+        .filter_map(|x| x.ok())
+        .collect();
+    let big: Vec<Value> = c
+        .prepare("SELECT d.id,d.name,d.kind,d.size,d.updated,g.name,u.name,MAX(d.used,d.updated),d.dl,d.del_at,d.keep,d.item FROM drive d JOIN groups g ON g.id=d.grp LEFT JOIN users u ON u.id=d.user WHERE d.status='ready' ORDER BY d.size DESC LIMIT 5000")
+        .map_err(db_err)?
+        .query_map([], |r| Ok(json!({"id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "size": r.get::<_, i64>(3)?, "updated": r.get::<_, i64>(4)?, "group": r.get::<_, String>(5)?, "by": r.get::<_, Option<String>>(6)?,
+            "used": r.get::<_, i64>(7)?, "dl": r.get::<_, i64>(8)?, "plan": r.get::<_, i64>(9)?, "keep": r.get::<_, bool>(10)?, "item": r.get::<_, String>(11)?,
+            "del": leaves(c, r.get(9)?, r.get(10)?, r.get(7)?)})))
+        .map_err(db_err)?
+        .filter_map(|x| x.ok())
+        .collect();
+    let mut sp = space(app, c);
+    sp["total"] = json!(disk(&app.dir).1);
+    let log: Vec<Value> = c
+        .prepare("SELECT name,grp,size,why,at FROM drive_log ORDER BY id DESC LIMIT 60")
+        .map_err(db_err)?
+        .query_map([], |r| Ok(json!({"name": r.get::<_, String>(0)?, "group": r.get::<_, String>(1)?, "size": r.get::<_, i64>(2)?, "why": r.get::<_, String>(3)?, "at": r.get::<_, i64>(4)?})))
+        .map_err(db_err)?
+        .filter_map(|x| x.ok())
+        .collect();
+    Ok(json!({"users": users, "mods": big, "space": sp, "log": log}))
+}
+pub fn ids(b: &Value) -> Vec<i64> {
+    b.get("ids").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_i64()).take(5000).collect()
+}
+pub fn members_of(c: &Connection, ids: &[i64]) -> Vec<i64> {
+    let g: std::collections::HashSet<i64> = ids.iter().map(|i| group_of(c, *i)).collect();
+    g.into_iter().flat_map(|g| members(c, g)).collect()
+}
+/// Retire un mod et le note : l'admin sait ce qui est parti, quand et pourquoi.
+fn gone(app: &App, c: &Connection, id: i64, why: &str) {
+    let _ = c.execute("INSERT INTO drive_log(name,grp,size,why,at) SELECT d.name,g.name,d.size,?2,?3 FROM drive d JOIN groups g ON g.id=d.grp WHERE d.id=?1", params![id, why, now()]);
+    drop_item(app, c, id);
+}
+/// Date de suppression prevue (0 = aucune) : celle choisie par l'admin, ou la regle « plus utilise »
+fn leaves(c: &Connection, del_at: i64, keep: bool, used: i64) -> i64 {
+    let days = setting(c, "drive_idle_days", 0);
+    let idle = if days > 0 && !keep { (used + days * 86400).max(setting(c, "drive_idle_at", 0) + 86400) } else { 0 };
+    match (del_at, idle) {
+        (0, x) | (x, 0) => x,
+        (a, b) => a.min(b),
+    }
+}
+/// Actions du gestionnaire, sur plusieurs mods a la fois
+pub fn admin_act(app: &App, c: &Connection, b: &Value) -> R<Value> {
+    let at = b.get("at").and_then(|v| v.as_i64()).unwrap_or(0);
+    let act = s(b, "do");
+    if act == "plan" && (at < now() || at > now() + 3650 * 86400) {
+        return bad(400, "choisis une date à venir");
+    }
+    let mut n = 0;
+    for id in ids(b) {
+        if row(c, id).map_or(true, |r| r.4 != "ready") {
+            continue;
+        }
+        match act {
+            "delete" => gone(app, c, id, "par l'admin"),
+            // programmer un mod protege leve la protection, et inversement : jamais les deux
+            "plan" => c.execute("UPDATE drive SET del_at=?2, keep=0 WHERE id=?1", [id, at]).map(|_| ()).map_err(db_err)?,
+            "unplan" => c.execute("UPDATE drive SET del_at=0 WHERE id=?1", [id]).map(|_| ()).map_err(db_err)?,
+            "keep" => c.execute("UPDATE drive SET keep=1, del_at=0 WHERE id=?1", [id]).map(|_| ()).map_err(db_err)?,
+            "unkeep" => c.execute("UPDATE drive SET keep=0 WHERE id=?1", [id]).map(|_| ()).map_err(db_err)?,
+            _ => return bad(400, "action inconnue"),
+        }
+        n += 1;
+    }
+    Ok(json!({"count": n}))
+}
+/// L'envoi est complet : il remplace l'ancienne version du meme mod.
+fn publish(app: &App, c: &Connection, id: i64) -> R<()> {
+    let (g, kind, item): (i64, String, String) = c.query_row("SELECT grp,kind,item FROM drive WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
+    let t = now();
+    let old: Vec<(i64, i64)> = c
+        .prepare("SELECT id,created FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND status='ready' AND id<>?4")
+        .map_err(db_err)?
+        .query_map(params![g, kind, item, id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .map_err(db_err)?
+        .filter_map(|x| x.ok())
+        .collect();
+    let first = old.iter().map(|o| o.1).min().unwrap_or(t);
+    c.execute("UPDATE drive SET status='ready', created=?2, updated=?3 WHERE id=?1", [id, first, t]).map_err(db_err)?;
+    for (o, ..) in old {
+        c.execute("UPDATE drive SET (keep,del_at,dl,used,author)=(SELECT keep,del_at,dl,used,author FROM drive WHERE id=?2) WHERE id=?1", [id, o]).map_err(db_err)?;
+        drop_item(app, c, o);
+    }
+    Ok(())
+}
+/// Verifie le fichier sans bloquer la base, puis le met dans le drive.
+pub fn finish(app: &App, token: Option<&str>, b: &Value) -> R<Value> {
+    let id = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+    let (me, r) = {
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        let me = auth(&c, token)?.0;
+        if setting(&c, "maintenance", 0) == 1 && !is_admin(&c, me)? {
+            return Err((503, "Le système d'amis est en maintenance. Réessaie un peu plus tard.".into()));
+        }
+        let r = row(&c, id)?;
+        if r.1 == Some(me) {
+            need(&c, me, 2)?;
+            member(&c, r.0, me)?;
+        }
+        (me, r)
+    };
+    if r.1 != Some(me) || r.4 != "uploading" {
+        return bad(404, "envoi introuvable");
+    }
+    let mut fh = std::fs::File::open(file(app, id)).map_err(|_| (404, "envoi introuvable".to_string()))?;
+    if fh.metadata().map(|m| m.len() as i64).unwrap_or(0) != r.2 {
+        return bad(409, "fichier incomplet");
+    }
+    let mut h = Sha256::new();
+    std::io::copy(&mut fh, &mut h).map_err(|_| (500, "erreur interne du serveur".to_string()))?;
+    let good = hex::encode(h.finalize()) == r.3;
+    let who = {
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        if !good {
+            drop_item(app, &c, id);
+            return bad(422, "fichier abîmé pendant l'envoi : recommence");
+        }
+        publish(app, &c, id)?;
+        members(&c, r.0)
+    };
+    app.slots.lock().unwrap_or_else(|p| p.into_inner()).release(slot(id, me));
+    bump(app, &who);
+    Ok(json!({"ok": true}))
+}
+/// Numero de file d'attente : negatif pour ne jamais tomber sur celui d'un envoi entre amis.
+fn slot(id: i64, me: i64) -> i64 {
+    -(id.wrapping_mul(1_000_000).wrapping_add(me))
+}
+/// Morceaux envoyes (reprise possible) et telechargement a partir d'une position.
+pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>) {
+    let url = req.url().to_string();
+    let (id, offset) = (query(&url, "id").unwrap_or(0), query(&url, "offset").unwrap_or(-1));
+    let fail = |req: Request, code: u16, m: &str| {
+        let _ = req.respond(json_resp(code, json!({"error": m})));
+    };
+    if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("bin:{ip}"), 600, Duration::from_secs(60)) {
+        return fail(req, 429, "trop de requêtes, attends un peu");
+    }
+    let up = path == "/v1/drive/chunk";
+    let got = (|| {
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        let me = auth(&c, token)?.0;
+        if setting(&c, "maintenance", 0) == 1 && !is_admin(&c, me)? {
+            return Err((503, "Le serveur est en maintenance.".to_string()));
+        }
+        need(&c, me, if up { 2 } else { 1 })?;
+        let r = row(&c, id)?;
+        member(&c, r.0, me)?;
+        if up && (r.1 != Some(me) || r.4 != "uploading") || !up && r.4 != "ready" {
+            return Err((404, "ce mod n'est plus dans le drive".to_string()));
+        }
+        net::check(&c, me).map_err(|(code, m)| (code, format!("\u{1}{m}")))?;
+        Ok((me, r, setting(&c, "tx_slots", TX_SLOTS).clamp(1, 20) as usize))
+    })();
+    let (me, r, max) = match got {
+        Ok(x) => x,
+        Err((code, m)) if m.starts_with('\u{1}') => {
+            let _ = req.respond(json_resp(code, json!({"error": &m[1..], "limit": true})));
+            return;
+        }
+        Err((code, m)) => return fail(req, code, &m),
+    };
+    let sl = slot(id, me);
+    if let Err(pos) = app.slots.lock().unwrap_or_else(|p| p.into_inner()).take(sl, me, max) {
+        let _ = req.respond(json_resp(429, json!({"error": format!("file d'attente : {pos}e"), "queued": true, "pos": pos})));
+        return;
+    }
+    struct Busy<'a>(&'a App, i64);
+    impl Drop for Busy<'_> {
+        fn drop(&mut self) {
+            self.0.slots.lock().unwrap_or_else(|p| p.into_inner()).done_req(self.1);
+        }
+    }
+    let _busy = Busy(app, sl);
+    let f = file(app, id);
+    let have = std::fs::metadata(&f).map(|m| m.len() as i64).unwrap_or(-1);
+    if up {
+        if *req.method() != Method::Post || have < 0 {
+            return fail(req, 404, "envoi introuvable");
+        }
+        if offset != have {
+            return fail(req, 409, &format!("position attendue : {have}"));
+        }
+        let mut buf = Vec::new();
+        let n = req.as_reader().take(CHUNK_MAX as u64 + 1).read_to_end(&mut buf).unwrap_or(usize::MAX);
+        if n > CHUNK_MAX || have + n as i64 > r.2 {
+            return fail(req, 413, "morceau trop gros");
+        }
+        use std::io::Write;
+        if std::fs::OpenOptions::new().append(true).open(&f).and_then(|mut fh| fh.write_all(&buf)).is_err() {
+            // disque plein : on revient a la derniere position sure
+            let _ = std::fs::OpenOptions::new().write(true).open(&f).and_then(|fh| fh.set_len(have as u64));
+            return fail(req, 500, "écriture impossible sur le serveur");
+        }
+        {
+            let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+            let _ = c.execute("UPDATE drive SET updated=?2 WHERE id=?1", [id, now()]);
+            net::add(&c, me, 0, n as i64);
+        }
+        let _ = req.respond(json_resp(200, json!({"offset": have + n as i64})));
+    } else {
+        if *req.method() != Method::Get || have != r.2 {
+            return fail(req, 404, "ce mod n'est plus dans le drive");
+        }
+        let off = offset.max(0).min(have);
+        // sert a savoir quels mods ne servent plus ; une reprise ne compte pas deux fois
+        let _ = app.db.lock().unwrap_or_else(|p| p.into_inner()).execute("UPDATE drive SET used=?2, dl=dl+?3 WHERE id=?1", [id, now(), (off == 0) as i64]);
+        let Ok(mut fh) = std::fs::File::open(&f) else { return fail(req, 404, "fichier introuvable") };
+        use std::io::{Seek, SeekFrom};
+        if fh.seek(SeekFrom::Start(off as u64)).is_err() {
+            return fail(req, 500, "lecture impossible");
+        }
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0 }, Some((have - off) as usize), None);
+        resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
+        if req.respond(resp).is_ok() {
+            app.slots.lock().unwrap_or_else(|p| p.into_inner()).sent(sl);
+        }
+    }
+}
+/// Envois abandonnes (6 h sans rien recevoir) et fichiers dont le groupe a ete supprime.
+pub fn cleanup(app: &App) {
+    let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+    let old: Vec<i64> = c.prepare("SELECT id FROM drive WHERE status='uploading' AND updated<?1").and_then(|mut s| s.query_map([now() - 6 * 3600], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default();
+    for id in old {
+        drop_item(app, &c, id);
+    }
+    // suppressions prevues : date choisie par l'admin, ou mod plus utilise
+    let t = now();
+    let due: Vec<(i64, bool)> = c
+        .prepare("SELECT id,del_at,keep,MAX(used,updated) FROM drive WHERE status='ready'")
+        .and_then(|mut s| s.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)?, r.get::<_, bool>(2)?, r.get::<_, i64>(3)?))).map(|it| it.filter_map(|x| x.ok()).collect::<Vec<(i64, i64, bool, i64)>>()))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, d, k, u)| { let l = leaves(&c, *d, *k, *u); l > 0 && l <= t })
+        .map(|(i, d, ..)| (i, d > 0 && d <= t))
+        .collect();
+    let who = members_of(&c, &due.iter().map(|d| d.0).collect::<Vec<_>>());
+    for (id, plan) in due {
+        gone(app, &c, id, if plan { "programmé" } else { "plus utilisé" });
+    }
+    let _ = c.execute("DELETE FROM drive_log WHERE at<?1", [t - 90 * 86400]);
+    bump(app, &who);
+    // si la base ne repond pas, on ne supprime rien
+    let Ok(live) = c.prepare("SELECT id FROM drive").and_then(|mut s| s.query_map([], |r| r.get::<_, i64>(0))?.collect::<rusqlite::Result<std::collections::HashSet<i64>>>()) else { return };
+    for e in std::fs::read_dir(dir(app)).into_iter().flatten().flatten() {
+        let p = e.path();
+        if let Some(id) = p.file_stem().and_then(|x| x.to_str()).and_then(|x| x.parse::<i64>().ok()) {
+            if !live.contains(&id) {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+}

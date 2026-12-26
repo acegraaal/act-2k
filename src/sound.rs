@@ -151,6 +151,12 @@ fn live_guids(car: &Path) -> Option<PathBuf> {
 fn global_guids(ac: &Path) -> String {
     dir_ci(&ac.join("content").join("sfx"), "GUIDs.txt").and_then(|p| fs::read(p).ok()).map(|b| text(&b)).unwrap_or_default()
 }
+/// Voitures du jeu de base et de ses DLC : le jeu liste lui-meme leurs sons dans content/sfx/GUIDs.txt.
+/// Un mod range les siens dans son propre dossier. None : fichier absent.
+pub fn game_cars(ac: &Path) -> Option<std::collections::HashSet<String>> {
+    let o: std::collections::HashSet<String> = global_guids(ac).to_lowercase().lines().filter_map(|l| Some(l.split_once("event:/cars/")?.1.split('/').next()?.trim().to_string())).filter(|x| !x.is_empty()).collect();
+    (!o.is_empty()).then_some(o)
+}
 fn keep(root: &Path, id: &str) -> PathBuf {
     root.join("backups").join(id).join("son")
 }
@@ -820,6 +826,14 @@ pub mod tests {
         put(&d.join("son.bank"), b"nimporte quoi").unwrap();
         assert!(adopt(&r2, &ac2, &d, Some(&c2), "x").is_err() && rd(c2.join("sfx/Ma_Voiture.bank")) == bank(1));
         let _ = (fs::remove_dir_all(root.parent().unwrap()), fs::remove_dir_all(r2.parent().unwrap()));
+    }
+    #[test]
+    fn voitures_du_jeu() {
+        let (root, ac, _, _) = setup("kunos");
+        let g = game_cars(&ac).unwrap();
+        assert!(g.contains("ks_jeu") && g.contains("ks_autre") && !g.contains("ma_voiture"), "{g:?}");
+        assert!(game_cars(&root).is_none());
+        let _ = fs::remove_dir_all(root.parent().unwrap());
     }
     #[test]
     fn voiture_du_jeu_et_cockpit() {

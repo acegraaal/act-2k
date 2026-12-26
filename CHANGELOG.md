@@ -4,6 +4,82 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.17]
+! Mise à jour obligatoire
++ Mods d'un groupe : un bouton « ⋯ » sur chaque mod, avec toutes les actions. Le clic droit ouvre le même menu.
++ « Mettre à jour… » : chaque membre qui peut ajouter des mods peut mettre une version plus récente en ligne, depuis son jeu ou depuis un zip.
++ Sur chaque mod : sa version, qui l'a mis à jour, et quand. L'alerte le dit aussi.
++ Une note sur un mod, en l'ajoutant ou plus tard : « à installer pour le serveur », « ajout de poteaux »…
++ Quand tu installes un mod à la place d'une autre version, l'app garde une copie de l'ancienne. Clic droit dans l'onglet Mods pour l'ouvrir.
++ Téléchargements plus rapides.
+- « Installer » installe, c'est tout : plus de choix pour remplacer la version du groupe au même endroit.
+- « Tout cocher » n'ajoute que les mods qui ne sont pas encore dans le groupe.
+
+## [2.11.16]
+! Mise à jour obligatoire
++ Liste des voitures : les filtres Toutes, Modifiées, Kunos, Mods et ★ sont toujours affichés en haut.
+- Plus d'étiquette « Kunos » sur chaque ligne de la liste : le nom des voitures a plus de place.
+
+## [2.11.15]
+! Mise à jour obligatoire
++ Clic droit : l'app a son propre menu. Sur une voiture ou une map : l'ouvrir, ouvrir son dossier, l'envoyer, la mettre en favori. Il marche aussi sur les mods d'un groupe, les discussions, les messages et les presets.
++ Clic droit dans un champ de texte : couper, copier, coller.
+- Le menu du navigateur (imprimer, enregistrer sous…) et ses raccourcis ne s'ouvrent plus. F5 actualise la liste des voitures.
+- « Chargement… » restait parfois bloqué quand plusieurs choses se chargeaient en même temps.
+
+## [2.11.14]
+! Mise à jour obligatoire
+- Réglages : la phrase « Conseillé … » est centrée sous la partie verte du trait.
+
+## [2.11.13]
+! Mise à jour obligatoire
++ Mods d'un groupe : quand un pote met à jour une voiture ou une map, tu es prévenu avec son nom, même si l'app était fermée à ce moment-là.
++ Bouton « Mettre à jour » sur les mods que tu as dans une autre version, et « Tout mettre à jour » s'il y en a plusieurs. Ta version est gardée de côté.
++ Trop de téléchargements en même temps : une petite fenêtre te dit que tu es dans la file d'attente, puis ça démarre tout seul.
+- Mods : une map dont seuls les fichiers de config ont changé, ou une voiture dont seul le modèle 3D a changé, est bien vue comme une nouvelle version.
+- Un téléchargement coupé reprend où il en était, aussi pour une voiture reçue d'un pote.
+- Un joueur qui télécharge beaucoup ne bloque plus la file pour les autres.
+- Cliquer sur l'alerte d'un nouveau mod ouvre bien les mods du groupe, avec le bon onglet à gauche.
+- Serveur occupé : l'app n'insiste plus sans fin, elle te le dit.
+
+## [2.11.12]
+! Mise à jour obligatoire
++ Serveurs : l'onglet montre maintenant les vrais serveurs de jeu, allumés ou éteints, avec la map, les joueurs et les mods qu'il faut. Les voitures et les maps à partager restent dans chaque groupe, onglet « Mods ».
++ Radmin VPN et Hamachi : l'app trouve ton adresse toute seule. Si un pote a oublié d'allumer son VPN, elle le lui dit.
++ Tu choisis quels groupes voient tes serveurs, et tu partages d'un clic les mods qui manquent.
++ Ajouter des mods : un zip peut aussi s'installer dans ton jeu, en même temps ou tout seul. Si tu as déjà le mod, il est mis à jour et l'ancienne version est gardée.
+- Ajouter des mods : la taille affichée est celle du zip, comme dans Windows. Déposer deux fois le même zip ne le rouvre plus.
+- Un groupe qui a de nouveaux mods a un point dans la liste des discussions.
+
+## [2.11.11]
+! Mise à jour obligatoire
++ Serveurs : l'app voit toute seule quand un serveur de jeu est allumé. La map, les joueurs, ce qui te manque et le bouton « Rejoindre » s'affichent en haut des mods.
++ Tu lances ton serveur : tu choisis de le montrer à ton groupe, ensuite c'est automatique. Quand tu le coupes, il disparaît.
++ Les mods du serveur allumé sont à part. Tu peux partager tous les autres, même sans rapport avec un serveur.
+- Serveurs : un mod déjà vu ne repasse plus en « Nouveau » à chaque ouverture de l'app.
+
+## [2.11.10]
+! Mise à jour obligatoire
++ Serveurs › Ajouter des mods : importe un zip ou un 7z, avec une ou plusieurs voitures et maps dedans. Tu peux aussi le déposer directement dans la fenêtre.
++ Pas besoin d'installer le mod dans ton jeu pour le mettre sur le serveur.
+- Réglages : la colonne de gauche tient toujours dans la fenêtre. Toutes les parties se voient d'un coup, même sur un petit écran.
+- Réglages : la molette fait défiler le côté où est la souris.
+- La courbe de puissance n'est plus écrasée sur un petit écran.
+
+## [2.11.9]
+! Mise à jour obligatoire
++ Social › Serveurs : chaque groupe a son drive de mods. Tout le monde y met ses voitures et ses maps, et les autres les installent d'un clic.
++ L'app lit chaque mod : nom, image, taille, qui l'a ajouté et depuis quand. Elle montre ceux qui te manquent et ceux que tu as dans une autre version.
++ « Tout installer » : télécharge d'un coup tout ce qui te manque.
++ Passe la souris sur une barre : la valeur s'affiche au-dessus, avec « origine », « maximum » ou « hors conseillé ».
++ Le minimum et le maximum sont écrits sous chaque barre.
++ « Kunos » ou « Mod » à côté du nom de chaque voiture. Tape « kunos » dans la recherche pour ne voir que les voitures du jeu.
+- Serveur coupé ou revenu : Social se met à jour tout seul.
+- Le conseil en orange est sous la barre, à sa place, et ne décale plus les réglages.
+- Répartition des freins : la zone conseillée et les limites se voient sur la barre.
+- Les barres s'attrapent plus facilement.
+- Signaler : la zone de texte a une taille maximum et le bouton Envoyer reste visible.
+
 ## [2.11.8]
 ! Mise à jour obligatoire
 + Un preset se crée tout seul pour chaque voiture que tu règles, et suit tes derniers réglages.

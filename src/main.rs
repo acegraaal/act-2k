@@ -10,8 +10,10 @@ mod limits;
 mod sim;
 mod sound;
 mod kn5;
+mod live;
 mod core;
 mod friends;
+mod modzip;
 mod platform;
 mod report;
 mod update;
@@ -228,6 +230,43 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 None => json!({"cancelled": true}),
             });
         }
+        "mod_version" => {
+            // version ecrite dans la fiche du mod installe
+            let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            if !friends::safe_item(id) {
+                return Ok(json!({"version": ""}));
+            }
+            let track = b.get("kind").and_then(|v| v.as_str()) == Some("track");
+            let d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.join("content").join(if track { "tracks" } else { "cars" }).join(id);
+            return Ok(json!({"version": if track { friends::track_info(&d)["version"].clone() } else { json!(friends::car_version(&d)) }}));
+        }
+        "mod_dir" => {
+            // dossier d'une voiture ou d'une map du jeu ; sans nom : celui qui les contient toutes
+            let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let sub = if b.get("kind").and_then(|v| v.as_str()) == Some("track") { "tracks" } else { "cars" };
+            let mut d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.join("content").join(sub);
+            if b.get("kind").and_then(|v| v.as_str()) == Some("old") {
+                // copies des mods remplaces par une autre version
+                let d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).store.root.join("backups").join("remplacees");
+                if !d.is_dir() {
+                    return Err(E("aucune ancienne version pour l'instant".into()));
+                }
+                platform::open_folder(&d);
+                return Ok(json!({}));
+            }
+            if !id.is_empty() {
+                // un simple nom de dossier, jamais un chemin
+                if id == "." || id == ".." || id.contains(['/', '\\', ':', '\0']) {
+                    return Err(E("dossier invalide".into()));
+                }
+                d = d.join(id);
+            }
+            if !d.is_dir() {
+                return Err(E("dossier introuvable : actualise la liste".into()));
+            }
+            platform::open_folder(&d);
+            return Ok(json!({}));
+        }
         "cm_join" => {
             // ouvre Content Manager sur l'ecran « rejoindre ce serveur »
             let host = b.get("host").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
@@ -238,6 +277,15 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             }
             platform::open_cm(&format!("acmanager://race/online/join?ip={host}&httpPort={port}"));
             return Ok(json!({}));
+        }
+        // serveur de jeu qui tourne ici ; `tell` : le dire tout de suite aux groupes choisis
+        "live_mine" => {
+            let list = live_here(sh);
+            if b.get("tell").and_then(|v| v.as_bool()) == Some(true) {
+                live_tell(sh, &list);
+            }
+            let nets: Vec<Value> = live::nets().into_iter().map(|(n, ip, auto)| json!({"name": n, "ip": ip, "auto": auto})).collect();
+            return Ok(json!({"servers": list, "nets": nets}));
         }
         "ac_servers" => {
             let (ac, extra) = {
@@ -315,6 +363,51 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             let son = match g("sound").as_str() { "seul" => friends::Son::Seul, "avec" => friends::Son::Avec, _ => friends::Son::Sans };
             return Ok(friends::send_car(root, to, g("car_id"), name, dir, son));
         }
+        "drive_add" => {
+            let group = b.get("group").and_then(|v| v.as_i64()).unwrap_or(0);
+            let want: Vec<(String, String, String, String, bool, bool, Option<String>)> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().take(500).map(|t| {
+                let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
+                (g("kind"), g("id"), g("pic"), g("zip"), t["share"].as_bool() != Some(false), t["here"].as_bool() == Some(true), t["note"].as_str().map(String::from))
+            }).collect();
+            let (root, ac, cars) = {
+                let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                (s.store.root.clone(), s.ac_path.clone(), s.drive_cars())
+            };
+            let maps = if want.iter().any(|w| w.0 == "track" && w.3.is_empty()) { friends::tracks(&ac) } else { vec![] };
+            let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip, share, here, note)| {
+                if !zip.is_empty() {
+                    let m = modzip::take(&zip, &kind, &id)?;
+                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, note });
+                }
+                if kind == "track" {
+                    let t = maps.iter().find(|t| t["id"].as_str() == Some(&id) && t["kunos"].as_bool() != Some(true))?;
+                    let dir = ac.join("content").join("tracks").join(&id);
+                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false, note });
+                }
+                let (_, name, orig, dir, mut info) = cars.iter().find(|c| c.0 == id)?.clone();
+                info["version"] = json!(friends::car_version(&dir));
+                let fp = friends::car_sig(if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() }, &dir);
+                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false, note })
+            }).collect();
+            if items.is_empty() {
+                return Err(E("rien à ajouter".into()));
+            }
+            return Ok(friends::drive_add(root, ac, group, items));
+        }
+        "mod_zip_close" => {
+            for t in b.get("zips").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|t| t.as_str()) {
+                modzip::close(t);
+            }
+            return Ok(json!({"ok": true}));
+        }
+        "drive_get" => {
+            let (root, ac) = {
+                let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                (s.store.root.clone(), s.ac_path.clone())
+            };
+            let items = b.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            return Ok(friends::drive_get(root, ac, items, b.get("replace").and_then(|v| v.as_bool()).unwrap_or(false)));
+        }
         "fr_receive" => {
             let t = b.get("transfer").cloned().unwrap_or(json!({}));
             let (root, ac) = {
@@ -360,7 +453,8 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 .map(|(id, name, orig, live)| {
                     let code = |p: &PathBuf| if p.is_file() { util::code_of_md5(&util::file_md5(p)) } else { String::new() };
                     let (fp, lv) = (code(&orig), if live != orig { code(&live) } else { String::new() });
-                    let mut e = json!({"id": id, "name": name, "fp": fp});
+                    let sig = friends::car_sig(fp.clone(), &ac.join("content").join("cars").join(&id));
+                    let mut e = json!({"id": id, "name": name, "fp": fp, "sig": sig});
                     if !lv.is_empty() && lv != fp {
                         e["lv"] = json!(lv);
                     }
@@ -469,6 +563,38 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
     }
 }
 
+/// Archive de mods envoyee par la fenetre : ecrite sur le disque au fil de l'eau (jamais en memoire), puis ouverte
+fn mod_zip(sh: &Shared, req: &mut tiny_http::Request) -> Result<Value, String> {
+    let n: u64 = header(req, "Content-Length").parse().unwrap_or(0);
+    if n == 0 {
+        return Err("fichier vide".into());
+    }
+    if n > modzip::MAX_UP {
+        return Err("fichier trop lourd (4 Go maximum)".into());
+    }
+    let name = percent_encoding::percent_decode_str(&header(req, "X-Name")).decode_utf8_lossy().to_string();
+    let ac = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.clone();
+    if !ac.join("content").is_dir() {
+        return Err("dossier du jeu introuvable".into());
+    }
+    let mut id = [0u8; 8];
+    rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut id);
+    struct Tmp(std::path::PathBuf);
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let f = Tmp(std::env::temp_dir().join(format!("actuner-recv-m{}.zip", id.iter().map(|x| format!("{x:02x}")).collect::<String>())));
+    let mut w = std::fs::File::create(&f.0).map_err(|e| e.to_string())?;
+    let got = std::io::copy(&mut req.as_reader().take(n), &mut w).map_err(|e| if matches!(e.raw_os_error(), Some(112) | Some(28)) { "plus assez de place sur le disque".to_string() } else { e.to_string() })?;
+    drop(w);
+    if got != n {
+        return Err("lecture du fichier interrompue : réessaie".into());
+    }
+    modzip::open(&f.0, &name, |id, author| sh.svc.lock().unwrap_or_else(|p| p.into_inner()).is_kunos(id, author))
+}
+
 fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
     let port = *sh.port.lock().unwrap();
     let host = header(&req, "Host");
@@ -480,7 +606,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         match url.as_str() {
             "/" => {
                 let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__CTX__*/", include_str!("../ui/ctx.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
@@ -504,6 +630,16 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
             if let Some(p) = p {
                 if let Ok(b) = std::fs::read(&p) {
                     let ct = if p.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false) { "image/png" } else { "image/jpeg" };
+                    return respond(req, 200, b, ct, &[("Cache-Control", "max-age=300")]);
+                }
+            }
+        }
+        if parts.len() == 5 && parts[1] == "img" && parts[2] == sh.token && parts[3] == "track" {
+            let id = percent_encoding::percent_decode_str(parts[4]).decode_utf8_lossy().to_string();
+            let ac = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.clone();
+            if kn5::safe_name(&id) {
+                if let Some((p, b)) = friends::track_image(&ac.join("content").join("tracks").join(&id)).and_then(|p| std::fs::read(&p).ok().map(|b| (p, b))) {
+                    let ct = if p.extension().map_or(false, |e| e == "png") { "image/png" } else { "image/jpeg" };
                     return respond(req, 200, b, ct, &[("Cache-Control", "max-age=300")]);
                 }
             }
@@ -542,6 +678,13 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         return json_resp(req, 403, &json!({"error": "Accès refusé."}));
     }
     let name = url.strip_prefix("/api/").unwrap_or("").to_string();
+    if name == "mod_zip" {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| mod_zip(sh, &mut req))).unwrap_or_else(|_| Err("Erreur interne.".into()));
+        return match r {
+            Ok(v) => json_resp(req, 200, &v),
+            Err(m) => json_resp(req, 400, &json!({"error": m})),
+        };
+    }
     let n: usize = header(&req, "Content-Length").parse().unwrap_or(0);
     let max = match name.as_str() { "livery_save" => 180_000_000, "bug_report" => report::MAX + 1_000_000, "sound_import" => sound::MAX_UP, _ => 20_000_000 };
     if n > max {
@@ -599,6 +742,37 @@ fn livery_save(sh: &Shared, body: &[u8]) -> Result<Value, String> {
     Ok(json!({"id": id, "skins": kn5::skins(&dir)}))
 }
 
+fn live_prefs(sh: &Shared) -> (PathBuf, PathBuf, Value) {
+    let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+    (s.store.root.clone(), s.ac_path.clone(), s.store.load_config().get("prefs").cloned().unwrap_or(Value::Null))
+}
+fn live_here(sh: &Shared) -> Vec<Value> {
+    let (_, ac, p) = live_prefs(sh);
+    let d = p["serverDir"].as_str().unwrap_or("").trim().trim_matches('"').to_string();
+    live::mine(&ac, if d.is_empty() { None } else { Some(PathBuf::from(d)) }, p["srvHost"].as_str().unwrap_or("").trim())
+}
+fn live_tell(sh: &Shared, list: &[Value]) {
+    static SAID: Mutex<std::collections::BTreeSet<i64>> = Mutex::new(std::collections::BTreeSet::new());
+    let (root, _, p) = live_prefs(sh);
+    let groups: Vec<i64> = p["liveShow"].as_array().into_iter().flatten().filter_map(|g| g.as_i64()).take(50).collect();
+    let mut host = p["srvHost"].as_str().unwrap_or("").trim().to_string();
+    if host.is_empty() {
+        host = live::nets().into_iter().find(|n| n.2).map(|n| n.1).unwrap_or_default();
+    }
+    live::tell(&root, &groups, list, if live::host_ok(&host) { &host } else { "" }, &mut SAID.lock().unwrap_or_else(|p| p.into_inner()));
+}
+/// Toutes les 30 s, seulement si l'utilisateur montre son serveur a un groupe
+fn live_loop(sh: Arc<Shared>) {
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        if live_prefs(&sh).2["liveShow"].as_array().map_or(true, |a| a.is_empty()) {
+            continue;
+        }
+        let list = live_here(&sh);
+        live_tell(&sh, &list);
+    }
+}
+
 fn log_panics(root: PathBuf) {
     std::panic::set_hook(Box::new(move |info| {
         let msg = format!("{} v{}\n{}\n", platform::APP_NAME, VERSION, info);
@@ -629,6 +803,7 @@ fn other_instance(store: &car::Store) -> bool {
 fn main() {
     let a = parse_args();
     update::cleanup_old();
+    std::thread::spawn(modzip::clean_old);
     let store = car::Store::new(a.data_dir.clone());
     log_panics(store.root.clone());
     if a.reset_all {
@@ -684,6 +859,8 @@ fn main() {
             }
         });
     }
+    let sh3 = sh.clone();
+    std::thread::spawn(move || live_loop(sh3));
     let url = format!("http://127.0.0.1:{port}/");
     println!("{} v{} : {url}", platform::APP_NAME, VERSION);
     if a.no_window {

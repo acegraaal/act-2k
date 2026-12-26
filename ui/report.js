@@ -10,7 +10,7 @@ function bugBox() {
   // le brouillon reste tant que l'app est ouverte
   const D = S.bug ||= { kind: "Bug", text: "", files: [], logs: false };
   const box = h("div", { class: "bugb" }), pick = h("input", { type: "file", multiple: true, style: "display:none", onchange: () => { add(pick.files); pick.value = ""; } });
-  const ta = h("textarea", { rows: 6, maxlength: 20000, "aria-label": "Ton message", value: D.text, oninput: () => { D.text = ta.value; go.disabled = !D.text.trim(); } });
+  const ta = h("textarea", { maxlength: 20000, "aria-label": "Ton message", value: D.text, oninput: () => { D.text = ta.value; go.disabled = !D.text.trim(); } });
   // connecte : le rapport part directement ; sinon l'app cree un fichier a transmettre
   const mode = () => {
     const on = !!FR.st?.logged; go.textContent = on ? "Envoyer" : "Créer le rapport";
@@ -47,7 +47,7 @@ function bugBox() {
     } catch (e) { toast(/fetch/i.test(e.message) ? "Un des fichiers n'est plus lisible : retire-le et ajoute-le à nouveau." : e.message, true); go.disabled = false; mode(); }
   };
   const push = async d => {
-    const pct = h("p", null, "Envoi…"), bar = h("i", { style: "width:0" }); box.add = null; box.replaceChildren(pct, h("div", { class: "pb big" }, bar));
+    const pct = h("p", null, "Envoi…"), bar = h("i", { style: "width:0" }); box.add = null; go.remove(); box.replaceChildren(pct, h("div", { class: "pb big" }, bar));
     const t = setInterval(() => api("bug_progress").then(r => { bar.style.width = r.pct + "%"; if (r.pct) pct.textContent = `Envoi… ${r.pct} %`; }).catch(() => { }), 700);
     try {
       await api("bug_send", d);
@@ -59,7 +59,7 @@ function bugBox() {
   };
   const folder = d => api("bug_folder", { file: d.file }).catch(e => toast(e.message, true));
   const done = (d, why) => {
-    box.add = null; box.replaceChildren(
+    box.add = null; go.remove(); box.replaceChildren(
       h("p", { class: "bugok" }, why ? "Rapport créé, mais pas envoyé" : "Rapport créé."), why ? h("p", null, why[0].toUpperCase() + why.slice(1) + ".") : "",
       h("div", { class: "bugf" }, h("div", null, h("span", null, d.file), h("small", null, fSize(d.size)))),
       h("p", null, (why ? "Rien n'est perdu : réessaie, ou envoie" : "Envoie") + " ce fichier à la personne qui t'a donné l'app, par exemple sur Discord" + (S.repo ? ", ou ouvre une demande sur GitHub et glisse-le dedans. Sur GitHub, tout le monde peut le lire." : ".")),
@@ -69,10 +69,11 @@ function bugBox() {
   // coller une capture (Ctrl+V) ou deposer des fichiers dans la fenetre
   box.addEventListener("paste", e => { const f = [...(e.clipboardData?.files || [])]; if (!f.length) return; e.preventDefault(); add(f.map((x, i) => /^image\.\w+$/.test(x.name) ? new File([x], `capture-${D.files.length + i + 1}.${x.type.split("/")[1] || "png"}`, { type: x.type, lastModified: Date.now() }) : x)); });
   box.append(kinds, ta, h("div", { class: "btnrow" }, h("button", { class: "btn", onclick: () => pick.click() }, "Ajouter des fichiers"), h("span", { class: "note" }, "ou colle une capture avec Ctrl+V"), pick), list, logs,
-    h("div", { class: "bugi" }, "L'app ajoute sa version, la voiture ouverte, ses réglages modifiés et ses derniers messages d'erreur.", helpIcon("Dans le rapport : ton texte, tes fichiers, la version de l'app, de Windows et de Custom Shaders Patch, la voiture ouverte avec la liste de ses réglages modifiés, et les derniers messages d'erreur.\n• Jamais dedans : ton compte, tes amis, tes discussions, les fichiers de la voiture.")), who, go);
-  mode(); if (!FR.st) api("fr_status").then(r => { FR.st ||= r; if (go.isConnected && !box.querySelector(".pb")) mode(); }).catch(() => { });
+    h("div", { class: "bugi" }, "L'app ajoute sa version, la voiture ouverte, ses réglages modifiés et ses derniers messages d'erreur.", helpIcon("Dans le rapport : ton texte, tes fichiers, la version de l'app, de Windows et de Custom Shaders Patch, la voiture ouverte avec la liste de ses réglages modifiés, et les derniers messages d'erreur.\n• Jamais dedans : ton compte, tes amis, tes discussions, les fichiers de la voiture.")), who);
+  mode(); if (!FR.st) api("fr_status").then(r => { FR.st ||= r; if (go.isConnected) mode(); }).catch(() => { });
   draw(); box.add = add;
   const m = modal({ title: "Signaler un bug ou donner ton avis", scroll: true, body: box, actions: [{ label: "Fermer", kind: "ghost", value: null }] });
+  document.querySelector(".ov:last-of-type .ma")?.append(go); // toujours visible, meme quand le texte defile
   ta.focus(); return m;
 }
 function bugGithub(d) {
