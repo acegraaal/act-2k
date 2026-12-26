@@ -31,6 +31,8 @@ struct Info {
     brand: String,
     cls: String,
     year: String,
+    /// auteur ecrit dans la fiche de la voiture
+    author: String,
 }
 
 pub struct Service {
@@ -39,6 +41,8 @@ pub struct Service {
     pub cars: Vec<Car>,
     cache: Option<((String, bool), Files)>,
     infos: HashMap<String, Info>,
+    /// voitures livrees avec le jeu
+    game: Option<std::collections::HashSet<String>>,
 }
 
 fn s(b: &Value, k: &str) -> String {
@@ -47,7 +51,7 @@ fn s(b: &Value, k: &str) -> String {
 
 impl Service {
     pub fn new(store: Store, ac_path: PathBuf) -> Service {
-        let mut sv = Service { store, ac_path, cars: vec![], cache: None, infos: HashMap::new() };
+        let mut sv = Service { store, ac_path, cars: vec![], cache: None, infos: HashMap::new(), game: None };
         sv.scan();
         sv
     }
@@ -55,6 +59,7 @@ impl Service {
         self.cars = if is_ac(&self.ac_path) { scan_cars(&self.ac_path) } else { vec![] };
         self.cache = None;
         self.infos.clear();
+        self.game = crate::sound::game_cars(&self.ac_path);
         self.upgrade_smoke();
     }
     /// Les blocs de fumee ecrits avant la 2.11.3 s'eteignaient a 140 km/h : on les reecrit. Rien d'autre n'est touche.
@@ -78,7 +83,7 @@ impl Service {
         if let Some(x) = self.infos.get(&id) {
             return x.clone();
         }
-        let mut info = Info { name: id.clone(), brand: String::new(), cls: String::new(), year: String::new() };
+        let mut info = Info { name: id.clone(), brand: String::new(), cls: String::new(), year: String::new(), author: String::new() };
         if let Ok(raw) = fs::read(self.cars[i].path.join("ui").join("ui_car.json")) {
             let txt = String::from_utf8_lossy(&raw).trim_start_matches('\u{feff}').to_string();
             let j: Map<String, Value> = match serde_json::from_str::<Value>(&txt)
@@ -87,7 +92,7 @@ impl Service {
                 Ok(Value::Object(m)) => m,
                 _ => {
                     let mut m = Map::new();
-                    for k in ["name", "brand", "class", "year"] {
+                    for k in ["name", "brand", "class", "year", "author"] {
                         let re = regex::Regex::new(&format!(r#""{k}"\s*:\s*"?([^",}}\r\n]*)"#)).unwrap();
                         if let Some(c) = re.captures(&txt) {
                             m.insert(k.into(), Value::String(py_strip(&c[1]).into()));
@@ -109,6 +114,7 @@ impl Service {
             info.brand = g("brand");
             info.cls = g("class");
             info.year = g("year");
+            info.author = g("author");
         }
         self.infos.insert(id, info.clone());
         info
@@ -270,10 +276,30 @@ impl Service {
         }
         o
     }
+    /// Voitures qu'on peut mettre dans un drive : (dossier, nom, data.acd d'origine, chemin, fiche). Ni celles du jeu, ni les protegees.
+    pub fn drive_cars(&mut self) -> Vec<(String, String, PathBuf, PathBuf, Value)> {
+        let mut o = vec![];
+        for i in 0..self.cars.len() {
+            let inf = self.info(i);
+            let c = &self.cars[i];
+            if c.unreadable || self.is_kunos(&c.id, &inf.author) {
+                continue;
+            }
+            o.push((c.id.clone(), inf.name, c.acd_path(), c.path.clone(), json!({"brand": inf.brand, "year": inf.year, "author": inf.author})));
+        }
+        o
+    }
+    /// Voiture du jeu (Kunos) ou mod ? Un mod qui se fait passer pour une « ks_ » n'est pas dans la liste du jeu.
+    fn is_kunos(&self, id: &str, author: &str) -> bool {
+        let id = id.to_lowercase();
+        let author = author.to_lowercase();
+        (author.is_empty() || author.contains("kunos")) && self.game.as_ref().map_or(id.starts_with("ks_"), |g| g.contains(&id))
+    }
     fn car_row(&mut self, i: usize) -> Value {
         let inf = self.info(i);
+        let kunos = self.is_kunos(&self.cars[i].id, &inf.author);
         let c = &self.cars[i];
-        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "status": c.status(), "extra": self.extras(i),
+        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "kunos": kunos, "status": c.status(), "extra": self.extras(i),
                "reason": if c.unreadable { c.unreadable_reason.clone() } else { String::new() },
                "badge": c.path.join("ui").join("badge.png").is_file()})
     }

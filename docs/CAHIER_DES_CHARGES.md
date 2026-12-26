@@ -136,6 +136,15 @@ Règles :
 - Compte avec pseudo, code ami et code de récupération. Profil public ou privé.
 - Amis, groupes, discussions, comparaison des voitures, propositions et demandes de voitures.
 - Envoyer une voiture : elle part toujours dans sa version d'origine, avec ses presets si on le veut. 2 Go au maximum, avec reprise et annulation. Plusieurs amis et groupes à la fois ; une personne choisie en direct et dans un groupe la reçoit une fois et la voit dans les deux discussions.
+- Serveurs : un drive de mods par groupe. Voitures et maps, avec nom, image, taille, auteur de l'ajout et date.
+  - Accès donné par l'admin, joueur par joueur : aucun (par défaut), installer, ou installer et ajouter. Sans accès, rien n'est affiché.
+  - Réservé aux membres du groupe. Un mod se retire par celui qui l'a ajouté ou par le créateur du groupe.
+  - La voiture part dans sa version d'origine. Les voitures et maps du jeu et les mods protégés n'y vont pas.
+  - Seuls les fichiers utiles à une voiture ou à une map sont installés, jamais un programme. L'archive est vérifiée avant.
+  - Remplacer une autre version garde l'ancienne de côté.
+  - Gestionnaire pour l'admin : choisir plusieurs mods, les supprimer, programmer leur suppression ou les protéger. En option, suppression des mods plus téléchargés et place faite quand c'est plein. La date de départ est affichée aux membres.
+  - Le serveur garde toujours 12 Go de libre par défaut.
+  - 2 Go par mod. Place totale et place par joueur réglables. Un même fichier dans plusieurs groupes n'est stocké qu'une fois.
 - Chaque voiture envoyée ou reçue garde sa ligne dans la discussion, avec son état. Un échec se voit et se réessaie. Le serveur garde le fichier 3 jours.
 - Tant que le serveur ne répond pas ou est en maintenance, tout le reste de l'app marche normalement.
 

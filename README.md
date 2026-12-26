@@ -9,6 +9,7 @@ Application companion d'Assetto Corsa pour régler la physique de tes voitures (
 - **Voiture 3D** : la voiture en 3D et ses livrées. Création de livrées sans toucher à celles du mod.
 - **Réglages** : clique sur une partie de la voiture, ses réglages s'affichent à côté : moteur, turbo, transmission, suspensions, angle des roues, pneus, freins et ABS, aéro, direction, poids. Un « ? » explique chaque réglage.
 - **Expérimental** : son de la voiture (zip à déposer, son d'une autre voiture, volumes, pétarades), rupteur, boost par rapport, fumée à l'échappement.
+- **Serveurs de mods** : un drive par groupe pour ranger voitures et maps, et les installer d'un clic.
 - **Presets** : créés tout seuls quand tu appliques, avec retour à la version d'avant, et partage. Ton pote importe le preset et obtient exactement la même voiture que toi.
 - **Serveur privé** : un code sous chaque voiture permet de vérifier que tout le monde a le même fichier que le serveur.
 - **Serveurs publics** : un interrupteur remet toutes tes voitures d'origine, puis les remet comme avant.

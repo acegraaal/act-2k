@@ -315,6 +315,40 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             let son = match g("sound").as_str() { "seul" => friends::Son::Seul, "avec" => friends::Son::Avec, _ => friends::Son::Sans };
             return Ok(friends::send_car(root, to, g("car_id"), name, dir, son));
         }
+        "drive_add" => {
+            let group = b.get("group").and_then(|v| v.as_i64()).unwrap_or(0);
+            let want: Vec<(String, String, String)> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().take(500).map(|t| {
+                let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
+                (g("kind"), g("id"), g("pic"))
+            }).collect();
+            let (root, ac, cars) = {
+                let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                (s.store.root.clone(), s.ac_path.clone(), s.drive_cars())
+            };
+            let maps = if want.iter().any(|w| w.0 == "track") { friends::tracks(&ac) } else { vec![] };
+            let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic)| {
+                if kind == "track" {
+                    let t = maps.iter().find(|t| t["id"].as_str() == Some(&id) && t["kunos"].as_bool() != Some(true))?;
+                    let dir = ac.join("content").join("tracks").join(&id);
+                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic });
+                }
+                let (_, name, orig, dir, info) = cars.iter().find(|c| c.0 == id)?.clone();
+                let fp = if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() };
+                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic })
+            }).collect();
+            if items.is_empty() {
+                return Err(E("rien à ajouter".into()));
+            }
+            return Ok(friends::drive_add(root, group, items));
+        }
+        "drive_get" => {
+            let (root, ac) = {
+                let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+                (s.store.root.clone(), s.ac_path.clone())
+            };
+            let items = b.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            return Ok(friends::drive_get(root, ac, items, b.get("replace").and_then(|v| v.as_bool()).unwrap_or(false)));
+        }
         "fr_receive" => {
             let t = b.get("transfer").cloned().unwrap_or(json!({}));
             let (root, ac) = {
@@ -480,7 +514,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         match url.as_str() {
             "/" => {
                 let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
@@ -504,6 +538,16 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
             if let Some(p) = p {
                 if let Ok(b) = std::fs::read(&p) {
                     let ct = if p.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false) { "image/png" } else { "image/jpeg" };
+                    return respond(req, 200, b, ct, &[("Cache-Control", "max-age=300")]);
+                }
+            }
+        }
+        if parts.len() == 5 && parts[1] == "img" && parts[2] == sh.token && parts[3] == "track" {
+            let id = percent_encoding::percent_decode_str(parts[4]).decode_utf8_lossy().to_string();
+            let ac = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.clone();
+            if kn5::safe_name(&id) {
+                if let Some((p, b)) = friends::track_image(&ac.join("content").join("tracks").join(&id)).and_then(|p| std::fs::read(&p).ok().map(|b| (p, b))) {
+                    let ct = if p.extension().map_or(false, |e| e == "png") { "image/png" } else { "image/jpeg" };
                     return respond(req, 200, b, ct, &[("Cache-Control", "max-age=300")]);
                 }
             }

@@ -4,6 +4,20 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.9]
+! Mise à jour obligatoire
++ Social › Serveurs : chaque groupe a son drive de mods. Tout le monde y met ses voitures et ses maps, et les autres les installent d'un clic.
++ L'app lit chaque mod : nom, image, taille, qui l'a ajouté et depuis quand. Elle montre ceux qui te manquent et ceux que tu as dans une autre version.
++ « Tout installer » : télécharge d'un coup tout ce qui te manque.
++ Passe la souris sur une barre : la valeur s'affiche au-dessus, avec « origine », « maximum » ou « hors conseillé ».
++ Le minimum et le maximum sont écrits sous chaque barre.
++ « Kunos » ou « Mod » à côté du nom de chaque voiture. Tape « kunos » dans la recherche pour ne voir que les voitures du jeu.
+- Serveur coupé ou revenu : Social se met à jour tout seul.
+- Le conseil en orange est sous la barre, à sa place, et ne décale plus les réglages.
+- Répartition des freins : la zone conseillée et les limites se voient sur la barre.
+- Les barres s'attrapent plus facilement.
+- Signaler : la zone de texte a une taille maximum et le bouton Envoyer reste visible.
+
 ## [2.11.8]
 ! Mise à jour obligatoire
 + Un preset se crée tout seul pour chaque voiture que tu règles, et suit tes derniers réglages.
