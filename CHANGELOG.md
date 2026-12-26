@@ -4,6 +4,14 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.10]
+! Mise à jour obligatoire
++ Serveurs › Ajouter des mods : importe un zip ou un 7z, avec une ou plusieurs voitures et maps dedans. Tu peux aussi le déposer directement dans la fenêtre.
++ Pas besoin d'installer le mod dans ton jeu pour le mettre sur le serveur.
+- Réglages : la colonne de gauche tient toujours dans la fenêtre. Toutes les parties se voient d'un coup, même sur un petit écran.
+- Réglages : la molette fait défiler le côté où est la souris.
+- La courbe de puissance n'est plus écrasée sur un petit écran.
+
 ## [2.11.9]
 ! Mise à jour obligatoire
 + Social › Serveurs : chaque groupe a son drive de mods. Tout le monde y met ses voitures et ses maps, et les autres les installent d'un clic.

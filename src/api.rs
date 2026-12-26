@@ -49,6 +49,57 @@ fn s(b: &Value, k: &str) -> String {
     b.get(k).map(py_str).unwrap_or_default()
 }
 
+/// Fiche d'une voiture (ui_car.json, souvent mal ecrit)
+fn read_info(dir: &Path, id: &str) -> Info {
+    let mut info = Info { name: id.to_string(), brand: String::new(), cls: String::new(), year: String::new(), author: String::new() };
+    if let Ok(raw) = fs::read(dir.join("ui").join("ui_car.json")) {
+        let txt = String::from_utf8_lossy(&raw).trim_start_matches('\u{feff}').to_string();
+        let j: Map<String, Value> = match serde_json::from_str::<Value>(&txt)
+            .or_else(|_| serde_json::from_str::<Value>(&txt.replace(['\t', '\r', '\n'], " ")))
+        {
+            Ok(Value::Object(m)) => m,
+            _ => {
+                let mut m = Map::new();
+                for k in ["name", "brand", "class", "year", "author"] {
+                    let re = regex::Regex::new(&format!(r#""{k}"\s*:\s*"?([^",}}\r\n]*)"#)).unwrap();
+                    if let Some(c) = re.captures(&txt) {
+                        m.insert(k.into(), Value::String(py_strip(&c[1]).into()));
+                    }
+                }
+                m
+            }
+        };
+        let g = |k: &str| -> String {
+            match j.get(k) {
+                None | Some(Value::Null) => String::new(),
+                Some(Value::String(x)) if x.is_empty() => String::new(),
+                Some(Value::Bool(false)) => String::new(),
+                Some(v) => py_strip(&py_str(v)).to_string(),
+            }
+        };
+        let n = g("name");
+        info.name = if n.is_empty() { id.to_string() } else { n };
+        info.brand = g("brand");
+        info.cls = g("class");
+        info.year = g("year");
+        info.author = g("author");
+    }
+    info
+}
+/// Voiture hors du jeu (zip ouvert) : nom, fiche, et si elle est protegee
+pub fn car_facts(dir: &Path, id: &str) -> (String, Value, bool) {
+    let inf = read_info(dir, id);
+    let mut c = Car::new(dir.to_path_buf());
+    let bad = !c.check_readable();
+    (inf.name, json!({"brand": inf.brand, "year": inf.year, "author": inf.author}), bad)
+}
+/// Image d'une voiture : celle de sa premiere livree
+pub fn preview_in(dir: &Path) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = fs::read_dir(dir.join("skins")).ok()?.flatten().map(|e| e.path()).collect();
+    dirs.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default());
+    dirs.into_iter().map(|d| d.join("preview.jpg")).find(|p| p.is_file())
+}
+
 impl Service {
     pub fn new(store: Store, ac_path: PathBuf) -> Service {
         let mut sv = Service { store, ac_path, cars: vec![], cache: None, infos: HashMap::new(), game: None };
@@ -83,39 +134,7 @@ impl Service {
         if let Some(x) = self.infos.get(&id) {
             return x.clone();
         }
-        let mut info = Info { name: id.clone(), brand: String::new(), cls: String::new(), year: String::new(), author: String::new() };
-        if let Ok(raw) = fs::read(self.cars[i].path.join("ui").join("ui_car.json")) {
-            let txt = String::from_utf8_lossy(&raw).trim_start_matches('\u{feff}').to_string();
-            let j: Map<String, Value> = match serde_json::from_str::<Value>(&txt)
-                .or_else(|_| serde_json::from_str::<Value>(&txt.replace(['\t', '\r', '\n'], " ")))
-            {
-                Ok(Value::Object(m)) => m,
-                _ => {
-                    let mut m = Map::new();
-                    for k in ["name", "brand", "class", "year", "author"] {
-                        let re = regex::Regex::new(&format!(r#""{k}"\s*:\s*"?([^",}}\r\n]*)"#)).unwrap();
-                        if let Some(c) = re.captures(&txt) {
-                            m.insert(k.into(), Value::String(py_strip(&c[1]).into()));
-                        }
-                    }
-                    m
-                }
-            };
-            let g = |k: &str| -> String {
-                match j.get(k) {
-                    None | Some(Value::Null) => String::new(),
-                    Some(Value::String(x)) if x.is_empty() => String::new(),
-                    Some(Value::Bool(false)) => String::new(),
-                    Some(v) => py_strip(&py_str(v)).to_string(),
-                }
-            };
-            let n = g("name");
-            info.name = if n.is_empty() { id.clone() } else { n };
-            info.brand = g("brand");
-            info.cls = g("class");
-            info.year = g("year");
-            info.author = g("author");
-        }
+        let info = read_info(&self.cars[i].path, &id);
         self.infos.insert(id, info.clone());
         info
     }
@@ -290,7 +309,7 @@ impl Service {
         o
     }
     /// Voiture du jeu (Kunos) ou mod ? Un mod qui se fait passer pour une « ks_ » n'est pas dans la liste du jeu.
-    fn is_kunos(&self, id: &str, author: &str) -> bool {
+    pub fn is_kunos(&self, id: &str, author: &str) -> bool {
         let id = id.to_lowercase();
         let author = author.to_lowercase();
         (author.is_empty() || author.contains("kunos")) && self.game.as_ref().map_or(id.starts_with("ks_"), |g| g.contains(&id))
@@ -364,17 +383,11 @@ impl Service {
                "cur": rc.iter().map(|(r, t)| json!([r, t * turbo_factor(&tc, *r)])).collect::<Vec<_>>()})
     }
 
-    fn preview_of(car: &Car) -> Option<PathBuf> {
-        let mut dirs: Vec<PathBuf> = fs::read_dir(car.path.join("skins")).ok()?.flatten().map(|e| e.path()).collect();
-        dirs.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default());
-        dirs.into_iter().map(|d| d.join("preview.jpg")).find(|p| p.is_file())
-    }
-
     pub fn image(&self, cid: &str, kind: &str) -> Option<PathBuf> {
         let car = self.cars.iter().find(|c| c.id == cid)?;
         let p = match kind {
             "badge" => Some(car.path.join("ui").join("badge.png")),
-            "preview" => Service::preview_of(car),
+            "preview" => preview_in(&car.path),
             _ => None,
         }?;
         (p.is_file() && p.metadata().map(|m| m.len() < 8_000_000).unwrap_or(false)).then_some(p)
@@ -404,7 +417,7 @@ impl Service {
         let inf = self.info(i);
         let c = &self.cars[i];
         let mut head = json!({"id": c.id, "name": inf.name, "brand": inf.brand, "cls": inf.cls, "year": inf.year,
-            "status": c.status(), "damaged": c.damaged(), "code": server_code(c), "preview": Service::preview_of(c).is_some()});
+            "status": c.status(), "damaged": c.damaged(), "code": server_code(c), "preview": preview_in(&c.path).is_some()});
         if c.unreadable {
             head["unreadable"] = json!(true);
             head["reason"] = json!(c.unreadable_reason);

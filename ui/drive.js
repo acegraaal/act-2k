@@ -108,26 +108,56 @@ const drivePic = src => new Promise(res => {
   }; im.src = src;
 });
 async function driveAdd(g, items) {
-  const out = []; for (const i of items) out.push({ ...i, pic: await drivePic(i.kind === "track" ? trackImg(i.id) : `/img/${TOKEN}/preview/${encodeURIComponent(i.id)}`) });
+  const out = []; for (const { img, ...i } of items) out.push({ ...i, pic: img === "" ? "" : await drivePic(img || (i.kind === "track" ? trackImg(i.id) : `/img/${TOKEN}/preview/${encodeURIComponent(i.id)}`)) });
   try { const r = await api("drive_add", { group: g, items: out }); if (r.count) toast(r.count > 1 ? `Ajout de ${r.count} mods lancé` : "Ajout lancé"); await frJobsTick(); driveUp(); } catch (e) { toast(e.message, true); }
 }
-async function driveAddBox(g) {
-  const sel = new Map(); let kind = "car", q = "";
+/* ouvre un zip ou un 7z sur ce PC : rend les mods trouvés dedans */
+async function modZip(f) {
+  const r = await fetch("/api/mod_zip", { method: "POST", headers: { "X-Token": TOKEN, "X-Name": encodeURIComponent(f.name) }, body: f }), j = await r.json().catch(() => ({ error: "Réponse invalide" }));
+  if (!r.ok) throw new Error(j.error || "Erreur"); return j;
+}
+async function driveAddBox(g, first) {
+  const sel = new Map(), zips = [], toks = new Set(); let kind = "car", q = "", reading = 0, closed = false;
   const grid = h("div", { class: "dvp" }), seg = h("div", { class: "seg" }), note = h("div", { class: "note" }), all = h("button", { class: "chipb" }), search = h("input", { type: "text", placeholder: "Rechercher…", oninput: () => { q = search.value.trim().toLowerCase(); draw(); } });
   const key = i => i.kind + ":" + i.id, inDrive = i => (DV.items || []).find(x => x.kind === i.kind && x.item.toLowerCase() === i.id.toLowerCase());
-  const list = k => (k === "car" ? S.cars.filter(c => !c.kunos && c.status !== "illisible").map(c => ({ kind: "car", id: c.id, name: c.name, img: carImg(c) })) : (FR.local?.tracks || []).filter(t => !t.kunos).map(t => ({ kind: "track", id: t.id, name: t.name, img: trackImg(t.id) }))).map(i => { const d = inDrive(i); return { ...i, d, st: d ? driveState(d) : "" }; });
+  const mine = k => (k === "car" ? S.cars.filter(c => !c.kunos && c.status !== "illisible").map(c => ({ kind: "car", id: c.id, name: c.name, img: carImg(c) })) : (FR.local?.tracks || []).filter(t => !t.kunos).map(t => ({ kind: "track", id: t.id, name: t.name, img: trackImg(t.id) }))).map(i => { const d = inDrive(i); return { ...i, d, st: d ? driveState(d) : "" }; });
+  /* un mod sorti d'un zip passe avant celui du jeu qui a le même dossier */
+  const fromZip = k => zips.filter(i => i.kind === k).map(i => { const d = inDrive(i); return { ...i, d, st: d ? d.fp && i.sig === d.fp ? "have" : "diff" : "" }; });
+  const list = k => { const Z = fromZip(k), has = new Set(Z.map(i => i.id.toLowerCase())); return [...Z, ...mine(k).filter(i => !has.has(i.id.toLowerCase()))]; };
+  const zmsg = h("div", { class: "dvz", hidden: true }), file = h("input", { type: "file", multiple: true, accept: ".zip,.7z,.rar", style: "display:none", onchange: () => { const f = [...file.files]; file.value = ""; take(f); } });
+  const imp = h("button", { class: "chipb", title: "Tu peux aussi déposer le zip dans la fenêtre", onclick: () => file.click() }, "Importer un zip…");
+  const say = (t, bad) => { zmsg.hidden = !t; zmsg.textContent = t; zmsg.classList.toggle("bad", !!bad); };
+  const take = async files => {
+    const bad = []; let last = null;
+    for (const f of files) {
+      reading++; say(`Ouverture de « ${f.name} » (${fmtSize(f.size)})…`); draw();
+      try {
+        const r = await modZip(f); if (closed) { api("mod_zip_close", { zips: r.mods.map(m => m.zip) }).catch(() => {}); return; }
+        for (const m of r.mods) {
+          toks.add(m.zip);
+          const old = zips.findIndex(z => key(z) === key(m)); if (old >= 0) zips.splice(old, 1); zips.unshift(m); sel.delete(key(m));
+          const i = fromZip(m.kind).find(x => key(x) === key(m)); if (can(i)) { sel.set(key(i), i); last ||= m.kind; } else bad.push(`« ${m.name} » : ${i.st === "have" ? "déjà sur le serveur" : "déjà ajouté par " + (i.d.by || "un autre membre")}`);
+        }
+        bad.push(...r.no.map(x => `« ${x.name} » : ${x.why}`));
+      } catch (e) { bad.push(`${f.name} : ${e.message}`); } finally { reading--; }
+    }
+    if (closed) return; if (last) { kind = last; q = search.value = ""; } say(bad.join("\n"), true); draw(); grid.scrollTop = 0;
+  };
   const can = i => !i.d || i.st === "diff" && i.d.can;
   const draw = () => {
-    const A = list(kind), L = A.filter(i => can(i) && (!q || (i.name + " " + i.id).toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name)), hid = A.length - A.filter(can).length;
+    const A = list(kind), L = A.filter(i => can(i) && (!q || (i.name + " " + i.id).toLowerCase().includes(q))).sort((a, b) => !!b.zip - !!a.zip || a.name.localeCompare(b.name)), hid = A.length - A.filter(can).length;
     seg.replaceChildren(...[["car", "Voitures"], ["track", "Maps"]].map(([k, l]) => { const n = [...sel.keys()].filter(x => x.startsWith(k + ":")).length; return h("button", { class: kind === k ? "on" : "", onclick: () => { kind = k; draw(); } }, l + (n ? ` · ${n}` : "")); }));
     const every = L.length && L.every(i => sel.has(key(i))); all.textContent = every ? "Tout décocher" : "Tout cocher"; all.disabled = !L.length; all.onclick = () => { for (const i of L) every ? sel.delete(key(i)) : sel.set(key(i), i); draw(); };
-    grid.replaceChildren(...(L.length ? L.map(i => h("button", { class: "dvq" + (sel.has(key(i)) ? " on" : ""), "aria-pressed": sel.has(key(i)) ? "true" : "false", title: i.id, onclick: () => { sel.has(key(i)) ? sel.delete(key(i)) : sel.set(key(i), i); draw(); } }, h("div", { class: "dvi" + (i.kind === "track" ? " tr" : "") }, h("img", { src: i.img, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(h("span", null, i.name[0]?.toUpperCase() || "?")) })), h("span", null, i.name), i.d ? h("small", null, "Mettre à jour") : null)) : [h("div", { class: "note" }, FR.local || kind === "car" ? "Rien à ajouter ici." : "Chargement…")]));
+    grid.replaceChildren(...(L.length ? L.map(i => h("button", { class: "dvq" + (sel.has(key(i)) ? " on" : ""), "aria-pressed": sel.has(key(i)) ? "true" : "false", title: i.id, onclick: () => { sel.has(key(i)) ? sel.delete(key(i)) : sel.set(key(i), i); draw(); } }, h("div", { class: "dvi" + (i.kind === "track" ? " tr" : "") }, h("img", { src: i.img, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(h("span", null, i.name[0]?.toUpperCase() || "?")) })), h("span", null, i.name), i.zip || i.d ? h("small", { class: i.d ? "" : "z" }, [i.zip ? `Zip · ${fmtSize(i.size)}` : "", i.d ? "Mettre à jour" : ""].filter(Boolean).join(" · ")) : null)) : [h("div", { class: "note" }, FR.local || kind === "car" ? "Rien à ajouter ici." : "Chargement…")]));
     note.textContent = [hid ? `${modWord(hid, kind)} déjà sur le serveur.` : "", kind === "car" ? "Les voitures du jeu et les mods protégés ne sont pas dans la liste." : "Les maps du jeu ne sont pas dans la liste."].filter(Boolean).join(" ");
-    const b = grid.closest(".ov")?.querySelector(".ma .btn.primary"); if (b) { b.disabled = !sel.size; b.textContent = sel.size ? `Ajouter ${modWord(sel.size)}` : "Ajouter"; }
+    const b = grid.closest(".ov")?.querySelector(".ma .btn.primary"); if (b) { b.disabled = !sel.size || reading > 0; b.textContent = sel.size ? `Ajouter ${modWord(sel.size)}` : "Ajouter"; }
   };
   if (!FR.local) api("fr_sync", { upload: false }).then(l => { FR.local = l.local; draw(); }).catch(() => {});
-  const p = modal({ title: `Ajouter à « ${g.name} »`, wide: true, body: [h("div", { class: "dvtop" }, seg, h("div", { class: "fx", style: "flex:1" }, search), all), grid, h("p", { class: "note" }, note, " Tes réglages ne partent pas : c'est la voiture d'origine qui est envoyée.")], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Ajouter", kind: "primary", value: "go" }] });
-  draw(); search.focus(); if (await p === "go" && sel.size) driveAdd(g.id, [...sel.values()].map(i => ({ kind: i.kind, id: i.id })));
+  const p = modal({ title: `Ajouter à « ${g.name} »`, wide: true, body: [h("div", { class: "dvtop" }, seg, h("div", { class: "fx", style: "flex:1" }, search), all, imp, file), zmsg, grid, h("p", { class: "note" }, note, " Tes réglages ne partent pas : c'est la voiture d'origine qui est envoyée.")], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Ajouter", kind: "primary", value: "go" }] });
+  grid.take = take; draw(); search.focus(); if (first?.length) take(first);
+  const go = await p === "go" && sel.size; closed = true;
+  if (go) await driveAdd(g.id, [...sel.values()].map(i => ({ kind: i.kind, id: i.id, ...(i.zip ? { zip: i.zip, img: i.img } : {}) })));
+  if (toks.size) api("mod_zip_close", { zips: [...toks] }).catch(() => {});
 }
 /* fin d'un ajout ou d'une installation : un seul message pour tout un lot */
 async function driveDone(fin) {

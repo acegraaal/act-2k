@@ -468,7 +468,7 @@ fn json_text(t: &str) -> String {
     serde_json::from_str::<String>(&format!("\"{t}\"")).unwrap_or_else(|_| t.to_string()).trim().to_string()
 }
 /// Version d'une map : ses modeles 3D (nom et taille). Rapide, et ne bouge pas quand le jeu y range ses fichiers.
-fn track_sig(dir: &Path) -> String {
+pub fn track_sig(dir: &Path) -> String {
     let mut l: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
         let n = e.file_name().to_string_lossy().to_lowercase();
         n.ends_with(".kn5").then(|| format!("{n}:{}", e.metadata().map(|m| m.len()).unwrap_or(0)))
@@ -484,6 +484,31 @@ pub fn kunos_track(id: &str) -> bool {
     let id = id.to_lowercase();
     id.starts_with("ks_") || ["drift", "imola", "magione", "monza", "mugello", "spa", "trento-bondone"].contains(&id.as_str())
 }
+/// Nom d'une map, lu dans sa fiche
+pub fn track_name(p: &Path, id: &str) -> String {
+    let mut name = String::new();
+    let mut cands = vec![p.join("ui").join("ui_track.json")];
+    if let Ok(ui) = std::fs::read_dir(p.join("ui")) {
+        for l in ui.flatten() {
+            cands.push(l.path().join("ui_track.json"));
+        }
+    }
+    for c in cands {
+        if let Ok(b) = std::fs::read(&c) {
+            let t = String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string();
+            let re = regex::Regex::new(r#""name"\s*:\s*"((?:[^"\\\r\n]|\\.)*)""#).unwrap();
+            if let Some(m) = re.captures(&t) {
+                name = json_text(&m[1]);
+                // nom du layout en moins (« Piton Hyacinthe - montee » -> « Piton Hyacinthe »)
+                break;
+            }
+        }
+    }
+    if name.is_empty() {
+        name = id.to_string();
+    }
+    name
+}
 pub fn tracks(ac: &Path) -> Vec<Value> {
     let mut out = vec![];
     let Ok(rd) = std::fs::read_dir(ac.join("content").join("tracks")) else { return out };
@@ -493,27 +518,7 @@ pub fn tracks(ac: &Path) -> Vec<Value> {
             continue;
         }
         let id = e.file_name().to_string_lossy().to_string();
-        let mut name = String::new();
-        let mut cands = vec![p.join("ui").join("ui_track.json")];
-        if let Ok(ui) = std::fs::read_dir(p.join("ui")) {
-            for l in ui.flatten() {
-                cands.push(l.path().join("ui_track.json"));
-            }
-        }
-        for c in cands {
-            if let Ok(b) = std::fs::read(&c) {
-                let t = String::from_utf8_lossy(&b).trim_start_matches('\u{feff}').to_string();
-                let re = regex::Regex::new(r#""name"\s*:\s*"((?:[^"\\\r\n]|\\.)*)""#).unwrap();
-                if let Some(m) = re.captures(&t) {
-                    name = json_text(&m[1]);
-                    // nom du layout en moins (« Piton Hyacinthe - montee » -> « Piton Hyacinthe »)
-                    break;
-                }
-            }
-        }
-        if name.is_empty() {
-            name = id.clone();
-        }
+        let name = track_name(&p, &id);
         out.push(json!({"id": id, "name": name, "fp": "", "sig": track_sig(&p), "kunos": kunos_track(&id)}));
     }
     out.sort_by(|a, b| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()));
@@ -576,7 +581,7 @@ const CAR_EXT: &[&str] = &["kn5", "ini", "acd", "lut", "rto", "json", "png", "jp
 /// En plus pour une map : trajectoires, textures CSP groupees, herbe...
 const TRACK_EXT: &[&str] = &["ai", "zip", "bin", "cfg", "grid", "grass", "tif", "tga", "webp", "gif", "ttf", "db"];
 const CHUNK: usize = 4 * 1024 * 1024;
-const MAX_ZIP: u64 = 2 * 1024 * 1024 * 1024;
+pub const MAX_ZIP: u64 = 2 * 1024 * 1024 * 1024;
 
 fn jobs() -> &'static Mutex<HashMap<String, Value>> {
     static J: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
@@ -724,8 +729,8 @@ fn track_ok(p: &Path) -> bool {
     ext_ok(p) || TRACK_EXT.iter().any(|e| n.ends_with(&format!(".{e}")))
 }
 /// Fichiers acceptes pour ce type de mod
-type Accept = fn(&Path) -> bool;
-fn accept(kind: &str) -> Accept {
+pub type Accept = fn(&Path) -> bool;
+pub fn accept(kind: &str) -> Accept {
     if kind == "track" { track_ok } else { ext_ok }
 }
 fn tmp_file(tag: &str) -> PathBuf {
@@ -1605,8 +1610,10 @@ pub struct DriveItem {
     pub fp: String,
     pub info: Value,
     pub pic: String,
+    /// vient d'un zip ouvert par l'app : son dossier temporaire est efface apres l'envoi
+    pub tmp: bool,
 }
-fn safe_item(id: &str) -> bool {
+pub fn safe_item(id: &str) -> bool {
     !id.is_empty() && id.len() < 120 && !id.starts_with('.') && !id.ends_with(['.', ' ']) && id.chars().all(|c| c.is_ascii_alphanumeric() || "_-. '()+&".contains(c))
 }
 fn busy(key: &str) -> bool {
@@ -1633,7 +1640,12 @@ fn enlist<T>(items: Vec<T>, make: impl Fn(&T) -> (String, Value)) -> Vec<(String
 }
 /// Ajoute des mods de ce PC au drive, l'un apres l'autre.
 pub fn drive_add(root: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
+    // un mod deja en cours d'envoi est ignore : son double sorti d'un zip ne sert plus
+    let tmp: Vec<PathBuf> = items.iter().filter(|i| i.tmp).map(|i| i.dir.clone()).collect();
     let go = enlist(items, |i| (format!("dput:{group}:{}:{}", i.kind, i.id), json!({"kind": "dput", "group": group, "mod": i.kind, "car": i.name, "car_id": i.id, "total": 0})));
+    for d in tmp.iter().filter(|d| !go.iter().any(|g| g.1.dir == **d)) {
+        crate::modzip::done(d);
+    }
     let n = go.len();
     std::thread::spawn(move || {
         let st = load(&root);
@@ -1653,7 +1665,11 @@ pub fn drive_add(root: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
                     return Err("nom de dossier non accepté (accents ou caractères spéciaux)".into());
                 }
                 job_set(key, json!({"phase": "zip", "since": now_s()}));
-                let size = if it.kind == "track" { zip_track(&it.dir, &it.id, &zp, key)? } else { zip_car(&it.dir, &it.id, &zp, key, &root, Son::Sans)? };
+                let size = if it.kind == "track" { zip_track(&it.dir, &it.id, &zp, key)? } else { {
+                    // un mod sorti d'un zip n'a rien a voir avec tes reglages de la voiture du meme nom
+                    let own = if it.tmp { it.dir.join("_") } else { root.clone() };
+                    zip_car(&it.dir, &it.id, &zp, key, &own, Son::Sans)?
+                } };
                 let sha = sha_file(&zp).map_err(|e| e.to_string())?;
                 let r: Value = agent(30)
                     .post(&format!("{base}/v1/drive/start"))
@@ -1675,6 +1691,9 @@ pub fn drive_add(root: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
                 r
             })();
             let _ = std::fs::remove_file(&zp);
+            if it.tmp {
+                crate::modzip::done(&it.dir);
+            }
             finish(&root, key, res.map(|_| json!({"same": same})));
         }
     });

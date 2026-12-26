@@ -12,6 +12,7 @@ mod sound;
 mod kn5;
 mod core;
 mod friends;
+mod modzip;
 mod platform;
 mod report;
 mod update;
@@ -317,29 +318,39 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         }
         "drive_add" => {
             let group = b.get("group").and_then(|v| v.as_i64()).unwrap_or(0);
-            let want: Vec<(String, String, String)> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().take(500).map(|t| {
+            let want: Vec<(String, String, String, String)> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().take(500).map(|t| {
                 let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
-                (g("kind"), g("id"), g("pic"))
+                (g("kind"), g("id"), g("pic"), g("zip"))
             }).collect();
             let (root, ac, cars) = {
                 let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
                 (s.store.root.clone(), s.ac_path.clone(), s.drive_cars())
             };
-            let maps = if want.iter().any(|w| w.0 == "track") { friends::tracks(&ac) } else { vec![] };
-            let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic)| {
+            let maps = if want.iter().any(|w| w.0 == "track" && w.3.is_empty()) { friends::tracks(&ac) } else { vec![] };
+            let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip)| {
+                if !zip.is_empty() {
+                    let m = modzip::take(&zip, &kind, &id)?;
+                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true });
+                }
                 if kind == "track" {
                     let t = maps.iter().find(|t| t["id"].as_str() == Some(&id) && t["kunos"].as_bool() != Some(true))?;
                     let dir = ac.join("content").join("tracks").join(&id);
-                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic });
+                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false });
                 }
                 let (_, name, orig, dir, info) = cars.iter().find(|c| c.0 == id)?.clone();
                 let fp = if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() };
-                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic })
+                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false })
             }).collect();
             if items.is_empty() {
                 return Err(E("rien à ajouter".into()));
             }
             return Ok(friends::drive_add(root, group, items));
+        }
+        "mod_zip_close" => {
+            for t in b.get("zips").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|t| t.as_str()) {
+                modzip::close(t);
+            }
+            return Ok(json!({"ok": true}));
         }
         "drive_get" => {
             let (root, ac) = {
@@ -503,6 +514,38 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
     }
 }
 
+/// Archive de mods envoyee par la fenetre : ecrite sur le disque au fil de l'eau (jamais en memoire), puis ouverte
+fn mod_zip(sh: &Shared, req: &mut tiny_http::Request) -> Result<Value, String> {
+    let n: u64 = header(req, "Content-Length").parse().unwrap_or(0);
+    if n == 0 {
+        return Err("fichier vide".into());
+    }
+    if n > modzip::MAX_UP {
+        return Err("fichier trop lourd (4 Go maximum)".into());
+    }
+    let name = percent_encoding::percent_decode_str(&header(req, "X-Name")).decode_utf8_lossy().to_string();
+    let ac = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.clone();
+    if !ac.join("content").is_dir() {
+        return Err("dossier du jeu introuvable".into());
+    }
+    let mut id = [0u8; 8];
+    rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut id);
+    struct Tmp(std::path::PathBuf);
+    impl Drop for Tmp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let f = Tmp(std::env::temp_dir().join(format!("actuner-recv-m{}.zip", id.iter().map(|x| format!("{x:02x}")).collect::<String>())));
+    let mut w = std::fs::File::create(&f.0).map_err(|e| e.to_string())?;
+    let got = std::io::copy(&mut req.as_reader().take(n), &mut w).map_err(|e| if matches!(e.raw_os_error(), Some(112) | Some(28)) { "plus assez de place sur le disque".to_string() } else { e.to_string() })?;
+    drop(w);
+    if got != n {
+        return Err("lecture du fichier interrompue : réessaie".into());
+    }
+    modzip::open(&f.0, &name, |id, author| sh.svc.lock().unwrap_or_else(|p| p.into_inner()).is_kunos(id, author))
+}
+
 fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
     let port = *sh.port.lock().unwrap();
     let host = header(&req, "Host");
@@ -586,6 +629,13 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         return json_resp(req, 403, &json!({"error": "Accès refusé."}));
     }
     let name = url.strip_prefix("/api/").unwrap_or("").to_string();
+    if name == "mod_zip" {
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| mod_zip(sh, &mut req))).unwrap_or_else(|_| Err("Erreur interne.".into()));
+        return match r {
+            Ok(v) => json_resp(req, 200, &v),
+            Err(m) => json_resp(req, 400, &json!({"error": m})),
+        };
+    }
     let n: usize = header(&req, "Content-Length").parse().unwrap_or(0);
     let max = match name.as_str() { "livery_save" => 180_000_000, "bug_report" => report::MAX + 1_000_000, "sound_import" => sound::MAX_UP, _ => 20_000_000 };
     if n > max {
@@ -673,6 +723,7 @@ fn other_instance(store: &car::Store) -> bool {
 fn main() {
     let a = parse_args();
     update::cleanup_old();
+    std::thread::spawn(modzip::clean_old);
     let store = car::Store::new(a.data_dir.clone());
     log_panics(store.root.clone());
     if a.reset_all {
