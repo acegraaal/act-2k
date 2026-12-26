@@ -247,7 +247,8 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             if b.get("tell").and_then(|v| v.as_bool()) == Some(true) {
                 live_tell(sh, &list);
             }
-            return Ok(json!({"servers": list}));
+            let nets: Vec<Value> = live::nets().into_iter().map(|(n, ip, auto)| json!({"name": n, "ip": ip, "auto": auto})).collect();
+            return Ok(json!({"servers": list, "nets": nets}));
         }
         "ac_servers" => {
             let (ac, extra) = {
@@ -327,33 +328,33 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         }
         "drive_add" => {
             let group = b.get("group").and_then(|v| v.as_i64()).unwrap_or(0);
-            let want: Vec<(String, String, String, String)> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().take(500).map(|t| {
+            let want: Vec<(String, String, String, String, bool, bool)> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().take(500).map(|t| {
                 let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
-                (g("kind"), g("id"), g("pic"), g("zip"))
+                (g("kind"), g("id"), g("pic"), g("zip"), t["share"].as_bool() != Some(false), t["here"].as_bool() == Some(true))
             }).collect();
             let (root, ac, cars) = {
                 let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
                 (s.store.root.clone(), s.ac_path.clone(), s.drive_cars())
             };
             let maps = if want.iter().any(|w| w.0 == "track" && w.3.is_empty()) { friends::tracks(&ac) } else { vec![] };
-            let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip)| {
+            let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip, share, here)| {
                 if !zip.is_empty() {
                     let m = modzip::take(&zip, &kind, &id)?;
-                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true });
+                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share });
                 }
                 if kind == "track" {
                     let t = maps.iter().find(|t| t["id"].as_str() == Some(&id) && t["kunos"].as_bool() != Some(true))?;
                     let dir = ac.join("content").join("tracks").join(&id);
-                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false });
+                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false });
                 }
                 let (_, name, orig, dir, info) = cars.iter().find(|c| c.0 == id)?.clone();
                 let fp = if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() };
-                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false })
+                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false })
             }).collect();
             if items.is_empty() {
                 return Err(E("rien à ajouter".into()));
             }
-            return Ok(friends::drive_add(root, group, items));
+            return Ok(friends::drive_add(root, ac, group, items));
         }
         "mod_zip_close" => {
             for t in b.get("zips").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|t| t.as_str()) {
@@ -715,7 +716,10 @@ fn live_tell(sh: &Shared, list: &[Value]) {
     static SAID: Mutex<std::collections::BTreeSet<i64>> = Mutex::new(std::collections::BTreeSet::new());
     let (root, _, p) = live_prefs(sh);
     let groups: Vec<i64> = p["liveShow"].as_array().into_iter().flatten().filter_map(|g| g.as_i64()).take(50).collect();
-    let host = p["srvHost"].as_str().unwrap_or("").trim().to_string();
+    let mut host = p["srvHost"].as_str().unwrap_or("").trim().to_string();
+    if host.is_empty() {
+        host = live::nets().into_iter().find(|n| n.2).map(|n| n.1).unwrap_or_default();
+    }
     live::tell(&root, &groups, list, if live::host_ok(&host) { &host } else { "" }, &mut SAID.lock().unwrap_or_else(|p| p.into_inner()));
 }
 /// Toutes les 30 s, seulement si l'utilisateur montre son serveur a un groupe

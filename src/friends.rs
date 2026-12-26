@@ -20,6 +20,7 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/wait"),
     ("POST", "/v1/rename"),
     ("POST", "/v1/admin/rename"),
+    ("POST", "/v1/admin/role"),
     ("POST", "/v1/sync"),
     ("POST", "/v1/proposals"),
     ("POST", "/v1/proposals/add"),
@@ -1515,6 +1516,22 @@ fn ready_zip(id: i64) -> PathBuf {
 }
 /// Installe le zip dans `cars` (ou content/tracks). `replace` : l'ancienne version est gardee de cote, et remise si ca echoue.
 fn swap_in(root: &Path, cars: &Path, car_id: &str, zp: &Path, replace: bool, ok: Accept) -> Result<PathBuf, String> {
+    swap_with(root, cars, car_id, replace, || extract_new(zp, cars, car_id, ok))
+}
+/// Meme chose avec un dossier deja ouvert : il est deplace dans le jeu (ou copie, si c'est un autre disque)
+fn swap_dir(root: &Path, to: &Path, id: &str, dir: &Path) -> Result<PathBuf, String> {
+    swap_with(root, to, id, true, || {
+        let dst = to.join(id);
+        if std::fs::rename(dir, &dst).is_ok() {
+            return Ok(());
+        }
+        crate::car::copy_dir_all(dir, &dst).map_err(|e| {
+            let _ = std::fs::remove_dir_all(&dst);
+            if matches!(e.raw_os_error(), Some(112) | Some(28)) { "plus assez de place sur le disque".to_string() } else { e.to_string() }
+        })
+    })
+}
+fn swap_with(root: &Path, cars: &Path, car_id: &str, replace: bool, put: impl FnOnce() -> Result<(), String>) -> Result<PathBuf, String> {
     let cur = cars.join(car_id);
     let mut kept: Option<PathBuf> = None;
     if cur.exists() {
@@ -1533,7 +1550,7 @@ fn swap_in(root: &Path, cars: &Path, car_id: &str, zp: &Path, replace: bool, ok:
         }
         kept = Some(keep);
     }
-    if let Err(e) = extract_new(zp, cars, car_id, ok) {
+    if let Err(e) = put() {
         // echec : on remet l'ancienne version a sa place
         if let Some(k) = &kept {
             let _ = std::fs::remove_dir_all(&cur);
@@ -1617,6 +1634,9 @@ pub struct DriveItem {
     pub pic: String,
     /// vient d'un zip ouvert par l'app : son dossier temporaire est efface apres l'envoi
     pub tmp: bool,
+    /// a envoyer au groupe, a installer dans le jeu de ce PC
+    pub share: bool,
+    pub here: bool,
 }
 pub fn safe_item(id: &str) -> bool {
     !id.is_empty() && id.len() < 120 && !id.starts_with('.') && !id.ends_with(['.', ' ']) && id.chars().all(|c| c.is_ascii_alphanumeric() || "_-. '()+&".contains(c))
@@ -1644,10 +1664,10 @@ fn enlist<T>(items: Vec<T>, make: impl Fn(&T) -> (String, Value)) -> Vec<(String
     o
 }
 /// Ajoute des mods de ce PC au drive, l'un apres l'autre.
-pub fn drive_add(root: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
+pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
     // un mod deja en cours d'envoi est ignore : son double sorti d'un zip ne sert plus
     let tmp: Vec<PathBuf> = items.iter().filter(|i| i.tmp).map(|i| i.dir.clone()).collect();
-    let go = enlist(items, |i| (format!("dput:{group}:{}:{}", i.kind, i.id), json!({"kind": "dput", "group": group, "mod": i.kind, "car": i.name, "car_id": i.id, "total": 0})));
+    let go = enlist(items, |i| (format!("dput:{group}:{}:{}", i.kind, i.id), json!({"kind": "dput", "group": group, "mod": i.kind, "car": i.name, "car_id": i.id, "total": 0, "share": i.share, "here": i.here})));
     for d in tmp.iter().filter(|d| !go.iter().any(|g| g.1.dir == **d)) {
         crate::modzip::done(d);
     }
@@ -1659,8 +1679,9 @@ pub fn drive_add(root: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
         for (key, it) in &go {
             let zp = tmp_file("drive");
             let mut same = false;
+            let mut here: Option<Result<bool, String>> = None;
             let res = (|| -> Result<(), String> {
-                if tok.is_empty() {
+                if it.share && tok.is_empty() {
                     return Err("non connecté".into());
                 }
                 if is_cancelled(key) {
@@ -1669,6 +1690,25 @@ pub fn drive_add(root: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
                 if !safe_item(&it.id) {
                     return Err("nom de dossier non accepté (accents ou caractères spéciaux)".into());
                 }
+                // sur ce PC, une fois l'archive a envoyer prete : le dossier temporaire peut partir
+                let place = || -> Result<bool, String> {
+                    let to = ac.join("content").join(if it.kind == "track" { "tracks" } else { "cars" });
+                    if !to.is_dir() {
+                        return Err("dossier du jeu introuvable".into());
+                    }
+                    let had = to.join(&it.id).exists();
+                    let p = swap_dir(&root, &to, &it.id, &it.dir)?;
+                    if it.kind == "car" {
+                        crate::sound::check(&root, &p);
+                    }
+                    Ok(had)
+                };
+                if !it.share {
+                    job_set(key, json!({"phase": "install", "since": now_s()}));
+                    let r = place();
+                    here = Some(r.clone());
+                    return r.map(|_| ());
+                }
                 job_set(key, json!({"phase": "zip", "since": now_s()}));
                 let size = if it.kind == "track" { zip_track(&it.dir, &it.id, &zp, key)? } else { {
                     // un mod sorti d'un zip n'a rien a voir avec tes reglages de la voiture du meme nom
@@ -1676,6 +1716,10 @@ pub fn drive_add(root: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
                     zip_car(&it.dir, &it.id, &zp, key, &own, Son::Sans)?
                 } };
                 let sha = sha_file(&zp).map_err(|e| e.to_string())?;
+                if it.here {
+                    job_set(key, json!({"phase": "install", "since": now_s()}));
+                    here = Some(place());
+                }
                 let r: Value = agent(30)
                     .post(&format!("{base}/v1/drive/start"))
                     .set("Authorization", &format!("Bearer {tok}"))
@@ -1698,6 +1742,12 @@ pub fn drive_add(root: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
             let _ = std::fs::remove_file(&zp);
             if it.tmp {
                 crate::modzip::done(&it.dir);
+            }
+            // installe ici (vrai : c'etait une mise a jour), meme si l'envoi au groupe a rate
+            match &here {
+                Some(Ok(had)) => job_set(key, json!({"put": true, "upd": had})),
+                Some(Err(m)) if it.share => job_set(key, json!({"put_err": m})),
+                _ => {}
             }
             finish(&root, key, res.map(|_| json!({"same": same})));
         }

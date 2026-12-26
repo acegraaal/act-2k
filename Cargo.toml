@@ -1,6 +1,6 @@
 [package]
 name = "ac-car-tuner"
-version = "2.11.11"
+version = "2.11.12"
 edition = "2021"
 description = "Application companion d'Assetto Corsa : réglages des voitures, presets partageables, serveurs privés."
 license = "MIT"

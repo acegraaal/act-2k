@@ -11,6 +11,27 @@ use std::time::{Duration, Instant};
 
 static LAST: Mutex<Option<(Instant, Vec<Value>)>> = Mutex::new(None);
 
+/// VPN de jeu allumes sur ce PC : (nom, adresse, a prendre tout seul).
+/// On demande a Windows par quelle adresse il sortirait vers leur reseau ; aucun paquet n'est envoye.
+pub fn nets() -> Vec<(&'static str, String, bool)> {
+    type Test = fn([u8; 4]) -> bool;
+    let l: [(&str, &str, Test, bool); 3] = [
+        ("Radmin VPN", "26.255.255.254:9", |o| o[0] == 26, true),
+        ("Hamachi", "25.255.255.254:9", |o| o[0] == 25, true),
+        // Tailscale sert souvent a autre chose que jouer : propose, jamais choisi d'office
+        ("Tailscale", "100.100.100.100:9", |o| o[0] == 100 && (64..128).contains(&o[1]), false),
+    ];
+    l.iter()
+        .filter_map(|(n, to, ok, auto)| {
+            let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+            s.connect(to).ok()?;
+            match s.local_addr().ok()?.ip() {
+                std::net::IpAddr::V4(a) if ok(a.octets()) => Some((*n, a.to_string(), *auto)),
+                _ => None,
+            }
+        })
+        .collect()
+}
 pub fn host_ok(h: &str) -> bool {
     !h.is_empty() && h.len() <= 100 && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c))
 }

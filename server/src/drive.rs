@@ -303,7 +303,7 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                 }
                 let mine: i64 = c.query_row("SELECT COALESCE(SUM(size),0) FROM (SELECT DISTINCT sha,size FROM drive WHERE user=?1)", [me], |r| r.get(0)).map_err(db_err)?;
                 let max = setting(c, "drive_user_gb", EACH);
-                if !is_admin(c, me)? && mine + size > max << 30 {
+                if !is_boss(c, me)? && mine + size > max << 30 {
                     return Err((507, format!("tu as atteint ta limite de {max} Go dans les drives : retire un de tes mods avant")));
                 }
             }

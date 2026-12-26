@@ -4,6 +4,15 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.12]
+! Mise à jour obligatoire
++ Serveurs : l'onglet montre maintenant les vrais serveurs de jeu, allumés ou éteints, avec la map, les joueurs et les mods qu'il faut. Les voitures et les maps à partager restent dans chaque groupe, onglet « Mods ».
++ Radmin VPN et Hamachi : l'app trouve ton adresse toute seule. Si un pote a oublié d'allumer son VPN, elle le lui dit.
++ Tu choisis quels groupes voient tes serveurs, et tu partages d'un clic les mods qui manquent.
++ Ajouter des mods : un zip peut aussi s'installer dans ton jeu, en même temps ou tout seul. Si tu as déjà le mod, il est mis à jour et l'ancienne version est gardée.
+- Ajouter des mods : la taille affichée est celle du zip, comme dans Windows. Déposer deux fois le même zip ne le rouvre plus.
+- Un groupe qui a de nouveaux mods a un point dans la liste des discussions.
+
 ## [2.11.11]
 ! Mise à jour obligatoire
 + Serveurs : l'app voit toute seule quand un serveur de jeu est allumé. La map, les joueurs, ce qui te manque et le bouton « Rejoindre » s'affichent en haut des mods.

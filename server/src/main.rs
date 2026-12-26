@@ -202,7 +202,7 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         "/v1/profile" | "/v1/rename" | "/v1/collection" => friends(),
         // maintenance et fonctions coupees : tout le monde est prevenu tout de suite
         "/v1/admin/settings" => c.prepare("SELECT id FROM users").and_then(|mut st| st.query_map([], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default(),
-        "/v1/admin/restrict" | "/v1/admin/ban" | "/v1/admin/rename" | "/v1/admin/drive/access" => uid(s(b, "name")).into_iter().collect(),
+        "/v1/admin/restrict" | "/v1/admin/ban" | "/v1/admin/rename" | "/v1/admin/role" | "/v1/admin/drive/access" => uid(s(b, "name")).into_iter().collect(),
         p if p.starts_with("/v1/groups/") && p != "/v1/groups/messages" && p != "/v1/groups/create" => {
             let mut m = members(gid);
             if p == "/v1/groups/invite" {
@@ -314,6 +314,11 @@ fn open_db(path: &PathBuf) -> rusqlite::Result<Connection> {
         CREATE INDEX IF NOT EXISTS rep_status ON reports(status, id);",
     )?;
     drive::init(&c)?;
+    // 1.16 : le proprietaire (boss) nomme des admins, qui ont moins de droits que lui. Les admins d'avant sont proprietaires.
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('users') WHERE name='boss'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch("ALTER TABLE users ADD COLUMN boss INTEGER NOT NULL DEFAULT 0; UPDATE users SET boss=1 WHERE admin=1;")?;
+    }
     let cols: Vec<String> = c.prepare("PRAGMA table_info(users)")?.query_map([], |r| r.get::<_, String>(1))?.filter_map(|x| x.ok()).collect();
     if !cols.iter().any(|x| x == "restrict") {
         c.execute_batch("ALTER TABLE users ADD COLUMN restrict TEXT NOT NULL DEFAULT '';")?;
@@ -495,6 +500,7 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
     out["drive"] = json!(lv);
     out["features"]["drive"] = json!(admin == 1 || (lv == 2 && setting(c, "drive_on", 1) == 1));
     if admin == 1 {
+        out["boss"] = json!(is_boss(c, id)?);
         out["reports"] = json!(c.query_row("SELECT COUNT(*) FROM reports WHERE status='ready' AND seen=0", [], |r| r.get::<_, i64>(0)).map_err(db_err)?);
     }
     Ok(out)
@@ -1272,6 +1278,17 @@ fn delete_transfer(app: &App, c: &Connection, id: i64, status: &str) {
 fn valid_sha(s: &str) -> bool {
     s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
+/// Proprietaire du serveur : le seul a regler le serveur, renommer, et nommer des admins
+fn is_boss(c: &Connection, id: i64) -> R<bool> {
+    c.query_row("SELECT admin=1 AND boss=1 FROM users WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)
+}
+/// Un admin nomme ne touche ni au proprietaire, ni aux autres admins
+fn may_touch(c: &Connection, me: i64, id: i64) -> R<()> {
+    if id != me && (is_boss(c, id)? || is_admin(c, id)? && !is_boss(c, me)?) {
+        return bad(403, "tu ne peux pas modifier un autre admin");
+    }
+    Ok(())
+}
 fn is_admin(c: &Connection, me: i64) -> R<bool> {
     Ok(c.query_row("SELECT admin FROM users WHERE id=?1", [me], |r| r.get::<_, i64>(0)).map_err(db_err)? == 1)
 }
@@ -1890,6 +1907,10 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
     if !is_admin(c, me)? {
         return bad(403, "réservé à l'admin");
     }
+    let boss = is_boss(c, me)?;
+    if !boss && matches!(path, "/v1/admin/settings" | "/v1/admin/rename" | "/v1/admin/role") {
+        return bad(403, "réservé au propriétaire du serveur");
+    }
     let t = now();
     match path {
         "/v1/admin/stats" => {
@@ -1917,7 +1938,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             let q = clean_text(s(b, "q"), 40);
             let mut st = c
                 .prepare(
-                    "SELECT u.name, u.created, u.last_seen, u.admin, u.banned, u.restrict,
+                    "SELECT u.name, u.created, u.last_seen, u.admin, u.banned, u.restrict, u.boss,
                        (SELECT COUNT(*) FROM friends f WHERE (f.a=u.id OR f.b=u.id) AND f.status='accepted'),
                        (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id)
                      FROM users u WHERE u.name LIKE ?1 ORDER BY u.last_seen DESC LIMIT 300",
@@ -1927,7 +1948,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             let rows: Vec<Value> = st
                 .query_map([like], |r| {
                     Ok(json!({"name": r.get::<_, String>(0)?, "created": r.get::<_, i64>(1)?, "last_seen": r.get::<_, i64>(2)?, "admin": r.get::<_, i64>(3)? == 1,
-                              "banned": r.get::<_, i64>(4)? == 1, "restrict": r.get::<_, String>(5)?, "friends": r.get::<_, i64>(6)?, "messages": r.get::<_, i64>(7)?}))
+                              "banned": r.get::<_, i64>(4)? == 1, "restrict": r.get::<_, String>(5)?, "boss": r.get::<_, i64>(6)? == 1 && r.get::<_, i64>(3)? == 1, "friends": r.get::<_, i64>(7)?, "messages": r.get::<_, i64>(8)?}))
                 })
                 .map_err(db_err)?
                 .filter_map(|x| x.ok())
@@ -1956,7 +1977,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             let restrict: String = c.query_row("SELECT restrict FROM users WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)?;
             let lv: i64 = c.query_row("SELECT drive FROM users WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)?;
             let groups: i64 = c.query_row("SELECT COUNT(*) FROM gmembers WHERE user=?1 AND status='member'", [id], |r| r.get(0)).map_err(db_err)?;
-            Ok(json!({"drive": lv, "restrict": restrict.split(',').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "groups": groups, "name": name, "created": created, "last_seen": seen, "admin": adm == 1, "banned": ban == 1, "code": code,
+            Ok(json!({"drive": lv, "restrict": restrict.split(',').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "groups": groups, "name": name, "created": created, "last_seen": seen, "admin": adm == 1, "boss": is_boss(c, id)?, "banned": ban == 1, "code": if boss { code } else { None },
                       "profile": serde_json::from_str::<Value>(&prof).unwrap_or(json!({})), "collection": coll, "friends": friends, "messages": msgs}))
         }
         "/v1/admin/ban" => {
@@ -1964,8 +1985,10 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             if id == me {
                 return bad(400, "tu ne peux pas te suspendre toi-même");
             }
+            may_touch(c, me, id)?;
             let ban = b.get("ban").and_then(|v| v.as_bool()).unwrap_or(true);
-            c.execute("UPDATE users SET banned=?2 WHERE id=?1", params![id, ban as i64]).map_err(db_err)?;
+            // un admin suspendu perd son role
+            c.execute("UPDATE users SET banned=?2, admin=CASE WHEN ?2=1 THEN 0 ELSE admin END WHERE id=?1", params![id, ban as i64]).map_err(db_err)?;
             if ban {
                 c.execute("DELETE FROM sessions WHERE user=?1", [id]).map_err(db_err)?;
             }
@@ -2019,8 +2042,22 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             rename_user(c, id, s(b, "new").trim())?;
             Ok(json!({"ok": true}))
         }
+        "/v1/admin/role" => {
+            let id = user_id(c, s(b, "name"))?;
+            if id == me {
+                return bad(400, "tu ne peux pas changer ton propre rôle");
+            }
+            may_touch(c, me, id)?;
+            let on = b.get("admin").and_then(|v| v.as_bool()).ok_or((400, "rôle invalide".to_string()))?;
+            if on && c.query_row("SELECT banned FROM users WHERE id=?1", [id], |r| r.get::<_, i64>(0)).map_err(db_err)? == 1 {
+                return bad(400, "ce compte est suspendu");
+            }
+            c.execute("UPDATE users SET admin=?2, boss=0, restrict=CASE WHEN ?2=1 THEN '' ELSE restrict END WHERE id=?1", params![id, on as i64]).map_err(db_err)?;
+            Ok(json!({"ok": true}))
+        }
         "/v1/admin/restrict" => {
             let id = user_id(c, s(b, "name"))?;
+            may_touch(c, me, id)?;
             let list: Vec<&str> = b.get("features").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter(|x| FEATURES.iter().any(|f| f.0 == *x)).collect()).unwrap_or_default();
             c.execute("UPDATE users SET restrict=?2 WHERE id=?1", params![id, list.join(",")]).map_err(db_err)?;
             Ok(json!({"ok": true}))
@@ -2029,6 +2066,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
         "/v1/admin/drive/act" => drive::admin_act(app, c, b),
         "/v1/admin/drive/access" => {
             let id = user_id(c, s(b, "name"))?;
+            may_touch(c, me, id)?;
             let l = b.get("level").and_then(|v| v.as_i64()).filter(|l| (0..=2).contains(l)).ok_or((400, "accès invalide".to_string()))?;
             c.execute("UPDATE users SET drive=?2 WHERE id=?1", params![id, l]).map_err(db_err)?;
             Ok(json!({"ok": true}))
@@ -2558,12 +2596,12 @@ fn main() {
         let t = now();
         let id = match user_id(&db, &name) {
             Ok(id) => {
-                db.execute("UPDATE users SET pass=?2, admin=1, banned=0 WHERE id=?1", params![id, ph]).expect("base");
+                db.execute("UPDATE users SET pass=?2, admin=1, boss=1, banned=0 WHERE id=?1", params![id, ph]).expect("base");
                 db.execute("DELETE FROM sessions WHERE user=?1", [id]).expect("base");
                 id
             }
             Err(_) => {
-                db.execute("INSERT INTO users(name,pass,created,last_seen,admin) VALUES(?1,?2,?3,?3,1)", params![name, ph, t]).expect("base");
+                db.execute("INSERT INTO users(name,pass,created,last_seen,admin,boss) VALUES(?1,?2,?3,?3,1,1)", params![name, ph, t]).expect("base");
                 user_id(&db, &name).expect("base")
             }
         };

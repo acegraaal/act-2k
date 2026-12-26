@@ -117,6 +117,8 @@ fn stem_id(file: &str) -> String {
 
 /// Ce qu'on garde, decide avant d'ecrire quoi que ce soit
 struct Plan {
+    /// taille compressee de chaque mod, quand l'archive la donne
+    packed: HashMap<(String, String), u64>,
     roots: Vec<(String, &'static str, String)>,
 }
 impl Plan {
@@ -139,7 +141,7 @@ impl Plan {
         if out.len() > 200 {
             return Err("trop de mods d'un coup (200 maximum)".into());
         }
-        Ok(Plan { roots: out })
+        Ok(Plan { roots: out, packed: HashMap::new() })
     }
     /// Ou ranger ce fichier, ou None s'il ne sert pas
     fn place(&self, raw: &str) -> Option<PathBuf> {
@@ -179,11 +181,13 @@ fn put(to: &Path, r: &mut dyn Read, total: &mut u64) -> std::io::Result<()> {
 fn from_zip(f: &Path, name: &str, to: &Path) -> R<Plan> {
     let mut z = zip::ZipArchive::new(std::io::BufReader::new(fs::File::open(f).map_err(e2s)?)).map_err(|_| "ce zip est abîmé : retélécharge-le")?;
     let names: Vec<String> = (0..z.len()).filter_map(|i| z.name_for_index(i).and_then(|n| n.ok()).map(|n| n.to_string())).filter(|n| !n.ends_with(['/', '\\'])).collect();
-    let plan = Plan::new(name, &names)?;
+    let mut plan = Plan::new(name, &names)?;
     let mut total = 0;
     for i in 0..z.len() {
         let Some(p) = z.name_for_index(i).and_then(|n| n.ok()).and_then(|n| if n.ends_with(['/', '\\']) { None } else { plan.place(&n) }) else { continue };
         let mut e = z.by_index(i).map_err(|e| if e.to_string().to_lowercase().contains("password") { "ce zip est protégé par un mot de passe".to_string() } else { "ce zip utilise un format spécial : ouvre-le et refais un zip normal".into() })?;
+        let mut c = p.components().map(|c| c.as_os_str().to_string_lossy().to_string());
+        *plan.packed.entry((c.next().unwrap_or_default(), c.next().unwrap_or_default())).or_insert(0) += e.compressed_size();
         put(&to.join(p), &mut e, &mut total).map_err(|e| if e.raw_os_error().is_some() || e.kind() == std::io::ErrorKind::Other { e2s(e) } else { "ce zip est abîmé : retélécharge-le".into() })?;
     }
     Ok(plan)
@@ -230,9 +234,6 @@ fn unpack(f: &Path, name: &str, to: &Path) -> R<Plan> {
         Err("ce n'est ni un zip ni un 7z".into())
     }
 }
-fn size_of(d: &Path) -> u64 {
-    fs::read_dir(d).into_iter().flatten().flatten().map(|e| if e.path().is_dir() { size_of(&e.path()) } else { e.metadata().map(|m| m.len()).unwrap_or(0) }).sum()
-}
 
 /// Ouvre une archive deja posee dans un fichier temporaire. `kunos` : cette voiture (dossier, auteur) est-elle celle du jeu ?
 pub fn open(f: &Path, name: &str, kunos: impl Fn(&str, &str) -> bool) -> R<Value> {
@@ -252,6 +253,8 @@ pub fn open(f: &Path, name: &str, kunos: impl Fn(&str, &str) -> bool) -> R<Value
     for (_, kind, id) in &plan.roots {
         let dir = base.join(kind).join(id);
         let (title, info, fp, img, why);
+        // voiture protegee : on peut l'installer ici, pas la partager
+        let mut lock = false;
         if *kind == "track" {
             title = friends::track_name(&dir, id);
             info = friends::track_info(&dir);
@@ -262,10 +265,12 @@ pub fn open(f: &Path, name: &str, kunos: impl Fn(&str, &str) -> bool) -> R<Value
             let (n, i, unreadable) = crate::api::car_facts(&dir, id);
             let acd = dir.join("data.acd");
             fp = if acd.is_file() { crate::util::code_of_md5(&crate::util::file_md5(&acd)) } else { String::new() };
-            why = if kunos(id, i["author"].as_str().unwrap_or("")) { "voiture du jeu" } else if unreadable { "mod protégé" } else { "" };
+            why = if kunos(id, i["author"].as_str().unwrap_or("")) { "voiture du jeu" } else { "" };
+            lock = unreadable;
             (title, info, img) = (n, i, crate::api::preview_in(&dir));
         }
-        let size = size_of(&dir);
+        // ce qui partira une fois compresse ; un 7z ne le dit pas
+        let size = plan.packed.get(&(kind.to_string(), id.clone())).copied().unwrap_or(0);
         let why = if !why.is_empty() { why } else if !friends::safe_item(id) { "nom de dossier avec des accents ou des caractères spéciaux" } else if size > friends::MAX_ZIP { "trop lourd, 2 Go maximum" } else { "" };
         if !why.is_empty() {
             no.push(json!({"name": title, "why": why}));
@@ -274,7 +279,7 @@ pub fn open(f: &Path, name: &str, kunos: impl Fn(&str, &str) -> bool) -> R<Value
         }
         let pic = img.filter(|p| p.metadata().map_or(false, |m| m.len() < 8_000_000)).and_then(|p| fs::read(p).ok())
             .map(|b| format!("data:image/{};base64,{}", if b.starts_with(b"\x89PNG") { "png" } else { "jpeg" }, base64::engine::general_purpose::STANDARD.encode(b))).unwrap_or_default();
-        out.push(json!({"kind": kind, "id": id, "name": title, "size": size, "img": pic, "sig": fp, "zip": tok}));
+        out.push(json!({"kind": kind, "id": id, "name": title, "size": size, "img": pic, "sig": fp, "zip": tok, "lock": lock}));
         ok.push(Found { kind: kind.to_string(), id: id.clone(), name: title, dir, fp, info });
     }
     if ok.is_empty() {
@@ -346,6 +351,7 @@ mod tests {
         let z = t.join("a.zip");
         zip_of(&z, &[("content/tracks/col/col.kn5", b"x"), ("content/tracks/col/ui/ui_track.json", br#"{"name":"Le col"}"#), ("content/tracks/col/virus.exe", b"non"), ("content/tracks/col/../../evil.ini", b"non"), ("content/cars/ks_x/x.kn5", b"x"), ("content/cars/ks_x/data/car.ini", b"[HEADER]")]);
         let r = open(&z, "a.zip", |i, _| i == "ks_x").unwrap();
+        assert!(r["mods"][0]["size"].as_u64().unwrap() > 0);
         assert_eq!((r["mods"].as_array().unwrap().len(), r["mods"][0]["name"].as_str(), r["no"].as_array().unwrap().len()), (1, Some("Le col"), 1));
         let tok = r["mods"][0]["zip"].as_str().unwrap().to_string();
         let m = take(&tok, "track", "col").unwrap();
