@@ -821,7 +821,7 @@ input:focus,select:focus,textarea:focus{box-shadow:none}
 /* liste */
 aside{background:var(--bar)}
 .search{padding:14px 12px 8px}.search input{border-color:transparent;background-color:var(--panel3)}.search .icobtn{border-color:transparent}
-.chips{flex-wrap:nowrap;gap:0;margin-top:0}.chip{border-color:transparent;background:transparent;padding:3px 6px;white-space:nowrap;font-size:11px}.chip.on{background:var(--panel3);color:var(--text)}
+.chips{flex-wrap:wrap;gap:2px 0;margin-top:0}.count .chip{margin-left:auto}.chip{border-color:transparent;background:transparent;padding:3px 6px;white-space:nowrap;font-size:11px}.chip.on{background:var(--panel3);color:var(--text)}
 .count{text-transform:none;letter-spacing:0;font-size:11.5px}
 .row{padding:6px 8px;border-radius:9px}.row.sel::before{display:none}
 .badge{width:34px;height:34px;border-radius:9px;background:var(--panel3)}
@@ -1206,35 +1206,35 @@ const curField = (f, s, k) => getIni(f, s, k) ?? baseOf.get(key3(f, s, k));
 
 /* ---------- liste des voitures ---------- */
 const STATUS = { arepare: ["à réparer", "bad"], modifiee: ["modifié", "mod"], "data ouvert": ["data ouvert", "open"], illisible: ["illisible", "bad"], origine: null };
-const SORTS = [["name", "Nom A → Z"], ["brand", "Marque"], ["mod", "Modifiées d'abord"], ["fav", "Favorites d'abord"]];
+const FILTERS = [["all", "Toutes", "Toutes les voitures"], ["mod", "Modifiées", "Voitures modifiées"], ["ks", "Kunos", "Voitures du jeu"], ["add", "Mods", "Voitures ajoutées"], ["fav", "★", "Favorites"], ["bad", "Illisibles", "Voitures illisibles"]];
+const SORTS = [["name", "Nom A → Z"], ["brand", "Marque"], ["fav", "Favorites d'abord"]];
 const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
 function renderList() {
   const q = S.q.trim().toLowerCase();
-  const cnt = { all: S.cars.length, fav: S.cars.filter(c => isFav(c.id)).length, mod: S.cars.filter(isMod).length, bad: S.cars.filter(c => c.status === "illisible").length };
-  $("#chips").replaceChildren(...[["all", "Toutes"], ["fav", "★"], ["mod", "Modifiées"], ["bad", "Illisibles"]].map(([k, l]) =>
-    h("button", { class: "chip" + (S.filter === k ? " on" : ""), onclick: () => { S.filter = k; renderList(); } }, `${l} ${cnt[k]}`)).filter((_, i) => i < 2 || [0, 0, cnt.mod, cnt.bad][i] || S.filter === ["", "", "mod", "bad"][i]));
-  const ok = c => (S.filter === "all" || (S.filter === "fav" && isFav(c.id)) || (S.filter === "mod" && isMod(c)) || (S.filter === "bad" && c.status === "illisible"))
+  const cnt = { all: S.cars.length, fav: S.cars.filter(c => isFav(c.id)).length, mod: S.cars.filter(isMod).length, ks: S.cars.filter(c => c.kunos).length, add: S.cars.filter(c => !c.kunos).length, bad: S.cars.filter(c => c.status === "illisible").length };
+  // le nombre s'affiche sur le filtre choisi et sur « Modifiées » ; pour les autres, au survol
+  const chip = ([k, l, t]) => h("button", { class: "chip" + (S.filter === k ? " on" : ""), "data-k": k, title: `${t} : ${cnt[k]}`, "aria-label": `${t} : ${cnt[k]}`, "aria-pressed": S.filter === k ? "true" : "false", onclick: () => { S.filter = k; renderList(); } }, l, S.filter === k || k === "mod" && cnt.mod || k === "bad" ? " " + cnt[k] : "");
+  $("#chips").replaceChildren(...FILTERS.filter(f => f[0] !== "bad").map(chip));
+  const ok = c => (S.filter === "all" || (S.filter === "fav" && isFav(c.id)) || (S.filter === "mod" && isMod(c)) || (S.filter === "ks" && c.kunos) || (S.filter === "add" && !c.kunos) || (S.filter === "bad" && c.status === "illisible"))
     && (!q || (c.name + " " + c.id + " " + c.brand + (c.kunos ? " kunos" : "")).toLowerCase().includes(q));
   const sortKey = {
     name: byName,
     brand: (a, b) => (a.brand || "~").localeCompare(b.brand || "~", "fr", { sensitivity: "base" }) || byName(a, b),
-    mod: (a, b) => isMod(b) - isMod(a) || byName(a, b),
     fav: (a, b) => isFav(b.id) - isFav(a.id) || byName(a, b),
   }[PREFS.sort] || byName;
   const rows = S.cars.filter(ok).sort(sortKey), twins = {}; for (const c of S.cars) twins[c.name] = (twins[c.name] || 0) + 1; // le dossier ne sert qu'a distinguer deux voitures du meme nom
   S.visible = rows;
   if (!S.cur && S.found && $(".home")) renderHome();
   const sel = h("select", { title: "Trier la liste", onchange: e => { PREFS.sort = e.target.value; savePrefs(); renderList(); } }, SORTS.map(([v, l]) => h("option", { value: v, selected: v === PREFS.sort }, l)));
-  $("#count").replaceChildren(...[q ? h("span", null, `${rows.length} voiture${rows.length > 1 ? "s" : ""}`) : null, sel].filter(Boolean));
+  $("#count").replaceChildren(...[q ? h("span", null, `${rows.length} voiture${rows.length > 1 ? "s" : ""}`) : null, sel, cnt.bad || S.filter === "bad" ? chip(FILTERS.at(-1)) : null].filter(Boolean));
   $("#list").replaceChildren(...(rows.length ? rows.map(c => {
     const st = tagOf(c), fav = isFav(c.id);
     return h("div", { class: "row" + (S.cur?.id === c.id ? " sel" : "") + (c.status === "illisible" ? " bad" : ""), onclick: () => openCar(c.id), title: c.id, "data-id": c.id },
       h("div", { class: "badge" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : (c.name[0] || "?").toUpperCase()),
       h("div", { class: "rt" }, h("b", null, c.name), twins[c.name] > 1 ? h("small", null, c.id) : null),
-      c.kunos && h("span", { class: "tag ks", title: "Voiture officielle du jeu" }, "Kunos"),
       st && h("span", { class: "tag " + st[1] }, st[0]),
       h("button", { class: "star" + (fav ? " on" : ""), title: fav ? "Retirer des favorites" : "Ajouter aux favorites", "aria-label": "Favori", onclick: e => { e.stopPropagation(); toggleFav(c.id); } }, fav ? "★" : "☆"));
-  }) : [h("div", { class: "empty" }, S.filter === "fav" && S.cars.length ? "Aucune favorite." : S.cars.length ? "Aucune voiture ne correspond." : "Aucune voiture trouvée dans ce dossier.")]));
+  }) : [h("div", { class: "empty" }, S.filter === "fav" && S.cars.length ? "Aucune favorite." : S.filter === "mod" && S.cars.length && !cnt.mod ? "Aucune voiture modifiée." : S.cars.length ? "Aucune voiture ne correspond." : "Aucune voiture trouvée dans ce dossier.")]));
   updateModeBtn(cnt.mod);
   const mb = $("#modbar");
   if (mb) mb.replaceChildren(...(cnt.mod && S.filter === "mod" ? [h("button", { class: "btn ghost", onclick: forgetAll, title: "Remettre toutes les voitures modifiées d'origine" }, "Tout remettre d'origine")] : []));
@@ -1345,7 +1345,7 @@ function renderMain0() {
 function renderHome() {
   const box = $(".home"); if (!box) return;
   const cars = S.visible || S.cars;
-  const filt = { all: "Toutes les voitures", fav: "Favorites", mod: "Voitures modifiées", bad: "Voitures illisibles" }[S.filter] || "Toutes les voitures";
+  const filt = FILTERS.find(f => f[0] === S.filter)?.[2] || "Toutes les voitures";
   const grid = h("div", { class: "cgrid" }, cars.slice(0, 600).map(c => {
     const st = tagOf(c);
     const ph = () => c.badge ? h("img", { class: "ph", src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, alt: "" }) : h("span");

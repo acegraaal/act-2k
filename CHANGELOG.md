@@ -4,6 +4,11 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.16]
+! Mise à jour obligatoire
++ Liste des voitures : les filtres Toutes, Modifiées, Kunos, Mods et ★ sont toujours affichés en haut.
+- Plus d'étiquette « Kunos » sur chaque ligne de la liste : le nom des voitures a plus de place.
+
 ## [2.11.15]
 ! Mise à jour obligatoire
 + Clic droit : l'app a son propre menu. Sur une voiture ou une map : l'ouvrir, ouvrir son dossier, l'envoyer, la mettre en favori. Il marche aussi sur les mods d'un groupe, les discussions, les messages et les presets.
