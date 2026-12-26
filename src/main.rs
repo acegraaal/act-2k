@@ -10,6 +10,7 @@ mod limits;
 mod sim;
 mod sound;
 mod kn5;
+mod live;
 mod core;
 mod friends;
 mod modzip;
@@ -239,6 +240,14 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             }
             platform::open_cm(&format!("acmanager://race/online/join?ip={host}&httpPort={port}"));
             return Ok(json!({}));
+        }
+        // serveur de jeu qui tourne ici ; `tell` : le dire tout de suite aux groupes choisis
+        "live_mine" => {
+            let list = live_here(sh);
+            if b.get("tell").and_then(|v| v.as_bool()) == Some(true) {
+                live_tell(sh, &list);
+            }
+            return Ok(json!({"servers": list}));
         }
         "ac_servers" => {
             let (ac, extra) = {
@@ -693,6 +702,34 @@ fn livery_save(sh: &Shared, body: &[u8]) -> Result<Value, String> {
     Ok(json!({"id": id, "skins": kn5::skins(&dir)}))
 }
 
+fn live_prefs(sh: &Shared) -> (PathBuf, PathBuf, Value) {
+    let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
+    (s.store.root.clone(), s.ac_path.clone(), s.store.load_config().get("prefs").cloned().unwrap_or(Value::Null))
+}
+fn live_here(sh: &Shared) -> Vec<Value> {
+    let (_, ac, p) = live_prefs(sh);
+    let d = p["serverDir"].as_str().unwrap_or("").trim().trim_matches('"').to_string();
+    live::mine(&ac, if d.is_empty() { None } else { Some(PathBuf::from(d)) }, p["srvHost"].as_str().unwrap_or("").trim())
+}
+fn live_tell(sh: &Shared, list: &[Value]) {
+    static SAID: Mutex<std::collections::BTreeSet<i64>> = Mutex::new(std::collections::BTreeSet::new());
+    let (root, _, p) = live_prefs(sh);
+    let groups: Vec<i64> = p["liveShow"].as_array().into_iter().flatten().filter_map(|g| g.as_i64()).take(50).collect();
+    let host = p["srvHost"].as_str().unwrap_or("").trim().to_string();
+    live::tell(&root, &groups, list, if live::host_ok(&host) { &host } else { "" }, &mut SAID.lock().unwrap_or_else(|p| p.into_inner()));
+}
+/// Toutes les 30 s, seulement si l'utilisateur montre son serveur a un groupe
+fn live_loop(sh: Arc<Shared>) {
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        if live_prefs(&sh).2["liveShow"].as_array().map_or(true, |a| a.is_empty()) {
+            continue;
+        }
+        let list = live_here(&sh);
+        live_tell(&sh, &list);
+    }
+}
+
 fn log_panics(root: PathBuf) {
     std::panic::set_hook(Box::new(move |info| {
         let msg = format!("{} v{}\n{}\n", platform::APP_NAME, VERSION, info);
@@ -779,6 +816,8 @@ fn main() {
             }
         });
     }
+    let sh3 = sh.clone();
+    std::thread::spawn(move || live_loop(sh3));
     let url = format!("http://127.0.0.1:{port}/");
     println!("{} v{} : {url}", platform::APP_NAME, VERSION);
     if a.no_window {

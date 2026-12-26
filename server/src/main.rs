@@ -708,6 +708,11 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
                 if *method == Method::Post && (path.starts_with("/v1/transfer")) {
                     return transfers_route(app, &c, me, path, b);
                 }
+                if *method == Method::Post && path == "/v1/drive/live" {
+                    let (r, who) = drive::live_set(&c, me, ip, b)?;
+                    bump(app, &who);
+                    return Ok(r);
+                }
                 if *method == Method::Post && path.starts_with("/v1/drive/") {
                     return drive::route(app, &c, me, path, b);
                 }
@@ -1521,6 +1526,7 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
                 let (n, at): (i64, i64) = c.prepare_cached("SELECT COUNT(*), COALESCE(MAX(updated),0) FROM drive WHERE grp=?1 AND status='ready'").map_err(db_err)?.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
                 g["mods"] = json!(n);
                 g["mods_at"] = json!(at);
+                g["live"] = json!(drive::live_of(c, id, me));
             }
             let last: Option<(String, String, String, i64, i64)> = c
                 .prepare_cached("SELECT x.kind, x.body, u.name, x.sender, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 AND x.kind<>'deleted' ORDER BY x.id DESC LIMIT 1")

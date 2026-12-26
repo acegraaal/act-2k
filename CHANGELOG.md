@@ -4,6 +4,13 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.11]
+! Mise à jour obligatoire
++ Serveurs : l'app voit toute seule quand un serveur de jeu est allumé. La map, les joueurs, ce qui te manque et le bouton « Rejoindre » s'affichent en haut des mods.
++ Tu lances ton serveur : tu choisis de le montrer à ton groupe, ensuite c'est automatique. Quand tu le coupes, il disparaît.
++ Les mods du serveur allumé sont à part. Tu peux partager tous les autres, même sans rapport avec un serveur.
+- Serveurs : un mod déjà vu ne repasse plus en « Nouveau » à chaque ouverture de l'app.
+
 ## [2.11.10]
 ! Mise à jour obligatoire
 + Serveurs › Ajouter des mods : importe un zip ou un 7z, avec une ou plusieurs voitures et maps dedans. Tu peux aussi le déposer directement dans la fenêtre.

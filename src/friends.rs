@@ -661,6 +661,11 @@ fn cancels() -> &'static Mutex<std::collections::HashSet<String>> {
 fn is_cancelled(key: &str) -> bool {
     cancels().lock().unwrap().contains(key)
 }
+/// Appel discret, sans rien afficher : vrai si le serveur a accepte
+pub fn say(root: &Path, path: &str, body: &Value) -> bool {
+    let st = load(root);
+    st.get("token").is_some() && http(&st, "POST", path, body).is_ok()
+}
 pub fn cancel_job(root: &Path, key: &str) -> bool {
     // voiture deja telechargee qui attend un choix : plus aucun transfert ne tourne, on termine ici
     let waiting = jobs().lock().unwrap().get(key).filter(|j| j["phase"].as_str() == Some("choose")).map(|j| j["id"].as_i64().unwrap_or(0));

@@ -9,11 +9,59 @@ const gio = n => Math.round(n / 2 ** 30) + " Go", driveStale = g => DV.g !== g.i
 const inTime = t => { const s = t - Date.now() / 1000; return s < 3600 ? "dans moins d'une heure" : s < 86400 ? `dans ${Math.round(s / 3600)} h` : `dans ${Math.round(s / 86400)} jour${Math.round(s / 86400) > 1 ? "s" : ""}`; };
 const modWord = (n, k) => `${n} ${k === "track" ? "map" : k === "car" ? "voiture" : "mod"}${n > 1 ? "s" : ""}`;
 
+/* ---------- serveur de jeu allumé dans le groupe ---------- */
+const liveOf = id => { const g = FR.offline ? null : FR.groups.find(x => x.id === id); return g?.live; }; // undefined : serveur d'amis trop ancien
+const liveSame = (a, b) => a.name === b.name && a.track === b.track && a.max === b.max;
+const plural = (n, a, b) => n > 1 ? b : a;
+/* ce que demande un serveur, et où j'en suis pour chaque mod */
+function liveNeeds(x) {
+  const L = [...x.cars.map(id => ({ kind: "car", id })), ...(x.track ? [{ kind: "track", id: x.track }] : [])], low = s => s.toLowerCase();
+  return L.map(n => {
+    const it = (DV.items || []).find(i => i.kind === n.kind && low(i.item) === low(n.id)), own = n.kind === "car" ? S.cars.find(c => low(c.id) === low(n.id)) : (FR.local?.tracks || []).find(t => low(t.id) === low(n.id));
+    return { ...n, it, own, name: it?.name || own?.name || n.id, st: it && own ? driveState(it) : own ? "have" : n.kind === "track" && !FR.local ? "have" : "miss" };
+  });
+}
+async function liveCheck(tell) {
+  try { const r = await api("live_mine", { tell: !!tell }); DV.host = r.servers; liveDraw(); } catch (e) { }
+}
+async function liveShow(g, on) {
+  const s = new Set(PREFS.liveShow || []); on ? s.add(g) : s.delete(g); PREFS.liveShow = [...s];
+  await api("prefs", PREFS); await liveCheck(true); await frRefresh(); frListRefresh(true); driveDraw();
+}
+const liveJoin = x => api("cm_join", { host: x.join.host, port: x.join.port }).catch(e => toast(e.message, true));
+function liveCard(x) {
+  const N = liveNeeds(x), miss = N.filter(n => n.st === "miss"), get = miss.filter(n => n.it), none = miss.filter(n => !n.it), diff = N.filter(n => n.st === "diff"), names = L => L.slice(0, 4).map(n => n.name).join(", ") + (L.length > 4 ? ` et ${L.length - 4} ${plural(L.length - 4, "autre", "autres")}` : "");
+  const add = x.mine && driveLv() > 1 ? N.filter(n => !n.it && n.own && !n.own.kunos && n.own.status !== "illisible") : [], busy = FR.jobs.some(j => j.kind === "dget" && jobLive(j)), size = get.reduce((a, n) => a + n.it.size, 0);
+  const line = x.mine ? null : !DV.items ? null : miss.length || diff.length ? h("p", { class: "lvw" }, [get.length ? `Il te manque ${names(get)}.` : "", none.length ? `${names(none)} : ${plural(none.length, "pas installé chez toi, et pas partagé ici", "pas installés chez toi, et pas partagés ici")}.` : "", diff.length ? `${names(diff)} : ta version est différente.` : ""].filter(Boolean).join("\n")) : h("p", { class: "lvo" }, "Tu as tout ce qu'il faut.");
+  return h("div", { class: "lv on" }, h("div", { class: "lvh" }, h("i", { class: "lvd" }), h("div", null, h("b", null, x.name), h("small", null, [x.track ? (N.find(n => n.kind === "track")?.name || x.track) + (x.layout ? " · " + x.layout : "") : "", `${x.clients}/${x.max} joueurs`, modWord(x.cars.length, "car"), x.pass ? "mot de passe" : "", x.mine ? "chez toi" : "chez " + x.by].filter(Boolean).join(" · "))),
+    h("div", { class: "lvb" }, get.length && !x.mine ? h("button", { class: "btn" + (x.join ? "" : " primary"), disabled: busy || FR.offline, title: fmtSize(size), onclick: () => driveGet(get.map(n => n.it)) }, busy ? "Installation…" : `Installer ${plural(get.length, "le mod", `les ${get.length} mods`)}`) : null,
+      x.join && !x.mine ? h("button", { class: "btn primary", title: "Ouvre Content Manager sur ce serveur", onclick: () => liveJoin(x) }, "Rejoindre") : null,
+      x.mine ? h("button", { class: "btn ghost", onclick: () => liveShow(DV.g, false) }, "Ne plus le montrer") : null)),
+    line, add.length ? h("p", { class: "lvw" }, `${modWord(add.length)} de ton serveur ${plural(add.length, "n'est pas partagé", "ne sont pas partagés")} ici : ${names(add)}. `, h("button", { class: "btn xs", disabled: !feat("drive") || FR.jobs.some(j => j.kind === "dput" && jobLive(j)), onclick: () => driveAdd(DV.g, add.map(n => ({ kind: n.kind, id: n.own.id }))) }, plural(add.length, "L'ajouter", "Les ajouter"))) : null,
+    x.mine && !x.join ? h("p", { class: "lvw" }, "Pas d'adresse pour te rejoindre : écris-la dans Paramètres.") : null);
+}
+/* il tourne chez moi, mais ce groupe ne le sait pas encore */
+function liveOffer(x) {
+  const ip = h("input", { type: "text", placeholder: "Adresse : automatique", value: PREFS.srvHost || "", maxlength: 100, "aria-label": "Adresse de ton serveur" });
+  return h("div", { class: "lv" }, h("div", { class: "lvh" }, h("i", { class: "lvd" }), h("div", null, h("b", null, `Ton serveur « ${x.name || "sans nom"} » tourne`), h("small", null, "Ce groupe ne le voit pas encore.")),
+    h("div", { class: "lvb" }, h("div", { class: "fx" }, ip), helpIcon("L'adresse que tes potes utilisent pour te rejoindre.\nVide : l'app prend ton adresse internet. Il faut que les ports du serveur soient ouverts sur ta box.\nAvec Tailscale ou Radmin : mets l'adresse qu'il te donne.\nSeuls les membres du groupe la voient."),
+      h("button", { class: "btn primary", onclick: async e => {
+        const v = ip.value.trim(); if (v && !/^[A-Za-z0-9.\-:[\]]{1,100}$/.test(v)) return toast("Cette adresse n'est pas valide.", true);
+        e.target.disabled = true; PREFS.srvHost = v; try { await liveShow(DV.g, true); toast("Ton groupe voit ton serveur. Ce sera automatique les prochaines fois."); } catch (er) { toast(er.message, true); e.target.disabled = false; }
+      } }, "Le montrer au groupe"))));
+}
+function liveDraw(root) {
+  const el = (root || document).querySelector?.("#dvLive"); if (!el || el.contains(document.activeElement) && document.activeElement.matches("input")) return;
+  const L = liveOf(DV.g); if (L === undefined) return el.replaceChildren();
+  const shown = L.filter(x => x.mine), hid = (DV.host || []).filter(x => !shown.some(s => liveSame(s, x))), show = (PREFS.liveShow || []).includes(DV.g);
+  el.replaceChildren(...L.map(liveCard), ...(show ? [] : hid.map(liveOffer)), ...(L.length || (hid.length && !show) ? [] : [h("div", { class: "lvn" }, h("i", { class: "lvd" }), "Aucun serveur de jeu allumé", helpIcon("Quand un membre lance un serveur Assetto Corsa sur son PC, l'app le voit toute seule et l'affiche ici : la map, les joueurs, et un bouton pour rejoindre.\nTu peux partager des mods même sans serveur."))]));
+}
+
 function driveListEl() {
   const L = FR.groups.filter(g => g.status === "member").sort((a, b) => (b.mods_at || 0) - (a.mods_at || 0) || a.name.localeCompare(b.name));
   return [h("div", { class: "lrow" }, h("h5", null, "Serveurs", helpIcon("Chaque groupe a son serveur de mods, comme un drive. Tous les membres y mettent leurs voitures et leurs maps, et les autres les installent d'un clic.\nConseil : crée un groupe, invite tes potes, puis ajoute tes mods.")), feat("groups") && driveLv() > 1 ? h("button", { class: "btn ghost xs", disabled: FR.offline, onclick: () => frNewGroup("drive"), title: "Créer un groupe et son serveur de mods" }, "+ Serveur") : null),
     L.length ? L.map(g => h("div", { class: "fi conv" + (FR.gsel === g.id && FR.view === "drive" ? " on" : ""), onclick: () => frSelectGroup(g.id, "drive") }, h("div", { class: "av sm grp" }, g.name[0].toUpperCase()),
-      h("div", { class: "t" }, h("div", { class: "tl" }, h("b", null, g.name)), h("small", null, g.mods ? `${modWord(g.mods)} · ${ago(g.mods_at)}` : "Vide")), driveNew(g) ? h("span", { class: "dvn", title: "Nouveaux mods" }) : null))
+      h("div", { class: "t" }, h("div", { class: "tl" }, h("b", null, g.name)), h("small", null, liveOf(g.id)?.length ? h("span", { class: "lvt" }, h("i", { class: "lvd" }), `Allumé · ${g.live[0].clients}/${g.live[0].max}`) : null, liveOf(g.id)?.length ? " · " : "", g.mods ? modWord(g.mods) + (liveOf(g.id)?.length ? "" : ` · ${ago(g.mods_at)}`) : liveOf(g.id)?.length ? "pas de mod" : "Vide")), driveNew(g) ? h("span", { class: "dvn", title: "Nouveaux mods" }) : null))
       : h("div", { class: "empty", style: "padding:24px 10px" }, driveLv() > 1 ? "Crée un serveur pour partager tes mods avec tes potes." : "Rejoins un groupe pour voir ses mods.")];
 }
 /* mon exemplaire : "miss" absent, "diff" autre version, "have" le meme */
@@ -64,13 +112,13 @@ function dvCard(it) {
 function driveView(g) {
   if (!driveOk()) return h("div", { class: "empty" }, "Le serveur d'amis doit être mis à jour (1.14.0) pour avoir les serveurs de mods.");
   const q = h("input", { type: "text", placeholder: "Rechercher un mod", value: DV.g === g.id ? DV.q : "", oninput: e => { DV.q = e.target.value; driveDraw(); drivePics(g.id); } });
-  const box = h("div", { class: "dv", id: "drive" }, h("div", { class: "dvtop" }, q, h("div", { class: "seg", id: "dvKind" }), h("select", { "aria-label": "Trier", onchange: e => { DV.sort = e.target.value; driveDraw(); } }, [["new", "Plus récents"], ["name", "Nom"], ["size", "Taille"]].map(([v, l]) => h("option", { value: v, selected: DV.sort === v }, l))),
+  const box = h("div", { class: "dv", id: "drive" }, h("div", { id: "dvLive" }), h("div", { class: "dvtop" }, q, h("div", { class: "seg", id: "dvKind" }), h("select", { "aria-label": "Trier", onchange: e => { DV.sort = e.target.value; driveDraw(); } }, [["new", "Plus récents"], ["name", "Nom"], ["size", "Taille"]].map(([v, l]) => h("option", { value: v, selected: DV.sort === v }, l))),
     driveLv() < 2 ? null : h("button", { class: "btn primary", id: "dvAdd", disabled: FR.offline || !feat("drive"), title: feat("drive") ? "" : "L'ajout est désactivé pour le moment", onclick: () => driveAddBox(g) }, "Ajouter des mods")), h("div", { id: "dvMsg" }), h("div", { id: "dvUp" }), h("div", { class: "dvg", id: "dvGrid" }), h("div", { class: "note", id: "dvSpace" }));
   if (driveStale(g)) driveLoad(g.id);
-  driveDraw(box); if (DV.items) drivePics(g.id); return box;
+  liveCheck(); driveDraw(box); if (DV.items) drivePics(g.id); return box;
 }
 function driveDraw(root) {
-  const box = root || document.getElementById("drive"); if (!box) return; const tb = document.querySelector('.tab[data-t="drive"]'); if (tb && DV.items && !root) tb.textContent = "Mods" + (DV.items.length ? " " + DV.items.length : ""); const $$ = s => box.querySelector(s), A = DV.items;
+  const box = root || document.getElementById("drive"); if (!box) return; const tb = document.querySelector('.tab[data-t="drive"]'); if (tb && DV.items && !root) tb.textContent = "Mods" + (DV.items.length ? " " + DV.items.length : ""); const $$ = s => box.querySelector(s), A = DV.items; liveDraw(box);
   if (!A) { $$("#dvGrid").replaceChildren(h("div", { class: "note" }, DV.err || "Chargement…")); return; }
   const n = k => A.filter(i => i.kind === k).length, miss = A.filter(i => driveState(i) === "miss" && FR.jobs.find(j => j.key === "dget:" + i.id)?.phase !== "done"), size = miss.reduce((a, i) => a + i.size, 0), L = driveShown();
   $$("#dvKind").replaceChildren(...[["all", `Tout ${A.length}`], ["car", `Voitures ${n("car")}`], ["track", `Maps ${n("track")}`]].map(([k, l]) => h("button", { class: DV.kind === k ? "on" : "", onclick: () => { DV.kind = k; driveDraw(); drivePics(DV.g); } }, l)));
@@ -79,7 +127,9 @@ function driveDraw(root) {
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: DV.miss, onchange: e => { DV.miss = e.target.checked; driveDraw(); drivePics(DV.g); } }), "Ne voir que ceux-là"),
     going ? h("button", { class: "btn", onclick: () => driveStop("dget") }, "Tout arrêter") : miss.length ? h("button", { class: "btn primary", id: "dvAll", disabled: FR.offline, onclick: async () => { if (miss.length === 1 || await confirmBox("Tout installer", `Télécharger et installer ${modWord(miss.length)} (${fmtSize(size)}) ? Tu peux continuer à utiliser l'app pendant ce temps.`, "Tout installer")) driveGet(miss); } }, "Tout installer") : null) : "");
   driveUp(box);
-  $$("#dvGrid").replaceChildren(...(L.length ? L.map(dvCard) : [h("div", { class: "empty", style: "grid-column:1/-1" }, A.length ? "Aucun mod ne correspond." : driveLv() > 1 ? "Ce serveur est vide. Ajoute tes voitures et tes maps : tes potes pourront les installer d'un clic." : "Ce serveur est vide pour l'instant.")]));
+  /* serveur allumé : ses mods d'abord, le reste après */
+  const LV = liveOf(DV.g) || [], use = new Set(LV.flatMap(x => [...x.cars.map(c => "car:" + c.toLowerCase()), "track:" + x.track.toLowerCase()])), of = i => use.has(i.kind + ":" + i.item.toLowerCase()), P = L.filter(of), Q = L.filter(i => !of(i)), sec = t => h("h5", { class: "dvs" }, t);
+  $$("#dvGrid").replaceChildren(...(P.length ? [sec(LV.length > 1 ? "Pour les serveurs allumés" : `Pour « ${LV[0].name} »`), ...P.map(dvCard), ...(Q.length ? [sec("Autres mods"), ...Q.map(dvCard)] : [])] : L.length ? L.map(dvCard) : [h("div", { class: "empty", style: "grid-column:1/-1" }, A.length ? "Aucun mod ne correspond." : driveLv() > 1 ? "Aucun mod pour l'instant. Ajoute les voitures et les maps que tu veux partager, même sans rapport avec un serveur : tes potes les installent d'un clic." : "Aucun mod pour l'instant.")]));
   $$("#dvSpace").textContent = DV.space ? (DV.space.low ? "Disque du serveur presque plein : plus d'ajout possible pour le moment." : `Place utilisée sur le serveur : ${DV.space.used ? fmtSize(DV.space.used) : "0"} sur ${gio(DV.space.quota)}`) : "";
 }
 /* mes ajouts en cours */

@@ -43,6 +43,85 @@ fn dir(app: &App) -> PathBuf {
 pub fn file(app: &App, id: i64) -> PathBuf {
     dir(app).join(format!("{id}.zip"))
 }
+// --------------------------------------------------------------------------- //
+//  Serveurs de jeu allumes : l'app de celui qui heberge le redit toutes les 30 s. Rien n'est garde sur le disque.
+// --------------------------------------------------------------------------- //
+/// sans nouvelles depuis ce temps, le serveur est considere comme coupe
+const LIVE_TTL: i64 = 100;
+struct Live {
+    at: i64,
+    since: i64,
+    list: Vec<Value>,
+}
+static LIVE: Mutex<Option<HashMap<(i64, i64), Live>>> = Mutex::new(None);
+
+fn game_id(t: &str) -> String {
+    let t = t.trim();
+    if t.len() < 120 && !t.starts_with('.') && t.chars().all(|c| c.is_ascii_alphanumeric() || "_-. '()+&".contains(c)) { t.to_string() } else { String::new() }
+}
+/// Adresse publique IPv4 (le jeu ne connait pas l'IPv6)
+fn public_v4(ip: &str) -> Option<String> {
+    let a: std::net::Ipv4Addr = ip.parse().ok()?;
+    let o = a.octets();
+    let cgnat = o[0] == 100 && (64..128).contains(&o[1]);
+    (!a.is_private() && !a.is_loopback() && !a.is_link_local() && !a.is_unspecified() && !a.is_multicast() && !cgnat).then(|| a.to_string())
+}
+/// L'app dit quels serveurs tournent chez elle. Liste vide : plus rien.
+pub fn live_set(c: &Connection, me: i64, ip: &str, b: &Value) -> R<(Value, Vec<i64>)> {
+    let g = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+    need(c, me, 1)?;
+    member(c, g, me)?;
+    let mut list = vec![];
+    for x in b.get("servers").and_then(|v| v.as_array()).into_iter().flatten().take(5) {
+        let n = |k: &str| x.get(k).and_then(|v| v.as_i64()).unwrap_or(0).clamp(0, 1000);
+        let port = x.get("port").and_then(|v| v.as_i64()).unwrap_or(0);
+        let host = s(x, "host").trim();
+        let host = if host.is_empty() { public_v4(ip).unwrap_or_default() } else if host.len() <= 100 && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)) { host.to_string() } else { String::new() };
+        let mut cars: Vec<String> = x.get("cars").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()).map(game_id).filter(|c| !c.is_empty()).take(100).collect();
+        cars.sort();
+        cars.dedup();
+        let name = clean_text(s(x, "name"), 80).replace('\n', " ");
+        let mut o = json!({"name": if name.is_empty() { "Serveur".into() } else { name }, "track": game_id(s(x, "track")), "layout": game_id(s(x, "layout")), "cars": cars, "clients": n("clients"), "max": n("max"), "pass": x["pass"].as_bool() == Some(true)});
+        if !host.is_empty() && (1..=65535).contains(&port) {
+            o["join"] = json!({"host": host, "port": port});
+        }
+        list.push(o);
+    }
+    let mut l = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+    let m = l.get_or_insert_with(HashMap::new);
+    m.retain(|_, v| now() - v.at < LIVE_TTL);
+    let old = m.remove(&(g, me));
+    // les joueurs qui entrent et sortent ne previennent personne : seul un vrai changement reveille les apps
+    let key = |l: &[Value]| l.iter().map(|x| format!("{}|{}|{}|{}|{}", x["name"], x["track"], x["layout"], x["cars"], x["join"])).collect::<Vec<_>>();
+    let changed = key(old.as_ref().map(|o| o.list.as_slice()).unwrap_or(&[])) != key(&list);
+    if !list.is_empty() {
+        m.insert((g, me), Live { at: now(), since: old.map(|o| o.since).unwrap_or_else(now), list });
+    }
+    drop(l);
+    Ok((json!({"ok": true}), if changed { members(c, g) } else { vec![] }))
+}
+/// Serveurs allumes dans ce groupe. Quelqu'un qui n'est plus membre ne compte plus.
+pub fn live_of(c: &Connection, g: i64, me: i64) -> Vec<Value> {
+    let l = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+    let Some(m) = l.as_ref() else { return vec![] };
+    let mut o: Vec<(i64, Value)> = vec![];
+    for ((_, u), v) in m.iter().filter(|((x, _), v)| *x == g && now() - v.at < LIVE_TTL) {
+        if member_status(c, g, *u).ok().flatten().as_deref() != Some("member") {
+            continue;
+        }
+        let by = user_name(c, *u).unwrap_or_default();
+        for x in &v.list {
+            let mut x = x.clone();
+            x["by"] = json!(by);
+            x["mine"] = json!(*u == me);
+            x["since"] = json!(v.since);
+            o.push((v.since, x));
+        }
+    }
+    o.sort_by_key(|x| x.0);
+    o.into_iter().map(|x| x.1).collect()
+}
+
 /// (groupe, proprietaire, taille, sha, etat)
 type Row = (i64, Option<i64>, i64, String, String);
 fn row(c: &Connection, id: i64) -> R<Row> {
