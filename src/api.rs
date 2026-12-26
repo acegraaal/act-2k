@@ -592,6 +592,17 @@ impl Service {
         Ok(json!({"result": res, "status": c.status(), "row": row, "sync": c.sync_note, "code": server_code(c)}))
     }
 
+    /// Refait le data.acd manquant a partir du dossier data, comme « Pack data » de Content Manager
+    pub fn api_pack_data(&mut self, b: &Value) -> AR {
+        let i = self.idx(&s(b, "id"))?;
+        self.need_writable(i)?;
+        self.need_tunes_on()?;
+        let done = crate::car::pack_data(&mut self.cars[i], &self.store).map_err(|m| ApiError(if m.contains("dossier") { m } else { format!("Écriture impossible (ferme le jeu et Content Manager) : {m}") }))?;
+        self.invalidate();
+        let row = self.car_row(i);
+        Ok(json!({"done": done, "row": row, "sync": self.cars[i].sync_note}))
+    }
+
     /// Mes voitures pour l'outil « Checksum failed »
     pub fn checksum_cars(&mut self) -> Vec<crate::checksum::Mine> {
         (0..self.cars.len()).map(|i| { let name = self.info(i).name; let c = &self.cars[i]; crate::checksum::Mine { id: c.id.clone(), name, orig: c.acd_path(), marked: c.marked() } }).collect()
@@ -964,14 +975,31 @@ impl Service {
         }
         let i = self.idx(&s(b, "id"))?;
         let e = Service::edits_arg(b, "edits")?;
-        if e.is_empty() {
+        // « telle quelle » : le preset emporte le data.acd du jeu, meme sans reglage fait dans l'app
+        let whole = b.get("whole").map_or(false, truthy_v);
+        if e.is_empty() && !whole {
             return err("Aucune modification à sauvegarder.");
         }
-        let mode = if b.get("mode").and_then(|v| v.as_str()) == Some("exact") { "exact" } else { "relative" };
+        let mut packed = false;
+        if whole {
+            self.need_writable(i)?;
+            if !self.cars[i].has_acd() {
+                self.need_tunes_on()?;
+                packed = crate::car::pack_data(&mut self.cars[i], &self.store).map_err(|m| ApiError(if m.contains("dossier") { m } else { format!("Écriture impossible (ferme le jeu et Content Manager) : {m}") }))?;
+                self.invalidate();
+            }
+        }
+        let mode = if e.is_empty() { "exact" } else if b.get("mode").and_then(|v| v.as_str()) == Some("exact") { "exact" } else { "relative" };
         let (mut data, notes) = self.preset_data(i, &e, &name, &s(b, "description"), mode)?;
-        let rm = data["result_md5"].as_str().unwrap_or("").to_string();
+        let mut rm = data["result_md5"].as_str().unwrap_or("").to_string();
         let c = &self.cars[i];
         let live = c.live();
+        if e.is_empty() {
+            let raw = fs::read(&live).map_err(|x| ApiError(format!("data.acd illisible : {x}")))?;
+            rm = md5_hex(&raw);
+            data["result_md5"] = json!(rm);
+            data["acd"] = json!(base64::engine::general_purpose::STANDARD.encode(raw));
+        }
         if c.marked() && live.is_file() && !rm.is_empty() && file_md5(&live) == rm {
             if let Ok(raw) = fs::read(&live) {
                 data["acd"] = json!(base64::engine::general_purpose::STANDARD.encode(raw));
@@ -981,7 +1009,7 @@ impl Service {
         let saved = self.store.save_preset_data(&clean_preset(&data)?, overwrite)?;
         let applied = if c.marked() && live.is_file() { file_md5(&live) } else { String::new() };
         let m = if applied.is_empty() || rm.is_empty() { Value::Null } else { json!(applied == rm) };
-        Ok(json!({"saved": saved, "notes": notes, "presets": self.presets_detail(), "matches_applied": m}))
+        Ok(json!({"saved": saved, "notes": notes, "presets": self.presets_detail(), "matches_applied": m, "packed": packed, "row": self.car_row(i)}))
     }
 
     pub fn api_preset_load(&mut self, b: &Value) -> AR {
@@ -998,7 +1026,10 @@ impl Service {
                 _ => Ok(Edits::default()),
             }
         };
-        if compat["level"] == "block" {
+        // le fichier de l'auteur est dedans : il remplace tout, la version du mod n'a plus d'importance
+        let src = data["source_car"].as_str().unwrap_or("");
+        let whole = data["acd"].as_str().map_or(false, |a| !a.is_empty()) && !data["exact"].is_null() && !src.is_empty() && src.eq_ignore_ascii_case(&cid);
+        if compat["level"] == "block" && !whole {
             return Ok(json!({"blocked": true, "compat": compat, "edits": cur_edits()?.to_json(), "changes": [], "skipped": [], "warnings": []}));
         }
         let src = data["source_car"].as_str().unwrap_or("");
@@ -1130,19 +1161,41 @@ impl Service {
         let mut names = vec![];
         let mut known = 0;
         for it in &items {
-            // deja range a l'identique : pas de copie « 2 », « 3 »…
-            let k = preset_key(it);
-            let same = self.store.list_presets().into_iter().find(|n| self.store.load_preset_data(n).map_or(false, |d| preset_key(&d) == k));
-            match same {
-                Some(n) => {
-                    known += 1;
-                    names.push(n);
-                }
-                None => names.push(self.store.save_preset_data(it, false).map_err(ApiError)?),
-            }
+            let (n, old) = keep_preset(&self.store, it).map_err(ApiError)?;
+            known += old as i32;
+            names.push(n);
         }
         Ok(json!({"imported": names, "known": known, "presets": self.presets_detail()}))
     }
+}
+
+/// Range un preset recu. Deja la a l'identique (vrai) : pas de copie « 2 », « 3 »…
+fn keep_preset(store: &Store, it: &Value) -> Result<(String, bool), String> {
+    let k = preset_key(it);
+    match store.list_presets().into_iter().find(|n| store.load_preset_data(n).map_or(false, |d| preset_key(&d) == k)) {
+        Some(n) => Ok((n, true)),
+        None => store.save_preset_data(it, false).map(|n| (n, false)),
+    }
+}
+/// Preset joint a une voiture d'un groupe : (nom, contenu a mettre dans l'archive)
+pub fn preset_to_join(store: &Store, name: &str, car: &str) -> Result<(String, Vec<u8>), String> {
+    let mut p = store.load_preset_data(name).map_err(|_| "ce preset n'existe plus".to_string())?;
+    if !p["source_car"].as_str().unwrap_or("").eq_ignore_ascii_case(car) {
+        return Err("ce preset est pour une autre voiture".into());
+    }
+    p["auto"] = json!(false);
+    shrink_for_share(&mut p);
+    Ok((p["name"].as_str().unwrap_or("Preset").to_string(), serde_json::to_vec(&p).map_err(|e| e.to_string())?))
+}
+/// Preset arrive avec une voiture : revérifie, puis range dans la liste. Rien n'est applique.
+pub fn preset_joined(root: &std::path::Path, raw: &[u8], car: &str) -> Result<String, String> {
+    let it = parse_shared(&String::from_utf8_lossy(raw))?.into_iter().next().ok_or("preset illisible")?;
+    let mut it = clean_preset(&it)?;
+    if !it["source_car"].as_str().unwrap_or("").eq_ignore_ascii_case(car) {
+        return Err("ce preset est pour une autre voiture".into());
+    }
+    it["auto"] = json!(false);
+    keep_preset(&Store::new(Some(root.to_path_buf())), &it).map(|x| x.0)
 }
 
 /// Empreinte du contenu d'un preset : ni son nom ni sa date ne comptent

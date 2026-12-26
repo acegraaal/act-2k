@@ -17,6 +17,8 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/drive/note"),
     ("POST", "/v1/drive/set"),
     ("POST", "/v1/drive/ready"),
+    ("POST", "/v1/drive/chk"),
+    ("POST", "/v1/drive/chk_set"),
     ("POST", "/v1/admin/drive"),
     ("POST", "/v1/admin/drive/access"),
     ("POST", "/v1/admin/drive/act"),
@@ -944,6 +946,28 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path, avec: Son) 
     }
     write_zip(files, id, out, key)
 }
+const PRESET: &str = "preset.json";
+/// Ajoute le preset choisi dans l'archive d'une voiture : <voiture>/actuner/preset.json
+fn join_preset(zp: &Path, id: &str, p: &[u8]) -> Result<u64, String> {
+    use std::io::Write;
+    let e = |e: String| format!("preset impossible à joindre : {e}");
+    let f = std::fs::OpenOptions::new().read(true).write(true).open(zp).map_err(|x| e(x.to_string()))?;
+    let mut z = zip::ZipWriter::new_append(f).map_err(|x| e(x.to_string()))?;
+    z.start_file(format!("{id}/{}/{PRESET}", crate::sound::PACK), zip::write::SimpleFileOptions::default()).map_err(|x| e(x.to_string()))?;
+    z.write_all(p).map_err(|x| e(x.to_string()))?;
+    z.finish().map_err(|x| e(x.to_string()))?;
+    zp.metadata().map(|m| m.len()).map_err(|x| e(x.to_string()))
+}
+/// Sort le preset joint du dossier de la voiture et le range dans la liste. Illisible : la voiture reste installee.
+fn take_preset(root: &Path, car: &Path, id: &str) -> Option<String> {
+    let d = car.join(crate::sound::PACK);
+    let raw = std::fs::read(d.join(PRESET)).ok().filter(|b| b.len() < 4 << 20);
+    if d.join(PRESET).is_file() {
+        let _ = std::fs::remove_file(d.join(PRESET));
+        let _ = std::fs::remove_dir(&d);
+    }
+    crate::api::preset_joined(root, &raw?, id).ok()
+}
 /// Range les fichiers dans <id>/ ; la barre avance et l'annulation marche
 fn write_zip(mut files: Vec<(String, PathBuf)>, id: &str, out: &Path, key: &str) -> Result<u64, String> {
     use std::io::Write;
@@ -1729,6 +1753,8 @@ pub struct DriveItem {
     /// a envoyer au groupe, a installer dans le jeu de ce PC
     pub share: bool,
     pub here: bool,
+    /// preset choisi pour partir avec la voiture
+    pub preset: Option<Vec<u8>>,
     /// mot pour le groupe ; rien : le serveur garde celui d'avant
     pub note: Option<String>,
 }
@@ -1804,17 +1830,21 @@ pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) 
                     return r.map(|_| ());
                 }
                 job_set(key, json!({"phase": "zip", "since": now_s()}));
-                let size = if it.kind == "track" { zip_track(&it.dir, &it.id, &zp, key)? } else { {
+                let size = if it.kind == "sound" { write_zip(["son.bank", "GUIDs.txt"].map(|n| (n.to_string(), it.dir.join(n))).to_vec(), &it.id, &zp, key)? } else if it.kind == "track" { zip_track(&it.dir, &it.id, &zp, key)? } else { {
                     // un mod sorti d'un zip n'a rien a voir avec tes reglages de la voiture du meme nom
                     let own = if it.tmp { it.dir.join("_") } else { root.clone() };
-                    zip_car(&it.dir, &it.id, &zp, key, &own, Son::Sans)?
+                    let n = zip_car(&it.dir, &it.id, &zp, key, &own, Son::Sans)?;
+                    match &it.preset {
+                        Some(p) => join_preset(&zp, &it.id, p)?,
+                        None => n,
+                    }
                 } };
                 let sha = sha_file(&zp).map_err(|e| e.to_string())?;
                 if it.here {
                     job_set(key, json!({"phase": "install", "since": now_s()}));
                     here = Some(place());
                 }
-                let set = mod_set(&it.kind, &it.fp, &it.dir);
+                let set = if it.kind == "sound" { vec![] } else { mod_set(&it.kind, &it.fp, &it.dir) };
                 let r: Value = agent(30)
                     .post(&format!("{base}/v1/drive/start"))
                     .set("Authorization", &format!("Bearer {tok}"))
@@ -1881,8 +1911,18 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
                 if let Some(m) = &stop {
                     return Err(m.clone());
                 }
-                if !safe_item(&item) || !["car", "track"].contains(&kind) || size == 0 {
+                if !safe_item(&item) || !["car", "track", "sound"].contains(&kind) || size == 0 {
                     return Err("mod invalide".into());
+                }
+                // un son va dans « Mes sons », jamais dans le jeu tant qu'il n'est pas mis sur une voiture
+                if kind == "sound" {
+                    job_set(key, json!({"phase": "download", "since": now_s()}));
+                    pull_file(&st, &tok, &mut base, "drive", id, size, &zp, key)?;
+                    let good = sha_file(&zp).map_err(|e| e.to_string())? == sha;
+                    job_set(key, json!({"phase": "install", "since": now_s()}));
+                    let r = if good { crate::sound::from_group(&root, &zp, &item, t["name"].as_str().unwrap_or("")) } else { Err("fichier abîmé pendant le téléchargement : réessaie".into()) };
+                    let _ = std::fs::remove_file(&zp);
+                    return r.map(|p| p.to_string_lossy().to_string());
                 }
                 let to = ac.join("content").join(if kind == "track" { "tracks" } else { "cars" });
                 if !to.is_dir() {
@@ -1909,6 +1949,9 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
                 let place = swap_in(&root, &to, &item, &zp, replace, ok)?;
                 if kind == "car" {
                     crate::sound::check(&root, &place);
+                }
+                if let Some(n) = (kind == "car").then(|| take_preset(&root, &place, &item)).flatten() {
+                    job_set(key, json!({"preset": n}));
                 }
                 let _ = std::fs::remove_file(&zp);
                 Ok(place.to_string_lossy().to_string())

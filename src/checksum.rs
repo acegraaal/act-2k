@@ -21,7 +21,22 @@ pub struct Mine {
 const PREFIX: &str = "ACTCHK1.";
 const SHORT: usize = 12;
 
+/// Les gros fichiers (map en .kn5) ne sont relus que s'ils ont change : la verification tourne en continu
 fn md5_of(p: &Path) -> String {
+    static SEEN: OnceLock<std::sync::Mutex<std::collections::HashMap<PathBuf, (u64, std::time::SystemTime, String)>>> = OnceLock::new();
+    let big = std::fs::metadata(p).ok().filter(|m| m.len() > 4 << 20).and_then(|m| Some((m.len(), m.modified().ok()?)));
+    let Some((len, at)) = big else { return md5_read(p) };
+    let seen = SEEN.get_or_init(Default::default);
+    if let Some(x) = seen.lock().unwrap_or_else(|e| e.into_inner()).get(p).filter(|x| x.0 == len && x.1 == at) {
+        return x.2.clone();
+    }
+    let h = md5_read(p);
+    if !h.is_empty() {
+        seen.lock().unwrap_or_else(|e| e.into_inner()).insert(p.to_path_buf(), (len, at, h.clone()));
+    }
+    h
+}
+fn md5_read(p: &Path) -> String {
     let Ok(mut f) = std::fs::File::open(p) else { return String::new() };
     let mut c = md5::Context::new();
     let mut buf = vec![0u8; 1 << 20];
@@ -122,7 +137,9 @@ fn row(ac: &Path, cars: &[Mine], rel: &str, srv: &str, their_orig: &str) -> Valu
         ("unchecked", "")
     } else if !mine_p.is_file() {
         let dir = parts.len() > 3 && !join(ac, &parts[..3].join("/")).is_dir();
-        ("missing", if dir && parts[0] == "content" { "folder" } else { "file" })
+        // voiture livree avec un dossier data ouvert : elle n'a jamais eu de data.acd, la reinstaller ne changerait rien
+        let open = kind == "car" && join(ac, &parts[..3].join("/")).join("data").join("car.ini").is_file();
+        ("missing", if dir && parts[0] == "content" { "folder" } else if open { if their_orig.is_empty() { "open" } else { "packed" } } else { "file" })
     } else if same(&md5_of(&mine_p), srv) {
         ("ok", "")
     } else if kind == "car" {
@@ -132,7 +149,7 @@ fn row(ac: &Path, cars: &[Mine], rel: &str, srv: &str, their_orig: &str) -> Valu
     } else {
         ("diff", "")
     };
-    json!({"file": rel, "kind": kind, "id": id, "name": name, "state": state, "why": why})
+    json!({"file": rel, "kind": kind, "id": id, "name": name, "state": state, "why": why, "tuned": car.map_or(false, |c| c.marked)})
 }
 
 fn g<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -144,7 +161,7 @@ fn cars_of(srv: &Value) -> Vec<String> {
 
 /// Ce que le bouton « Corriger » remplace : jamais une voiture avec des reglages, sinon tous les autres seraient refuses
 fn plain_fix(x: &Value) -> bool {
-    !matches!(g(x, "why"), "tuned_me" | "tune") && (x["state"] == "diff" || x["state"] == "missing" && x["kind"] == "track" && g(x, "why") == "file")
+    !matches!(g(x, "why"), "tuned_me" | "tune") && (x["state"] == "diff" || x["state"] == "missing" && (x["kind"] == "track" && g(x, "why") == "file" || g(x, "why") == "open"))
 }
 /// J'heberge : mes fichiers du jeu contre ceux du dossier du serveur
 pub fn check_host(ac: &Path, srv: &Value, cars: &[Mine]) -> Value {
@@ -305,7 +322,7 @@ pub fn push(ac: &Path, srv: &Value, cars: &[Mine], keep: &Path, tunes: bool) -> 
         }
         std::fs::copy(&dst, &bak).map_err(e)?;
         if x["state"] == "missing" {
-            // reste d'une ancienne version de la map : plus personne ne l'a, il bloquerait tout le monde
+            // reste d'une ancienne version de la map ou de la voiture : plus personne ne l'a, il bloquerait tout le monde
             std::fs::remove_file(&dst).map_err(e)?;
             done.push(rel.to_string());
             continue;
@@ -373,6 +390,21 @@ mod tests {
         assert_eq!(states(&r), ["content/tracks/map/models_parti.ini missing file", "content/tracks/map/models_rev.ini diff "]);
         assert_eq!(push(&ac, &srv, &mine, &d.join("keep2"), false).unwrap().len(), 2);
         assert!(states(&check_host(&ac, &srv, &mine)).is_empty() && d.join("keep2/content/tracks/map/models_parti.ini").is_file());
+        // voiture remplacee par une version sans data.acd : celui de l'ancienne reste sur le serveur
+        w(&ac.join("content/cars/p/data/car.ini"), "ouvert");
+        w(&sv.join("content/cars/p/data.acd"), "ancienne");
+        let mut sp = srv.clone();
+        sp["cars"] = json!(["p"]);
+        assert_eq!(states(&check_host(&ac, &sp, &mine)), ["content/cars/p/data.acd missing open"]);
+        assert_eq!(push(&ac, &sp, &mine, &d.join("keep3"), false).unwrap(), ["content/cars/p/data.acd"]);
+        assert!(states(&check_host(&ac, &sp, &mine)).is_empty() && !sv.join("content/cars/p/data.acd").exists() && d.join("keep3/content/cars/p/data.acd").is_file() && ac.join("content/cars/p/data/car.ini").is_file());
+        // l'hote a fait « Pack data » : c'est au pote de prendre sa version
+        w(&ac.join("content/cars/p/data.acd"), "emballe");
+        w(&pote.join("content/cars/p/data/car.ini"), "ouvert");
+        let mp = vec![Mine { id: "p".into(), name: "P".into(), orig: ac.join("content/cars/p/data.acd"), marked: false }];
+        let v = check_host(&ac, &sp, &mp);
+        assert!(states(&check_text(&pote, v["code"].as_str().unwrap(), &[]).unwrap()).contains(&"content/cars/p/data.acd missing packed".to_string()));
+        std::fs::remove_file(ac.join("content/cars/p/data.acd")).unwrap();
         // voiture pas encore dans le dossier du serveur : comparee quand meme ; sans data.acd nulle part : nommee, pas « identique »
         let srv2 = json!({"name": "T2", "root": sv.to_string_lossy(), "track": "map", "layout": "fwd", "cars": ["c", "nue"]});
         w(&ac.join("content/cars/c/data.acd"), "hote");

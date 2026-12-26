@@ -10,10 +10,10 @@ function ctxCar(c) {
 /* les boutons déjà affichés sur l'élément, tels quels */
 const ctxBtns = (el, q) => [...el.querySelectorAll(q)].filter(b => !b.disabled).map(b => [b.textContent, () => b.click(), /^(Supprimer|Refuser)/.test(b.textContent)]);
 function ctxMod(it) {
-  const st = driveState(it), job = FR.jobs.find(j => j.key === "dget:" + it.id), live = job && jobLive(job), car = it.kind === "car" && carOf(it.item), here = car || it.kind === "track" && trackOf(it.item);
+  const st = driveState(it), job = FR.jobs.find(j => j.key === "dget:" + it.id), live = job && jobLive(job), car = it.kind === "car" && carOf(it.item), snd = it.kind === "sound", here = car || snd && st === "have" || it.kind === "track" && trackOf(it.item);
   return [live ? ["Annuler le téléchargement", () => api("fr_cancel", { key: job.key }).then(frJobsTick).catch(() => {})] : FR.offline ? null : !here ? ["Installer", () => driveGet([it])] : st === "diff" ? ["Installer la version du groupe…", () => driveReplace(it)] : null,
-    car ? ["Ouvrir", () => openCar(car.id)] : null, here ? ["Ouvrir le dossier", () => modDir(it.kind, here.id)] : null, ["Copier le nom du dossier", () => copyText(it.item)],
-    ...(FR.offline ? [] : ["-", canPut(it) && !live && feat("drive") ? ["Mettre à jour…", () => drivePublish(it)] : null, it.edit ? [it.note ? "Modifier la note…" : "Ajouter une note…", () => driveNote(it)] : null, it.can ? ["Retirer du groupe…", () => driveDrop(it), true] : null])];
+    car ? ["Ouvrir", () => openCar(car.id)] : null, snd && here ? ["Mettre sur une voiture…", () => sndPut(it)] : null, here && !snd ? ["Ouvrir le dossier", () => modDir(it.kind, here.id)] : null, snd ? null : ["Copier le nom du dossier", () => copyText(it.item)],
+    ...(FR.offline ? [] : ["-", canPut(it) && !live && !snd && feat("drive") ? ["Mettre à jour…", () => drivePublish(it)] : null, it.edit ? [it.note ? "Modifier la note…" : "Ajouter une note…", () => driveNote(it)] : null, it.can ? ["Retirer du groupe…", () => driveDrop(it), true] : null])];
 }
 function ctxConv(d) {
   if (d.g) { const id = +d.g; return [["Ouvrir", () => frSelectGroup(id)], driveSee() ? ["Voir les mods", () => frSelectGroup(id, "drive")] : null, ["Voir les membres", () => frSelectGroup(id, "gmem")]]; }

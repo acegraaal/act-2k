@@ -7,7 +7,7 @@ const jobLive = j => !["done", "error", "cancelled"].includes(j.phase);
 const trackImg = id => `/img/${TOKEN}/track/${encodeURIComponent(id)}`;
 const gio = n => Math.round(n / 2 ** 30) + " Go", driveStale = g => DV.g !== g.id || !DV.items || DV.items.length !== g.mods || Math.max(0, ...DV.items.map(i => i.updated)) !== g.mods_at;
 const inTime = t => { const s = t - Date.now() / 1000; return s < 3600 ? "dans moins d'une heure" : s < 86400 ? `dans ${Math.round(s / 3600)} h` : `dans ${Math.round(s / 86400)} jour${Math.round(s / 86400) > 1 ? "s" : ""}`; };
-const modWord = (n, k) => `${n} ${k === "track" ? "map" : k === "car" ? "voiture" : "mod"}${n > 1 ? "s" : ""}`;
+const modWord = (n, k) => `${n} ${k === "track" ? "map" : k === "car" ? "voiture" : k === "sound" ? "son" : "mod"}${n > 1 ? "s" : ""}`;
 
 /* ---------- serveurs de jeu : ceux des groupes (allumés) et ceux de ce PC (allumés ou non) ---------- */
 const SV = FR.sv = { cfg: null, items: {}, key: "", busy: {}, geo: false };
@@ -46,33 +46,101 @@ const srvId = x => {
   let n = 5381; for (const c of [...new Set((x.cars || []).slice(0, 100).map(low))].sort().join(",")) n = (n * 33 ^ c.codePointAt(0)) >>> 0;
   return [low(x.name || "").replace(/[^a-z0-9]/g, "").slice(0, 40), low(x.track || ""), low(x.layout || ""), n.toString(36)].join("|").slice(0, 200);
 };
+/* Vérification continue. Chez l'hôte : les empreintes de son serveur partent au groupe quand elles changent.
+   Chez les autres : l'app compare toute seule ses fichiers, et dit à l'hôte ce qui bloque. */
+const chkOf = (x, g) => g.chk?.find(c => c.by === x.by && c.srv === srvId(x));
+async function srvWatch() {
+  if (SV.watch || FR.offline || !S.found || !FR.st?.logged || !driveSee() || !FR.groups.some(g => g.chk)) return; SV.watch = true;
+  try {
+    let mine = false; const me = FR.st.name, show = (PREFS.liveShow || []).filter(id => FR.groups.some(g => g.id === id && g.chk && g.status === "member")), sent = SV.sent ||= {};
+    if (show.length) {
+      if (!SV.cfg) SV.cfg = (await api("ac_servers")).servers || [];
+      for (const [i, c] of SV.cfg.slice(0, 16).entries()) {
+        const x = srvAll().find(a => a.key === "m:" + c.folder + ":" + c.name); if (!x) continue; const r = await api("chk", { server: i, folder: c.folder, quick: true }).catch(() => null); if (!r?.code) continue;
+        for (const id of show) { const k = me + ":" + id + ":" + srvId(x); if (sent[k] === r.code && FR.groups.find(g => g.id === id)?.chk.some(z => z.by === me && z.srv === srvId(x))) continue; if (await frCall("POST", "/v1/drive/chk_set", { id, srv: srvId(x), code: r.code }).catch(() => null)) { sent[k] = r.code; mine = true; } }
+      }
+    }
+    if (mine) await frRefresh(); const M = SV.me ||= {}, codes = SV.codes ||= {}; let ch = false;
+    for (const x of srvAll().filter(x => !x.mine)) {
+      const g = FR.groups.find(g => x.groups.includes(g.id) && chkOf(x, g)), w = g && chkOf(x, g), k = x.by + ":" + srvId(x); if (!w) { if (M[k]) { delete M[k]; ch = true; } continue; }
+      if (codes[k]?.h !== w.h) { const r = await frCall("POST", "/v1/drive/chk", { id: g.id, by: x.by, srv: srvId(x) }).catch(() => null); if (!r) continue; codes[k] = r; }
+      const r = await api("chk", { text: codes[k].code }).catch(() => null); if (!r?.rows) continue;
+      const bad = r.rows.filter(y => y.state === "diff" || y.state === "missing"), v = { h: codes[k].h, bad }; if (JSON.stringify(M[k]) !== JSON.stringify(v)) { M[k] = v; ch = true; }
+    }
+    srvReport(); if (ch || mine) srvDraw();
+  } catch (e) { } finally { SV.watch = false; }
+}
+setInterval(srvWatch, 12000);
+let watchT = 0; const srvWatchSoon = () => { clearTimeout(watchT); watchT = setTimeout(srvWatch, 400); };
 function srvReport() {
   if (FR.offline || !driveSee() || !FR.groups.some(g => g.ready)) return; const me = FR.st?.name, done = FR.rdy ||= {};
   for (const x of srvAll().filter(x => !x.mine)) {
-    srvGroups(x).forEach(srvItems); if (!FR.local) { if (!FR.localing) { FR.localing = true; api("fr_sync", { upload: false }).then(l => { FR.local = l.local; }).catch(() => {}).finally(() => { FR.localing = false; }); } return; }
+    srvGroups(x).forEach(srvItems); if (!FR.local) { if (!FR.localing) { FR.localing = true; api("fr_sync", { upload: false }).then(l => { FR.local = l.local; }).catch(() => {}).finally(() => { FR.localing = false; if (FR.local) srvReport(); }); } return; }
     if (srvGroups(x).some(g => driveOk() && !SV.items[g] && FR.groups.find(z => z.id === g)?.mods)) continue; // la liste des mods arrive
-    const N = srvNeeds(x), miss = N.filter(n => n.st === "miss").length, diff = N.filter(n => n.st === "diff").length;
-    for (const g of x.groups) { const k = me + ":" + g + ":" + x.by + ":" + srvId(x), v = miss + "/" + diff; if (done[k] === v) continue; done[k] = v; frCall("POST", "/v1/drive/ready", { id: g, by: x.by, srv: srvId(x), miss, diff }).catch(() => { delete done[k]; }); }
+    const N = srvNeeds(x), miss = N.filter(n => n.st === "miss").length, diff = N.filter(n => n.st === "diff").length, M = SV.me?.[x.by + ":" + srvId(x)];
+    if (x.groups.some(id => chkOf(x, FR.groups.find(g => g.id === id) || {})) && !M) { srvWatchSoon(); continue; } // les fichiers se comparent
+    const probs = (M?.bad || []).filter(y => y.why !== "folder").slice(0, 12).map(y => ({ car: y.id, kind: y.kind, why: y.why, t: !!y.tuned })), body = { by: x.by, srv: srvId(x), miss, diff, h: M?.h || "", probs }, v = JSON.stringify(body);
+    for (const g of x.groups) { const k = me + ":" + g + ":" + x.by + ":" + srvId(x); if (done[k] === v) continue; done[k] = v; frCall("POST", "/v1/drive/ready", { id: g, ...body }).catch(() => { delete done[k]; }); }
   }
 }
-/* chez celui qui héberge : qui a tout installé */
+const chkName = p => p.kind === "system" ? "Assetto Corsa" : p.kind === "track" ? trackLabel(p.car || p.id, "") : S.cars.find(c => low(c.id) === low(p.car || p.id))?.name || p.car || p.id;
+const tunedHere = id => S.cars.find(c => low(c.id) === low(id))?.status === "modifiee";
+/* un pote d'un groupe n'est pas toujours dans mes amis : dans ce cas, le preset part dans le groupe */
+const tuneTo = (x, who) => FR.friends.some(f => f.name === who && f.state === "friend") ? { to: who } : { group: FR.groups.find(g => (x.mine ? (PREFS.liveShow || []).includes(g.id) : x.groups.includes(g.id)) && g.members.some(m => m.name === who && m.status === "member")) || FR.groups[0] };
+/* chez celui qui héberge : qui peut entrer, et sinon pourquoi */
+function whyHost(p, who) {
+  if (p.kind === "track") return "la map n'est pas la même version que sur ton serveur.";
+  if (p.kind === "system") return "un fichier du jeu a été changé. Steam › Vérifier l'intégrité des fichiers.";
+  if (p.why === "open" || p.why === "packed" || p.why === "file") return "il lui manque le data.acd. Son app peut le refaire en un clic, ou envoie-lui ta version.";
+  if (p.why === "tuned_me" || p.t && !tunedHere(p.car)) return "il a un preset, pas ton serveur. Il t'envoie son preset, ou il remet la voiture d'origine.";
+  if (p.why === "tune") return tunedHere(p.car) ? (p.t ? "vous n'avez pas le même preset." : "tu as un preset, pas lui.") : "ton serveur a un preset sur cette voiture, pas lui.";
+  return p.kind === "car" ? "pas le même fichier que ton serveur. Envoie-lui ta version." : "pas la même version que toi. Mets la tienne dans les mods du groupe pour qu'il l'installe.";
+}
 function srvWho(x) {
   const id = srvId(x), show = new Set(PREFS.liveShow || []), G = FR.groups.filter(g => show.has(g.id) && g.ready && g.status === "member"); if (FR.offline || !G.length) return null; const seen = new Set(), me = FR.st?.name;
-  const L = G.flatMap(g => g.members.filter(m => m.status === "member" && m.name !== me && !seen.has(m.name) && seen.add(m.name)).map(m => ({ m, r: g.ready.find(r => r.who === m.name && r.srv === id) }))); if (!L.length) return null;
-  const txt = r => !r ? ["", "Pas encore vérifié"] : r.miss ? ["lvw", `Il lui manque ${modWord(r.miss)}` + (r.diff ? `, ${r.diff} dans une autre version` : "")] : r.diff ? ["lvw", `${modWord(r.diff)} dans une autre version`] : ["ok", "✓ A tout installé"];
-  const ok = L.filter(l => l.r && !l.r.miss && !l.r.diff).length;
-  return h("div", { class: "lv", id: "srvWho" }, h("div", { class: "svt" }, h("h3", null, "Qui est prêt", helpIcon("L'app de chaque pote vérifie ses mods toute seule, dès qu'elle est ouverte et à jour.\n« Pas encore vérifié » : il n'a pas ouvert l'app depuis que tu partages ce serveur.")), h("small", null, `${ok} sur ${L.length}`)),
-    L.map(({ m, r }) => { const [c, t] = txt(r); return h("div", { class: "svr" }, h("b", null, m.name), h("small", { class: c, title: r ? "Vérifié " + ago(r.at) : "" }, t)); }));
+  const L = G.flatMap(g => g.members.filter(m => m.status === "member" && m.name !== me && !seen.has(m.name) && seen.add(m.name)).map(m => ({ m, r: g.ready.find(r => r.who === m.name && r.srv === id), h: g.chk?.find(c => c.by === me && c.srv === id)?.h }))); if (!L.length) return null;
+  const st = ({ m, r, h: now }) => !r ? ["", "Pas encore vérifié"] : now && r.h && r.h !== now ? ["", m.online ? "Vérification…" : "À revérifier quand il ouvrira l'app"] : r.miss ? ["lvw", `Il lui manque ${modWord(r.miss)}`] : r.probs?.length ? ["bad", `Refusé avec ${r.probs.length > 1 ? r.probs.length + " fichiers" : chkName(r.probs[0])}`] : r.h ? ["ok", "✓ Mêmes fichiers que ton serveur"] : r.diff ? ["lvw", `${modWord(r.diff)} dans une autre version`] : ["ok", "✓ A tout installé"];
+  const S1 = L.map(l => [l, st(l)]), ok = S1.filter(s => s[1][0] === "ok").length;
+  return h("div", { class: "lv", id: "srvWho" }, h("div", { class: "svt" }, h("h3", null, "Qui peut entrer", helpIcon("L'app de chaque pote compare ses fichiers à ceux de ton serveur, toute seule et en continu, tant qu'elle est ouverte.\nTu vois ici ce qui bloque et comment le régler. Après un changement sur ton serveur, relance-le.")), h("small", null, `${ok} sur ${L.length}`)),
+    S1.map(([{ m, r }, [c, t]]) => h("div", { class: "svw" }, h("div", { class: "svr" }, h("i", { class: "lvd" + (m.online ? "" : " off"), title: m.online ? "App ouverte" : "App fermée" }), h("b", null, m.name), h("small", { class: c, title: r ? "Vérifié " + ago(r.at) : "" }, t)),
+      t.startsWith("Vérif") || t.startsWith("À rev") ? null : (r?.probs || []).map(p => h("div", { class: "svp" }, h("span", null, h("b", null, chkName(p)), " : ", whyHost(p, m.name)), p.kind === "car" && (tunedHere(p.car) || p.why !== "tuned_me" && !p.t) ? h("button", { class: "btn xs", title: "Il reçoit un preset à appliquer : sa voiture aura le même fichier que la tienne", onclick: sendBtnDo(() => frSendTune(tuneTo(x, m.name), p.car, true), "Envoyé") }, tunedHere(p.car) ? "Lui envoyer mon preset" : "Lui envoyer ma version") : null)))));
+}
+/* chez celui qui rejoint : ce qui le ferait refuser, et le bouton pour le régler */
+function srvMe(x) {
+  const g = FR.groups.find(g => x.groups.includes(g.id) && chkOf(x, g)); if (!g) return null; const M = SV.me?.[x.by + ":" + srvId(x)]; if (!M) { srvWatchSoon(); return null; }
+  const bad = M.bad.filter(y => y.why !== "folder"); if (!bad.length) return h("p", { class: "svok", id: "srvMe" }, `✓ Tes fichiers sont les mêmes que sur le serveur de ${x.by}`);
+  const it = y => { const k = FR.groups.flatMap(g => SV.items[g.id]?.L || []).find(i => low(i.item) === low(y.id)); return k && driveState(k) !== "have" ? k : null; };
+  const why = y => {
+    if (y.kind === "system") return "un fichier du jeu a été changé. Steam › Propriétés › Fichiers installés › Vérifier l'intégrité.";
+    if (y.why === "tuned_me") return `tu as un preset, pas le serveur de ${x.by}. Remets-la d'origine, ou envoie-lui ton preset.`;
+    if (y.why === "tune") return y.tuned ? `tu n'as pas le même preset que ${x.by}.` : `${x.by} a un preset sur cette voiture. Demande-lui de te l'envoyer, puis applique-le.`;
+    if (y.tuned) return `tu as un preset, et ton fichier n'est pas celui de ${x.by}. Remets-la d'origine d'abord.`;
+    return (y.why === "open" || y.why === "packed" || y.why === "file" ? `il te manque le data.acd que ${x.by} a sur son serveur.` : `ce n'est pas la même version que ${x.by}.`) + (y.why === "open" || y.why === "packed" ? " L'app peut le refaire à partir de ton dossier data." : it(y) ? "" : ` ${y.kind === "car" ? "Demande-lui de t'envoyer la sienne depuis la page de son serveur, ou envoie-lui la tienne." : "Demande-lui de la mettre dans les mods du groupe."}`);
+  };
+  const noAcd = y => y.kind === "car" && ["open", "packed"].includes(y.why);
+  const pack = y => async e => {
+    e.target.disabled = true;
+    try {
+      const r = await api("pack_data", { id: S.cars.find(c => low(c.id) === low(y.id)).id }); applyRow(r.row); frResync(); await srvWatch(); srvDraw(true);
+      const left = SV.me?.[x.by + ":" + srvId(x)]?.bad.some(b => low(b.id) === low(y.id) && b.kind === "car");
+      toast(left ? `data.acd refait, mais ta version n'est pas celle de ${x.by}. Il faut la sienne.` : "C'est réglé : ton data.acd est le même que sur le serveur.", left);
+    } catch (er) { toast(er.message, true); e.target.disabled = false; }
+  };
+  const orig = y => async e => { e.target.disabled = true; try { const r = await api("reset", { id: S.cars.find(c => low(c.id) === low(y.id)).id }); applyRow(r.row); frResync(); toast("Voiture remise d'origine. Ton preset est gardé."); await srvWatch(); srvDraw(true); } catch (er) { toast(er.message, true); e.target.disabled = false; } };
+  return h("div", { class: "lv", id: "srvMe" }, h("div", { class: "svt" }, h("h3", null, "Le serveur te refuserait", helpIcon("L'app compare tes fichiers à ceux du serveur, toute seule. Dès que c'est réglé, ce cadre disparaît."))),
+    bad.slice(0, 12).map(y => h("div", { class: "svp" }, h("span", null, h("b", null, chkName(y)), " : ", why(y)),
+      y.kind === "car" && y.tuned ? [h("button", { class: "btn xs", onclick: orig(y) }, "Remettre d'origine"), h("button", { class: "btn xs", onclick: sendBtnDo(() => frSendTune(tuneTo(x, x.by), y.id), "Envoyé") }, "Envoyer mon preset")] : noAcd(y) ? h("button", { class: "btn xs", title: "Comme « Pack data » dans Content Manager, à partir de ton dossier data", onclick: pack(y) }, "Refaire le data.acd") : y.kind !== "system" && it(y) ? h("button", { class: "btn xs", disabled: FR.offline, onclick: () => driveReplace(it(y)) }, "Installer sa version") : y.kind === "car" && y.why !== "tune" ? h("button", { class: "btn xs", onclick: sendBtnDo(() => frSendTune(tuneTo(x, x.by), y.id, true), "Envoyée") }, "Envoyer ma version") : null)));
 }
 /* mes fichiers et ceux que mon serveur compare : un vieux fichier resté là, et tout le monde est refusé */
 async function srvCheck(x, force) {
   const i = (SV.cfg || []).findIndex(c => x.key === "m:" + c.folder + ":" + c.name), o = SV.chk ||= {}; if (i < 0 || !force && o[x.key] && Date.now() - o[x.key].at < 60000) return; o[x.key] = { ...(o[x.key] || {}), at: Date.now() };
-  try { const r = await api("chk", { server: i, folder: SV.cfg[i].folder }), bad = r.on_server ? (r.rows || []).filter(y => (y.state === "diff" || y.state === "missing" && y.kind === "track" && y.why === "file") && !["tuned_me", "tune"].includes(y.why)) : []; const ch = JSON.stringify(o[x.key].bad || []) !== JSON.stringify(bad); o[x.key] = { at: Date.now(), bad, i, folder: SV.cfg[i].folder }; if (ch) srvDraw(true); } catch (e) { }
+  try { const r = await api("chk", { server: i, folder: SV.cfg[i].folder }), bad = r.on_server ? (r.rows || []).filter(y => (y.state === "diff" || y.state === "missing" && (y.kind === "track" && y.why === "file" || y.why === "open")) && !["tuned_me", "tune"].includes(y.why)) : []; const ch = JSON.stringify(o[x.key].bad || []) !== JSON.stringify(bad); o[x.key] = { at: Date.now(), bad, i, folder: SV.cfg[i].folder }; if (ch) srvDraw(true); } catch (e) { }
 }
+const srvChkBtn = x => h("button", { class: "btn", title: "Trouver le fichier qui bloque la connexion", onclick: () => checksumBox(!x ? {} : x.mine ? { server: Math.max(0, (SV.cfg || []).findIndex(c => x.key === "m:" + c.folder + ":" + c.name)) } : { tab: "join", key: x.key }) }, "Checksum failed ?");
 function srvStale(x) {
   const c = SV.chk?.[x.key]; if (!c?.bad?.length) return null; const L = [...new Set(c.bad.map(y => y.name || y.id || "Assetto Corsa"))];
   return h("div", { class: "lv", id: "srvStale" }, h("div", { class: "svt" }, h("h3", null, "Ton serveur a gardé d'anciens fichiers"), h("small", { class: "lvw" }, "Tout le monde serait refusé avec « Checksum failed »."), h("button", { class: "btn primary", onclick: async e => {
-    e.target.disabled = true; try { const r = await api("chk_push", { server: c.i, folder: c.folder, safe: true }); toast(`${r.done.length} fichier${r.done.length > 1 ? "s" : ""} mis à jour. ${x.on ? "Relance ton serveur maintenant." : "Tu peux lancer ton serveur."}`); } catch (er) { toast(er.message, true); } srvCheck(x, true); } }, "Corriger")),
+    e.target.disabled = true; try { const r = await api("chk_push", { server: c.i, folder: c.folder, safe: true }); toast(`${r.done.length} fichier${r.done.length > 1 ? "s" : ""} mis à jour. ${x.on ? "Relance ton serveur maintenant." : "Tu peux lancer ton serveur."}`); } catch (er) { toast(er.message, true); } srvCheck(x, true); srvWatchSoon(); } }, "Corriger")),
     h("small", { class: "note" }, "À remettre à jour : " + L.join(", ") + ". Les anciens fichiers sont gardés dans le dossier de l'app."));
 }
 /* mods partagés d'un groupe, gardés tant qu'il n'a pas changé */
@@ -102,20 +170,21 @@ function srvView() {
   if (SV.cfg === null) { SV.cfg = undefined; srvCfg(); } return h("div", { class: "frr", id: "srv" }, srvBody());
 }
 function srvDraw(force) {
+  document.querySelector(".chkb")?.friends?.();
   const el = document.getElementById("srv"); if (!el) return; if (!force && el.contains(document.activeElement) && document.activeElement.matches("input[type=text]")) return;
   const t = el.querySelector(".bd")?.scrollTop || 0; el.replaceChildren(...srvBody()); const b = el.querySelector(".bd"); if (b) b.scrollTop = t;
 }
 function srvBody() {
   const A = srvAll(), x = A.find(s => s.key === SV.key) || A[0];
   if (!x) return [h("div", { class: "bd" }, h("div", { class: "empty", style: "margin-top:10vh" }, h("h3", { style: "margin:0 0 8px;color:var(--text)" }, SV.cfg ? "Aucun serveur de jeu" : "Recherche…"),
-    SV.cfg ? [h("p", null, "Tes serveurs Assetto Corsa apparaissent ici, et ceux que tes potes partagent dans un groupe : la map, les joueurs, les mods qu'il faut, et un bouton pour rejoindre."), h("p", { class: "note" }, "Pour échanger des voitures et des maps, va dans un groupe, onglet « Mods ».")] : null))];
+    SV.cfg ? [h("p", null, "Tes serveurs Assetto Corsa apparaissent ici, et ceux que tes potes partagent dans un groupe : la map, les joueurs, les mods qu'il faut, et un bouton pour rejoindre."), h("p", { class: "note" }, "Pour échanger des voitures et des maps, va dans un groupe, onglet « Mods »."), srvChkBtn()] : null))];
   if (x.mine && SV.cfg) srvCheck(x); srvGroups(x).forEach(srvItems); const N = srvNeeds(x), miss = N.filter(n => n.st === "miss"), get = miss.filter(n => n.it), diff = N.filter(n => n.st === "diff"), none = miss.length - get.length, busy = FR.jobs.some(j => j.kind === "dget" && jobLive(j));
   const w = N.filter(n => n.it && !n.own && n.it.pic && DV.pics[n.it.id] === undefined).map(n => n.it); if (w.length) srvPics(x, w);
   const join = x.mine ? (x.on ? { host: "127.0.0.1", port: x.port } : null) : x.join, img = trackOf(x.track) ? trackImg(x.track) : "";
   const state = miss.length || diff.length ? [miss.length ? `Il te manque ${modWord(miss.length)}` + (none ? none === miss.length ? `. ${x.mine ? `Personne ne ${plural(none, "l'a partagé", "les a partagés")} dans tes groupes` : `Demande à ${x.by} de ${plural(none, "le", "les")} partager dans le groupe`}` : `, dont ${none} à demander à ${x.mine ? "tes potes" : x.by}` : "") : "", diff.length ? `${modWord(diff.length)} dans une autre version` : ""].filter(Boolean).join(" · ") : N.some(n => n.st === "wait") ? "Vérification…" : x.mine ? "Tu as tous les mods de ce serveur" : "Tu as tout ce qu'il faut";
   return [h("div", { class: "hd" }, h("div", { class: "svi" }, img ? h("img", { src: img, alt: "", onerror: e => e.target.remove() }) : null), h("div", { style: "flex:1;min-width:0" }, h("h2", null, x.name), h("div", { class: "note" }, h("span", { class: "svs" + (x.on ? " on" : "") }, h("i", { class: "lvd" }), x.on ? "Allumé" : "Éteint"), " · ", [srvMap(x), x.on ? `${x.clients}/${x.max} joueurs` : "", x.pass ? "mot de passe" : "", x.mine ? "sur ton PC" : "chez " + x.by].filter(Boolean).join(" · "))),
-      join ? h("button", { class: "btn primary", title: "Ouvre Content Manager sur ce serveur", onclick: () => liveJoin({ join }) }, "Rejoindre") : null),
-    h("div", { class: "bd" }, h("div", { class: "sv" }, h("div", { id: "srvUp" }, txLines(FR.jobs)), x.mine ? [srvStale(x), srvShare(x, N), srvWho(x)] : null, !x.mine && !x.on ? h("p", { class: "note", style: "margin:0;font-size:13px" }, `Éteint pour l'instant. ${get.length ? "Installe déjà les mods : l" : "L"}e bouton « Rejoindre » apparaîtra quand ${x.by} l'allumera.`) : null, !x.mine && x.join && vpnOff(x.join.host) ? h("p", { class: "lvw", style: "margin:0;font-size:13px" }, `Ce serveur passe par ${vpnOff(x.join.host)}. Allume-le et rejoins le même réseau que ${x.by} pour pouvoir jouer.`) : null,
+      join ? h("button", { class: "btn primary", title: "Ouvre Content Manager sur ce serveur", onclick: () => liveJoin({ join }) }, "Rejoindre") : null, srvChkBtn(x)),
+    h("div", { class: "bd" }, h("div", { class: "sv" }, h("div", { id: "srvUp" }, txLines(FR.jobs)), x.mine ? [srvStale(x), srvWho(x), srvShare(x, N)] : srvMe(x), !x.mine && !x.on ? h("p", { class: "note", style: "margin:0;font-size:13px" }, `Éteint pour l'instant. ${get.length ? "Installe déjà les mods : l" : "L"}e bouton « Rejoindre » apparaîtra quand ${x.by} l'allumera.`) : null, !x.mine && x.join && vpnOff(x.join.host) ? h("p", { class: "lvw", style: "margin:0;font-size:13px" }, `Ce serveur passe par ${vpnOff(x.join.host)}. Allume-le et rejoins le même réseau que ${x.by} pour pouvoir jouer.`) : null,
       h("div", { class: "svt" }, h("h3", null, "Ce qu'il faut pour jouer"), h("small", { class: miss.length || diff.length ? "lvw" : "" }, state), get.length ? h("button", { class: "btn primary", id: "svGet", disabled: busy || FR.offline, onclick: () => driveGet(get.map(n => n.it)) }, busy ? "Installation…" : `Installer ${plural(get.length, "le mod", `les ${get.length} mods`)} · ${fmtSize(get.reduce((a, n) => a + n.it.size, 0))}`) : null),
       h("div", { class: "svg" }, N.map(n => {
         const job = n.it && FR.jobs.find(j => j.key === "dget:" + n.it.id && jobLive(j)), src = n.own ? (n.kind === "track" ? trackImg(n.own.id) : carImg(n.own)) : n.it ? DV.pics[n.it.id] : "";
@@ -163,7 +232,15 @@ function driveListEl() {
 /* mon exemplaire : "miss" absent, "diff" autre version, "have" le meme */
 /* même version ? un code d'avant la 2.11.13 n'a pas la partie après le point */
 const sameV = (a, b) => { const [x, p] = (a || "").split("."), [y, q] = (b || "").split("."); return x === y && (!p || !q || p === q); };
+/* « Mes sons », sur ce PC : un son du groupe y est rangé, puis se met sur la voiture qu'on veut */
+async function sndLoad() { try { DV.snd = (await api("sound_lib")).lib; } catch (e) { DV.snd = []; } }
+const sndOk = () => FR.groups.some(g => g.chk);
+async function sndPut(it) {
+  const c = await pickList(`Mettre « ${it.name} » sur quelle voiture ?`, S.cars.filter(c => c.status !== "arepare").sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => ({ v: c, l: c.name, k: c.id, car: c.id })), true); if (!c) return;
+  try { const r = await api("sound_set", { id: c.id, do: "install", key: it.item }); setExtra(c.id, r.extra); toast(`« ${it.name} » est sur ${c.name}. Relance la session pour l'entendre.`); } catch (e) { toast(cap1(e.message), true); }
+}
 function driveState(it) {
+  if (it.kind === "sound") return (DV.snd || []).some(s => s.key === it.item) ? "have" : "miss";
   const id = it.item.toLowerCase(), L = it.kind === "car" ? S.cars.find(c => c.id.toLowerCase() === id) : (FR.local?.tracks || []).find(t => t.id.toLowerCase() === id); if (!L) return "miss";
   const fp = it.kind === "car" ? (FR.local?.cars || []).find(c => c.id.toLowerCase() === id)?.sig : L.sig; if (!it.fp || !fp || sameV(fp, it.fp)) return "have";
   /* tous les fichiers du groupe sont chez moi : c'est bien cette version, même s'il en reste d'une ancienne */
@@ -174,7 +251,7 @@ async function driveLoad(g) {
   if (DV.g !== g) Object.assign(DV, { g, items: null, space: null, q: "", kind: "all", miss: false, since: PREFS.driveSeen?.[g] || 0, err: "" });
   if (!driveOk() || DV.busy === g) return; DV.busy = g;
   try {
-    const [r, l] = await Promise.all([frCall("POST", "/v1/drive/list", { id: g }), FR.local ? null : api("fr_sync", { upload: false })]); if (l) FR.local = l.local;
+    const [r, l] = await Promise.all([frCall("POST", "/v1/drive/list", { id: g }), FR.local ? null : api("fr_sync", { upload: false }), sndLoad()]); if (l) FR.local = l.local;
     if (DV.g !== g) return; if (!r) { DV.err = "Serveur injoignable. Réessaie plus tard."; return driveDraw(); }
     /* mis en ligne avec une app plus ancienne : la mienne ajoute ce qu'il faut pour bien le reconnaître */
     for (const i of r.items) if (i.mine && i.set && !i.set.length && i.fp) { const o = i.kind === "car" ? (FR.local?.cars || []).find(c => low(c.id) === low(i.item)) : trackOf(i.item); if (o?.set?.length && o.sig === i.fp) { i.set = o.set; frCall("POST", "/v1/drive/set", { id: i.id, sha: i.sha, set: o.set }).catch(() => {}); } }
@@ -204,13 +281,13 @@ function dvCard(it) {
   const act = live ? h("div", { class: "dva" }, progressEl(job), h("button", { class: "btn ghost xs", onclick: () => api("fr_cancel", { key: job.key }).then(frJobsTick) }, "Annuler"))
     : h("div", { class: "dva" }, st === "miss" ? h("button", { class: "btn primary", disabled: FR.offline, onclick: () => driveGet([it]) }, job?.phase === "error" ? "Réessayer" : "Installer")
       : st === "diff" ? h("button", { class: "btn primary", disabled: FR.offline, title: "Tu as une autre version. Clique pour installer celle du groupe.", onclick: () => driveReplace(it) }, it.mine ? "Installer cette version" : "Mettre à jour")
-      : h("span", { class: "dvok" }, "Installée"));
+      : it.kind === "sound" ? h("button", { class: "btn", onclick: () => sndPut(it) }, "Mettre sur une voiture…") : h("span", { class: "dvok" }, "Installée"));
   // va bientot partir : ceux qui le veulent ont le temps de l'installer
   const left = it.del ? it.del - Date.now() / 1000 : 0, bye = it.del && left < 14 * 86400 ? h("small", { class: "dvbye", title: "Il ne sera plus téléchargeable. Ceux qui l'ont installé le gardent." }, "Retiré du groupe " + inTime(it.del)) : null;
-  return h("div", { class: "dvc", "data-id": it.id }, h("div", { class: "dvi" + (it.kind === "track" ? " tr" : "") }, DV.pics[it.id] ? h("img", { src: DV.pics[it.id], alt: "" }) : h("span", null, it.name[0]?.toUpperCase() || "?")),
-    h("div", { class: "dvtags" }, h("span", { class: "tag" }, it.kind === "track" ? "Map" : "Voiture"), fresh ? h("span", { class: "tag new" }, "Nouveau") : null),
+  return h("div", { class: "dvc", "data-id": it.id }, h("div", { class: "dvi" + (it.kind === "track" ? " tr" : "") }, DV.pics[it.id] ? h("img", { src: DV.pics[it.id], alt: "" }) : h("span", null, it.kind === "sound" ? "♪" : it.name[0]?.toUpperCase() || "?")),
+    h("div", { class: "dvtags" }, h("span", { class: "tag" }, it.kind === "track" ? "Map" : it.kind === "sound" ? "Son" : "Voiture"), fresh ? h("span", { class: "tag new" }, "Nouveau") : null),
     h("button", { class: "dvx", title: "Plus d'actions", "aria-label": "Actions sur " + it.name, "aria-haspopup": "menu", onclick: e => { const r = e.currentTarget.getBoundingClientRect(); ctxOpen(ctxMod(it), r.right, r.bottom + 4, true); } }, "⋯"),
-    h("div", { class: "dvb" }, h("b", { title: it.item }, it.name), sub ? h("small", null, sub) : null, h("small", null, [verOf(I.version), fmtSize(it.size)].filter(Boolean).join(" · ")),
+    h("div", { class: "dvb" }, h("b", { title: it.item }, it.name), sub ? h("small", null, sub) : null, it.kind === "car" && I.preset ? h("small", { class: "dvpr", title: "Ce preset arrive dans ta liste avec la voiture. Il n'est pas appliqué tout seul." }, "Avec le preset « " + I.preset + " »") : null, h("small", null, [verOf(I.version), fmtSize(it.size)].filter(Boolean).join(" · ")),
       h("small", { class: "dvby", title: `Ajouté par ${it.first || it.by || "un ancien membre"} ${quand(it.created)}` + (upd ? `\nMis à jour par ${it.mine ? "toi" : it.by || "un ancien membre"} ${quand(it.updated)}` : "") }, `${upd ? "Mis à jour" : "Ajouté"} par ${it.mine ? "toi" : it.by || "un ancien membre"} ${quand(it.updated)}`),
       it.note ? h("div", { class: "dvnote", title: it.note }, it.note) : null, bye, act));
 }
@@ -226,7 +303,7 @@ function driveDraw(root) {
   const box = root || document.getElementById("drive"); if (!box) return; const tb = document.querySelector('.tab[data-t="drive"]'); if (tb && DV.items && !root) tb.textContent = "Mods" + (DV.items.length ? " " + DV.items.length : ""); const $$ = s => box.querySelector(s), A = DV.items; liveDraw(box);
   if (!A) { $$("#dvGrid").replaceChildren(h("div", { class: "note" }, DV.err || "Chargement…")); return; }
   const n = k => A.filter(i => i.kind === k).length, miss = A.filter(i => driveState(i) === "miss" && FR.jobs.find(j => j.key === "dget:" + i.id)?.phase !== "done"), size = miss.reduce((a, i) => a + i.size, 0), L = driveShown();
-  $$("#dvKind").replaceChildren(...[["all", `Tout ${A.length}`], ["car", `Voitures ${n("car")}`], ["track", `Maps ${n("track")}`]].map(([k, l]) => h("button", { class: DV.kind === k ? "on" : "", onclick: () => { DV.kind = k; driveDraw(); drivePics(DV.g); } }, l)));
+  $$("#dvKind").replaceChildren(...[["all", `Tout ${A.length}`], ["car", `Voitures ${n("car")}`], ["track", `Maps ${n("track")}`], ...(n("sound") ? [["sound", `Sons ${n("sound")}`]] : [])].map(([k, l]) => h("button", { class: DV.kind === k ? "on" : "", onclick: () => { DV.kind = k; driveDraw(); drivePics(DV.g); } }, l)));
   const going = FR.jobs.filter(j => j.kind === "dget" && jobLive(j)).length;
   /* mods que j'ai dans une version plus ancienne, sauf les miens et les voitures avec des réglages appliqués */
   const old = A.filter(i => !i.mine && driveState(i) === "diff" && !(i.kind === "car" && carOf(i.item)?.status === "modifiee") && !FR.jobs.some(j => j.key === "dget:" + i.id && (jobLive(j) || j.phase === "done")));
@@ -271,17 +348,22 @@ const verOf = v => { v = (v || "").trim().replace(/^v(?=[\d ])\s*/i, "").slice(0
 const quand = t => "le " + new Date(t * 1000).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) + " à " + new Date(t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const canPut = it => it.put ?? it.can;
 const noteBox = v => h("div", { class: "fx dvn2" }, h("label", null, "Note pour le groupe (facultatif)"), h("textarea", { rows: 3, maxlength: 300, placeholder: "Ex. : à installer pour le serveur de ce soir, ajout de poteaux…" }, v || ""));
+/* preset à joindre à une voiture que je partage : au choix, aucun par défaut */
+const myPresets = id => presetsForCars([id]).sort((a, b) => (b.auto ? 1 : 0) - (a.auto ? 1 : 0) || a.name.localeCompare(b.name));
+const joinSel = (id, cur, on) => h("select", { "aria-label": "Preset à joindre", onchange: e => on(e.target.value) }, h("option", { value: "" }, "Sans preset"), myPresets(id).map(p => h("option", { value: p.name, selected: p.name === cur }, "Avec « " + p.name + " »")));
 /* mettre une nouvelle version en ligne : la mienne, ou un zip */
 async function drivePublish(it) {
   const g = DV.g, c = it.kind === "car" ? carOf(it.item) : null, own = it.kind === "car" ? (c && !c.kunos && c.status !== "illisible" ? c : null) : trackOf(it.item), same = own && driveState(it) === "have", ver = own ? (await api("mod_version", { kind: it.kind, id: own.id }).catch(() => ({}))).version : "";
-  let src = own && !same ? "own" : "zip", m = null, busy = false, here = true, closed = false; const toks = new Set(), note = noteBox(it.note), box = h("div", { class: "dvsrc" }), file = h("input", { type: "file", accept: ".zip,.7z,.rar", style: "display:none" }), msg = h("div", { class: "dvz", hidden: true });
+  let join = "", src = own && !same ? "own" : "zip", m = null, busy = false, here = true, closed = false; const toks = new Set(), note = noteBox(it.note), box = h("div", { class: "dvsrc" }), file = h("input", { type: "file", accept: ".zip,.7z,.rar", style: "display:none" }), msg = h("div", { class: "dvz", hidden: true });
   const say = (t, bad) => { msg.hidden = !t; msg.textContent = t || ""; msg.classList.toggle("bad", !!bad); };
   const opt = (k, l, t, off) => h("label", { class: "ck" + (off ? " off" : "") }, h("input", { type: "radio", name: "dvsrc", checked: src === k, disabled: !!off, onchange: () => { src = k; draw(); if (k === "zip" && !m) file.click(); } }), h("span", null, h("b", null, l), t ? h("small", null, t) : null));
   const draw = () => {
-    box.replaceChildren(own ? opt("own", "La version installée dans mon jeu", same ? "Identique à celle du groupe" : verOf(ver), same) : "",
+    const pre = it.kind === "car" && own && myPresets(own.id).length;
+    box.replaceChildren(own ? opt("own", "La version installée dans mon jeu", same && !pre ? "Identique à celle du groupe" : same ? "Identique, pour ajouter un preset" : verOf(ver), same && !pre) : "",
+      src === "own" && pre ? h("div", { class: "dvsz" }, joinSel(own.id, join, v => { join = v; draw(); })) : "",
       opt("zip", "Un fichier zip", m ? [m.file, verOf(m.version), fmtSize(m.size)].filter(Boolean).join(" · ") : ""),
       src === "zip" ? h("div", { class: "dvsz" }, h("button", { class: "btn xs", disabled: busy, onclick: () => file.click() }, busy ? "Ouverture…" : m ? "Changer de fichier…" : "Choisir le fichier…"), m ? h("label", { class: "ck" }, h("input", { type: "checkbox", checked: here, onchange: e => { here = e.target.checked; } }), h("span", null, "L'installer aussi dans mon jeu")) : null) : "");
-    const b = box.closest(".ov")?.querySelector(".ma .btn.primary"); if (b) b.disabled = busy || src === "zip" && !m;
+    const b = box.closest(".ov")?.querySelector(".ma .btn.primary"); if (b) b.disabled = busy || src === "zip" && !m || src === "own" && same && !join;
   };
   file.onchange = async () => {
     const f = file.files[0]; file.value = ""; if (!f) return; busy = true; m = null; say(`Ouverture de « ${f.name} » (${fmtSize(f.size)})…`); draw();
@@ -295,7 +377,7 @@ async function drivePublish(it) {
   };
   const p = modal({ title: `Mettre à jour « ${it.name} »`, body: [h("p", null, "Ta version remplace celle du groupe. Les autres sont prévenus et peuvent l'installer."), h("p", { class: "note" }, "En ligne maintenant : " + [verOf(it.info?.version), `${it.updated > it.created + 1 ? "mise à jour" : "ajoutée"} par ${it.mine ? "toi" : it.by || "un ancien membre"} ${quand(it.updated)}`].filter(Boolean).join(", ")), box, file, msg, note], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Mettre en ligne", kind: "primary", value: "go" }] });
   draw(); const go = await p === "go"; closed = true;
-  if (go) await driveAdd(g, [{ kind: it.kind, id: src === "own" ? own.id : m.id, note: note.querySelector("textarea").value.trim(), ...(src === "zip" ? { zip: m.zip, img: m.img, share: true, here } : {}) }]);
+  if (go) await driveAdd(g, [{ kind: it.kind, id: src === "own" ? own.id : m.id, note: note.querySelector("textarea").value.trim(), ...(src === "zip" ? { zip: m.zip, img: m.img, share: true, here } : join ? { preset: join } : {}) }]);
   if (toks.size && !busy) api("mod_zip_close", { zips: [...toks] }).catch(() => {});
 }
 async function driveNote(it) {
@@ -304,8 +386,8 @@ async function driveNote(it) {
   try { if (await frCall("POST", "/v1/drive/note", { id: it.id, note: t.value.trim() })) { toast(t.value.trim() ? "Note enregistrée" : "Note retirée"); driveLoad(DV.g); } } catch (e) { toast(e.message, true); }
 }
 async function driveDrop(it) {
-  if (!await confirmBox("Retirer du groupe", `Retirer « ${it.name} » ? Ceux qui l'ont déjà installé${it.kind === "track" || it.kind === "car" ? "e" : ""} la gardent.`, "Retirer")) return;
-  try { if (await frCall("POST", "/v1/drive/delete", { id: it.id })) { DV.items = DV.items.filter(x => x.id !== it.id); driveDraw(); toast(`« ${it.name} » retirée du groupe`); frRefresh(); } } catch (e) { toast(e.message, true); }
+  if (!await confirmBox("Retirer du groupe", `Retirer « ${it.name} » ? Ceux qui l'ont déjà ${it.kind === "sound" ? "le" : "la"} gardent.`, "Retirer")) return;
+  try { if (await frCall("POST", "/v1/drive/delete", { id: it.id })) { DV.items = DV.items.filter(x => x.id !== it.id); driveDraw(); toast(`« ${it.name} » ${it.kind === "sound" ? "retiré" : "retirée"} du groupe`); frRefresh(); } } catch (e) { toast(e.message, true); }
 }
 /* petite image du mod, faite sur ce PC */
 const drivePic = src => new Promise(res => {
@@ -314,7 +396,7 @@ const drivePic = src => new Promise(res => {
   }; im.src = src;
 });
 async function driveAdd(g, items) {
-  const out = []; for (const { img, ...i } of items) out.push({ ...i, pic: img === "" ? "" : await drivePic(img || (i.kind === "track" ? trackImg(i.id) : `/img/${TOKEN}/preview/${encodeURIComponent(i.id)}`)) });
+  const out = []; for (const { img, ...i } of items) out.push({ ...i, pic: img === "" || i.kind === "sound" ? "" : await drivePic(img || (i.kind === "track" ? trackImg(i.id) : `/img/${TOKEN}/preview/${encodeURIComponent(i.id)}`)) });
   try { const r = await api("drive_add", { group: g, items: out }); if (r.count) toast(items.every(i => i.share === false) ? "Installation…" : r.count > 1 ? `Ajout de ${r.count} mods lancé` : "Ajout lancé"); await frJobsTick(); driveUp(); } catch (e) { toast(e.message, true); }
 }
 /* ouvre un zip ou un 7z sur ce PC : rend les mods trouvés dedans */
@@ -327,7 +409,8 @@ async function driveAddBox(g, first) {
   const sel = new Map(), zips = [], toks = new Set(), seen = new Set(); let kind = "car", q = "", reading = 0, closed = false;
   const grid = h("div", { class: "dvp" }), seg = h("div", { class: "seg" }), note = h("div", { class: "note" }), all = h("button", { class: "chipb" }), search = h("input", { type: "text", placeholder: "Rechercher…", oninput: () => { q = search.value.trim().toLowerCase(); draw(); } });
   const key = i => i.kind + ":" + i.id, inDrive = i => (DV.items || []).find(x => x.kind === i.kind && x.item.toLowerCase() === i.id.toLowerCase());
-  const mine = k => (k === "car" ? S.cars.filter(c => !c.kunos && c.status !== "illisible").map(c => ({ kind: "car", id: c.id, name: c.name, img: carImg(c) })) : (FR.local?.tracks || []).filter(t => !t.kunos).map(t => ({ kind: "track", id: t.id, name: t.name, img: trackImg(t.id) }))).map(i => { const d = inDrive(i); return { ...i, d, st: d ? driveState(d) : "" }; });
+  if (!DV.snd) sndLoad().then(() => draw());
+  const mine = k => k === "sound" ? (DV.snd || []).map(s => ({ kind: "sound", id: s.key, name: s.name, img: "", size: s.size })).map(i => { const d = inDrive(i); return { ...i, d, st: d ? "have" : "" }; }) : (k === "car" ? S.cars.filter(c => !c.kunos && c.status !== "illisible").map(c => ({ kind: "car", id: c.id, name: c.name, img: carImg(c) })) : (FR.local?.tracks || []).filter(t => !t.kunos).map(t => ({ kind: "track", id: t.id, name: t.name, img: trackImg(t.id) }))).map(i => { const d = inDrive(i); return { ...i, d, st: d ? driveState(d) : "" }; });
   /* un mod sorti d'un zip passe avant celui du jeu qui a le même dossier */
   const fromZip = k => zips.filter(i => i.kind === k).map(i => { const d = inDrive(i); return { ...i, d, st: d ? d.fp && i.sig && sameV(i.sig, d.fp) ? "have" : "diff" : "" }; });
   const list = k => { const Z = fromZip(k), has = new Set(Z.map(i => i.id.toLowerCase())); return [...Z, ...mine(k).filter(i => !has.has(i.id.toLowerCase()))]; };
@@ -342,6 +425,10 @@ async function driveAddBox(g, first) {
       try {
         const r = await modZip(f); if (closed) { api("mod_zip_close", { zips: r.mods.map(m => m.zip) }).catch(() => {}); return; }
         seen.add(id);
+        if (r.sounds?.length) {
+          if (!sndOk()) { bad.push(`« ${f.name} » est un son. Le serveur d'amis doit être mis à jour (1.20.0) pour les partager.`); continue; }
+          await sndLoad(); for (const s of r.sounds) { const i = mine("sound").find(x => x.id === s.key); if (i && can(i)) sel.set(key(i), i); else if (i) bad.push(`« ${s.name} » est déjà dans le groupe.`); } last ||= "sound"; continue;
+        }
         for (const m of r.mods) {
           toks.add(m.zip);
           const old = zips.findIndex(z => key(z) === key(m)); const gone = old >= 0 ? zips.splice(old, 1)[0].zip : ""; zips.unshift(m); if (gone && !zips.some(z => z.zip === gone)) { toks.delete(gone); api("mod_zip_close", { zips: [gone] }).catch(() => {}); } sel.delete(key(m));
@@ -355,6 +442,11 @@ async function driveAddBox(g, first) {
   const can = i => !!i.zip || !i.d || i.st === "diff" && canPut(i.d);
   /* où ça va : au groupe, et pour un zip dans mon jeu aussi */
   let share = true, here = true; const where = h("div", { class: "dvw", hidden: true });
+  const joins = {}, jbox = h("div", { class: "dvj", hidden: true });
+  const drawJoin = () => {
+    const L = [...sel.values()].filter(i => i.kind === "car" && !i.zip && myPresets(i.id).length); jbox.hidden = !L.length || kind !== "car"; if (jbox.contains(document.activeElement)) return;
+    jbox.replaceChildren(h("b", null, "Presets", helpIcon("La voiture part toujours d'origine. Si tu joins un preset, il arrive dans la liste de tes potes avec la voiture, et ils choisissent de l'appliquer ou non.")), ...L.map(i => h("div", { class: "svr" }, h("span", null, i.name), joinSel(i.id, joins[i.id], v => { joins[i.id] = v; }))));
+  };
   const minePc = i => { const o = i.kind === "car" ? (FR.local?.cars || []).find(c => low(c.id) === low(i.id)) || carOf(i.id) : trackOf(i.id); return !o ? "new" : i.sig && o.sig && sameV(i.sig, o.sig) ? "same" : "old"; };
   const plan = () => [...sel.values()].map(i => ({ i, share: share && !i.lock && (!i.d || i.st === "diff" && canPut(i.d)), here: !!i.zip && here && minePc(i) !== "same" })).filter(x => x.share || x.here);
   const drawWhere = () => {
@@ -365,18 +457,18 @@ async function driveAddBox(g, first) {
   };
   const draw = () => {
     const A = list(kind), L = A.filter(i => can(i) && (!q || (i.name + " " + i.id).toLowerCase().includes(q))).sort((a, b) => !!b.zip - !!a.zip || a.name.localeCompare(b.name)), hid = A.length - A.filter(can).length;
-    seg.replaceChildren(...[["car", "Voitures"], ["track", "Maps"]].map(([k, l]) => { const n = [...sel.keys()].filter(x => x.startsWith(k + ":")).length; return h("button", { class: kind === k ? "on" : "", onclick: () => { kind = k; draw(); } }, l + (n ? ` · ${n}` : "")); }));
+    seg.replaceChildren(...[["car", "Voitures"], ["track", "Maps"], ...(sndOk() ? [["sound", "Sons"]] : [])].map(([k, l]) => { const n = [...sel.keys()].filter(x => x.startsWith(k + ":")).length; return h("button", { class: kind === k ? "on" : "", onclick: () => { kind = k; draw(); } }, l + (n ? ` · ${n}` : "")); }));
     const T = L.filter(i => i.zip || !i.d), every = T.length && T.every(i => sel.has(key(i))); /* remplacer un mod du groupe se coche à la main */ all.textContent = every ? "Tout décocher" : "Tout cocher"; all.disabled = !T.length; all.onclick = () => { for (const i of T) every ? sel.delete(key(i)) : sel.set(key(i), i); draw(); };
-    grid.replaceChildren(...(L.length ? L.map(i => h("button", { class: "dvq" + (sel.has(key(i)) ? " on" : ""), "aria-pressed": sel.has(key(i)) ? "true" : "false", title: i.id, onclick: () => { sel.has(key(i)) ? sel.delete(key(i)) : sel.set(key(i), i); draw(); } }, h("div", { class: "dvi" + (i.kind === "track" ? " tr" : "") }, h("img", { src: i.img, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(h("span", null, i.name[0]?.toUpperCase() || "?")) })), h("span", null, i.name), i.zip || i.d ? h("small", { class: i.d ? "" : "z" }, [i.lock ? "Protégé, sur ton PC seulement" : i.zip ? "Zip" + (i.size ? ` · ${fmtSize(i.size)}` : "") : "", i.d ? i.st === "diff" && canPut(i.d) ? "Remplace la version du groupe" : i.st === "diff" ? "Déjà ajouté par " + (i.d.by || "un membre") : "Déjà dans le groupe" : ""].filter(Boolean).join(" · ")) : null)) : [h("div", { class: "note" }, FR.local || kind === "car" ? "Rien à ajouter ici." : "Chargement…")]));
-    drawWhere(); note.textContent = [hid ? `${modWord(hid, kind)} déjà dans le groupe.` : "", kind === "car" ? "Les voitures du jeu et les mods protégés ne sont pas dans la liste. Tes réglages ne partent pas : c'est la voiture d'origine qui est envoyée." : "Les maps du jeu ne sont pas dans la liste."].filter(Boolean).join(" ");
+    grid.replaceChildren(...(L.length ? L.map(i => h("button", { class: "dvq" + (sel.has(key(i)) ? " on" : ""), "aria-pressed": sel.has(key(i)) ? "true" : "false", title: i.id, onclick: () => { sel.has(key(i)) ? sel.delete(key(i)) : sel.set(key(i), i); draw(); } }, h("div", { class: "dvi" + (i.kind === "track" ? " tr" : "") }, i.kind === "sound" ? h("span", null, "♪") : h("img", { src: i.img, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(h("span", null, i.name[0]?.toUpperCase() || "?")) })), h("span", null, i.name), i.zip || i.d ? h("small", { class: i.d ? "" : "z" }, [i.lock ? "Protégé, sur ton PC seulement" : i.zip ? "Zip" + (i.size ? ` · ${fmtSize(i.size)}` : "") : "", i.d ? i.st === "diff" && canPut(i.d) ? "Remplace la version du groupe" : i.st === "diff" ? "Déjà ajouté par " + (i.d.by || "un membre") : "Déjà dans le groupe" : ""].filter(Boolean).join(" · ")) : null)) : [h("div", { class: "note" }, kind === "sound" ? "Aucun son. Importe un zip : son .bank et son GUIDs.txt." : FR.local || kind === "car" ? "Rien à ajouter ici." : "Chargement…")]));
+    drawWhere(); drawJoin(); note.textContent = [hid ? `${modWord(hid, kind)} déjà dans le groupe.` : "", kind === "car" ? "Les voitures du jeu et les mods protégés ne sont pas dans la liste. La voiture est envoyée d'origine : tes réglages ne partent que si tu joins un preset." : kind === "sound" ? "Ce sont les sons de ta liste « Mes sons ». Tes potes choisissent ensuite la voiture qui le reçoit." : "Les maps du jeu ne sont pas dans la liste."].filter(Boolean).join(" ");
     const b = grid.closest(".ov")?.querySelector(".ma .btn.primary"); if (b) { const P = plan(), up = P.length && P.every(x => !x.share); b.disabled = !P.length || reading > 0; b.textContent = !P.length ? "Ajouter" : `${up ? P.every(x => minePc(x.i) === "old") ? "Mettre à jour" : "Installer" : "Ajouter"} ${modWord(P.length)}`; }
   };
   if (!FR.local) api("fr_sync", { upload: false }).then(l => { FR.local = l.local; draw(); }).catch(() => {});
-  const p = modal({ title: `Ajouter à « ${g.name} »`, wide: true, body: [h("div", { class: "dvtop" }, seg, h("div", { class: "fx", style: "flex:1" }, search), all, imp, file), zmsg, grid, where, FR.me?.features?.drive_note ? nb : null, h("p", { class: "note" }, note)], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Ajouter", kind: "primary", value: "go" }] });
+  const p = modal({ title: `Ajouter à « ${g.name} »`, wide: true, body: [h("div", { class: "dvtop" }, seg, h("div", { class: "fx", style: "flex:1" }, search), all, imp, file), zmsg, grid, jbox, where, FR.me?.features?.drive_note ? nb : null, h("p", { class: "note" }, note)], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Ajouter", kind: "primary", value: "go" }] });
   grid.take = take; draw(); search.focus(); if (first?.length) take(first);
   const go = await p === "go" && plan().length; closed = true;
   const nt = nb.querySelector("textarea").value.trim();
-  if (go) await driveAdd(g.id, plan().map(({ i, share, here }) => ({ kind: i.kind, id: i.id, ...(nt ? { note: nt } : {}), ...(i.zip ? { zip: i.zip, img: i.img, share, here } : {}) })));
+  if (go) await driveAdd(g.id, plan().map(({ i, share, here }) => ({ kind: i.kind, id: i.id, ...(nt ? { note: nt } : {}), ...(i.zip ? { zip: i.zip, img: i.img, share, here } : joins[i.id] && i.kind === "car" ? { preset: joins[i.id] } : {}) })));
   if (toks.size) api("mod_zip_close", { zips: [...toks] }).catch(() => {});
 }
 /* fin d'un ajout ou d'une installation : un seul message pour tout un lot */
@@ -390,8 +482,9 @@ async function driveDone(fin) {
     const put = k === "dput" ? l.filter(j => j.put) : [], lone = k === "dput" && l.every(j => j.share === false), pcs = put.length ? put.every(j => j.upd) ? "mis à jour sur ton PC" : "installé sur ton PC" : "";
     for (const j of l) if (j.put_err) toast(`« ${j.car} » n'a pas pu être installé sur ton PC : ${j.put_err}`, true);
     if (lone || put.length && l.length === 1) toast(l.length > 1 ? `${l.length} mods ${put.every(j => j.upd) ? "mis à jour" : "installés"} sur ton PC` : `« ${l[0].car} » : ${lone ? pcs : (l[0].same ? "déjà dans le groupe" : l[0].gupd ? "mis à jour dans le groupe" : "ajouté au groupe") + ", " + pcs}`);
-    else toast(k === "dget" ? (l.length > 1 ? `${l.length} mods installés` : `« ${l[0].car} » installée`) : l.length > 1 ? `${l.length} mods ajoutés au groupe` : l[0].same ? `« ${l[0].car} » est déjà dans le groupe` : `« ${l[0].car} » ${l[0].gupd ? "mise à jour dans le" : "ajoutée au"} groupe`);
-    if (k === "dget" || put.length) try { if (l.some(j => j.mod === "car")) applyInit(await api("rescan")); FR.local = (await api("fr_sync", { upload: true })).local; } catch (e) { }
+    else toast(k === "dget" ? (l.length > 1 ? `${l.length} mods installés` : l[0].mod === "sound" ? `« ${l[0].car} » est dans « Mes sons ». Mets-le sur une voiture.` : `« ${l[0].car} » installée` + (l[0].preset ? `, avec le preset « ${l[0].preset} » dans ta liste` : "")) : l.length > 1 ? `${l.length} mods ajoutés au groupe` : l[0].same ? `« ${l[0].car} » est déjà dans le groupe` : `« ${l[0].car} » ${l[0].gupd ? "mise à jour dans le" : l[0].mod === "sound" ? "ajouté au" : "ajoutée au"} groupe`);
+    if (l.some(j => j.mod === "sound")) await sndLoad();
+    if (k === "dget" || put.length) try { if (l.some(j => j.mod === "car")) { applyInit(await api("rescan")); if (l.some(j => j.preset)) S.presets = (await api("presets_auto")).presets; } FR.local = (await api("fr_sync", { upload: true })).local; } catch (e) { }
   }
   if (FR.view === "srv") { await frRefresh(); srvDraw(); }
   if (S.page === "friends" && FR.view === "drive" && FR.gsel) { if (D.some(j => j.kind === "dput")) await driveLoad(FR.gsel); driveDraw(); }
@@ -410,8 +503,8 @@ function driveGauge(D) {
   const keep = Math.max(sp.min_free || 0, (sp.total || 0) / 10), byDisk = Math.max(0, sp.free - keep), left = Math.max(0, sp.quota - sp.used), room = Math.min(left, byDisk), cap = Math.max(1, sp.used + room), tight = byDisk < left;
   const sum = k => D.mods.filter(m => m.kind === k).reduce((a, m) => a + m.size, 0), n = k => D.mods.filter(m => m.kind === k).length;
   /* le même fichier dans deux groupes ne prend la place qu'une fois : on ramène à ce qui est vraiment occupé */
-  const c = sum("car"), t = sum("track"), z = c + t > sp.used && c + t ? sp.used / (c + t) : 1, up = Math.max(0, sp.used - (c + t) * z), full = room < 2 ** 30 / 2, pct = v => `width:${Math.max(0, 100 * v / cap).toFixed(3)}%`;
-  const L = [["car", "Voitures", c * z, n("car")], ["track", "Maps", t * z, n("track")], ...(up > 2 ** 20 ? [["up", "Envois en cours", up, 0]] : [])];
+  const c = sum("car"), t = sum("track"), so = sum("sound"), al = c + t + so, z = al > sp.used && al ? sp.used / al : 1, up = Math.max(0, sp.used - al * z), full = room < 2 ** 30 / 2, pct = v => `width:${Math.max(0, 100 * v / cap).toFixed(3)}%`;
+  const L = [["car", "Voitures", c * z, n("car")], ["track", "Maps", t * z, n("track")], ...(so ? [["sound", "Sons", so * z, n("sound")]] : []), ...(up > 2 ** 20 ? [["up", "Envois en cours", up, 0]] : [])];
   return fsec("Place pour les mods", null, h("div", { class: "mgp" + (full ? " full" : "") },
     h("div", { class: "mgpt" }, h("b", null, `${G(sp.used)} utilisés`), h("span", null, full && !room ? "Plus de place" : `Il reste ${G(room)}`)),
     h("div", { class: "mgpb", role: "img", "aria-label": `${G(sp.used)} utilisés sur ${G(tight ? cap : sp.quota)}` }, L.map(([k, , v]) => v > 0 ? h("i", { class: k, style: pct(v) }) : null)),
@@ -457,7 +550,7 @@ function driveManager(num, tog, se) {
       ...(ids.length ? [h("button", { class: "btn danger", onclick: () => drop(ids) }, "Supprimer"), h("button", { class: "btn", onclick: () => plan(ids) }, "Programmer…"), S_.some(m => m.plan) ? h("button", { class: "btn", onclick: () => act("unplan", S_.filter(m => m.plan).map(m => m.id), {}, () => "Suppression annulée") }, "Annuler la date") : "",
         S_.every(m => m.keep) ? h("button", { class: "btn", onclick: () => act("unkeep", ids, {}, () => "Protection enlevée") }, "Ne plus protéger") : h("button", { class: "btn", title: "Jamais supprimé automatiquement", onclick: () => act("keep", ids, {}, n => `${modWord(n)} protégé${s(n)}`) }, "Protéger"), h("button", { class: "btn ghost", onclick: () => { M.sel.clear(); draw(); } }, "Désélectionner")] : []));
     list.replaceChildren(...(L.length ? L.slice(0, 400).map(m => h("label", { class: "mgr" + (M.sel.has(m.id) ? " on" : ""), "data-m": m.id }, h("input", { type: "checkbox", checked: M.sel.has(m.id), "aria-label": m.name, onchange: () => { M.sel.has(m.id) ? M.sel.delete(m.id) : M.sel.add(m.id); draw(); } }),
-      h("div", { class: "l" }, h("b", null, m.name), h("small", null, `${m.kind === "track" ? "Map" : "Voiture"} · ${m.group} · ${m.by || "compte supprimé"} · ${ago(m.updated)}`)),
+      h("div", { class: "l" }, h("b", null, m.name), h("small", null, `${m.kind === "track" ? "Map" : m.kind === "sound" ? "Son" : "Voiture"} · ${m.group} · ${m.by || "compte supprimé"} · ${ago(m.updated)}`)),
       h("div", { class: "mgs" }, m.keep ? h("span", { class: "tag" }, "Protégé") : m.del ? h("span", { class: "tag warn", title: hhmm(m.del) + (m.plan === m.del ? " · date choisie" : " · plus utilisé") }, "Supprimé " + inTime(m.del)) : null, h("small", { title: m.dl ? "Dernier téléchargement " + ago(m.used) : "" }, m.dl ? `${m.dl} téléchargement${s(m.dl)}` : "Jamais téléchargé")),
       h("span", { class: "mgz" }, fmtSize(m.size)))) : [h("div", { class: "note", style: "padding:14px" }, D.mods.length ? "Aucun mod ne correspond." : "Aucun mod sur le serveur pour l'instant.")]));
   };
@@ -466,7 +559,7 @@ function driveManager(num, tog, se) {
     [...new Set([0, 14, 30, 60, 90, 180, se.drive_idle_days])].sort((a, b) => a - b).map(n => h("option", { value: n, selected: se.drive_idle_days === n }, n ? `Après ${n} jours` : "Jamais")));
   const set = async b => { try { const r = await frCall("POST", "/v1/admin/settings", b); if (r) { FR.admin.stats.settings = r.settings; toast("Enregistré"); driveAdminLoad(); } } catch (e) { toast(e.message, true); } };
   return [driveGauge(D),
-    fsec("Mods", null, h("div", { class: "mg" }, h("div", { class: "dvtop" }, h("input", { type: "text", placeholder: "Rechercher un mod", value: M.q, oninput: e => { M.q = e.target.value; draw(); } }), pick("st", "Tous", [["car", "Voitures"], ["track", "Maps"], ["never", "Jamais téléchargés"], ["plan", "Bientôt supprimés"], ["keep", "Protégés"]]), pick("grp", "Tous les groupes", uniq("group").map(g => [g, g])), pick("by", "Tous les joueurs", uniq("by").map(g => [g || "?", g || "Compte supprimé"])),
+    fsec("Mods", null, h("div", { class: "mg" }, h("div", { class: "dvtop" }, h("input", { type: "text", placeholder: "Rechercher un mod", value: M.q, oninput: e => { M.q = e.target.value; draw(); } }), pick("st", "Tous", [["car", "Voitures"], ["track", "Maps"], ["sound", "Sons"], ["never", "Jamais téléchargés"], ["plan", "Bientôt supprimés"], ["keep", "Protégés"]]), pick("grp", "Tous les groupes", uniq("group").map(g => [g, g])), pick("by", "Tous les joueurs", uniq("by").map(g => [g || "?", g || "Compte supprimé"])),
       h("select", { "aria-label": "Trier", onchange: e => { M.sort = e.target.value; draw(); } }, [["size", "Plus lourds"], ["used", "Moins utilisés"], ["new", "Plus récents"], ["name", "Nom"]].map(([v, l]) => h("option", { value: v, selected: M.sort === v }, l)))), h("div", { id: "mgUp" }, mgUp()), bar, list)),
     !isBoss() ? null : fsec("Suppression automatique", "Un mod protégé n'est jamais concerné.", h("div", null, h("div", { class: "srow" }, h("div", { class: "l" }, "Mods que plus personne ne télécharge", h("small", null, "Compte à partir du dernier téléchargement, ou de l'ajout. La date s'affiche sur le mod avant.")), days),
       tog("drive_auto", "Faire de la place quand c'est plein", "Quand un ajout ne rentre pas, les mods les moins utilisés partent. Jamais ceux de moins de 3 jours."))),

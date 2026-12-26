@@ -669,6 +669,34 @@ pub fn original_acd_md5(car: &Car) -> String {
     if p.is_file() { file_md5(&p) } else { String::new() }
 }
 
+/// Cree le data.acd d'une voiture livree avec un dossier data ouvert, comme « Pack data » de Content Manager.
+/// Sans lui, un serveur qui en a un refuse la voiture. Le dossier data n'est pas touche ; les reglages en cours sont remis.
+pub fn pack_data(car: &mut Car, store: &Store) -> R<bool> {
+    if car.has_acd() {
+        return Ok(false);
+    }
+    let base = car.base_files(store)?;
+    if !base.keys().any(|k| k.eq_ignore_ascii_case("car.ini")) || base.keys().any(|k| !safe_name(k)) {
+        return Err("le dossier data de cette voiture est incomplet : impossible de créer son data.acd".into());
+    }
+    let blob = pack_acd(&base, &car.id, &[])?;
+    let edits = if car.marked() { Some(store.load_applied(&car.id).map(|v| sanitize_edits(&v)).transpose()?.unwrap_or_default()) } else { None };
+    if edits.is_some() {
+        reset_car(car, store)?;
+    }
+    let t = car.path.join("data.acd.__tmp");
+    fs::write(&t, &blob).map_err(io)?;
+    fs::rename(&t, car.live()).map_err(io)?;
+    car.key_name = Some(car.id.clone());
+    match edits {
+        Some(e) => {
+            apply_car(car, &e, store)?;
+        }
+        None => car.sync_note = sync_server(car, store),
+    }
+    Ok(true)
+}
+
 /// Installe le data.acd exact de l'auteur d'un preset (meme checksum que lui).
 pub fn install_author_acd(car: &mut Car, store: &Store, edits: &Edits, blob: &[u8]) -> R<Vec<String>> {
     let mut names: Vec<String> = car.key_name.iter().cloned().collect();
@@ -677,6 +705,8 @@ pub fn install_author_acd(car: &mut Car, store: &Store, edits: &Edits, blob: &[u
         .iter()
         .find_map(|n| read_acd(blob, n, None).ok().filter(|f| f.keys().any(|k| k.to_lowercase() == "car.ini")))
         .ok_or("ce fichier ne correspond pas à cette voiture (le dossier n'a pas le même nom que chez l'auteur)")?;
+    // voiture au dossier data ouvert : sans data.acd d'origine, celui de l'auteur serait mis de cote au prochain demarrage
+    pack_data(car, store)?;
     let skipped = apply_car(car, edits, store)?;
     for (name, content) in &files {
         if safe_name(name) {
@@ -826,4 +856,47 @@ pub fn forget_all(cars: &mut [Car], store: &Store) -> (Vec<String>, Vec<String>)
 pub fn server_code(car: &Car) -> String {
     let p = car.live();
     if p.is_file() { code_of_md5(&file_md5(&p)) } else { String::new() }
+}
+
+#[cfg(test)]
+mod pack_tests {
+    use super::*;
+    /// Dossier data ouvert : data.acd cree, reglages gardes, preset d'un pote qui tient apres un redemarrage
+    #[test]
+    fn open_data() {
+        let d = std::env::temp_dir().join(format!("act_pack_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let ac = d.join("ac");
+        let cd = ac.join("content/cars/Ma_Polo");
+        fs::create_dir_all(cd.join("data")).unwrap();
+        fs::write(cd.join("data/car.ini"), "[HEADER]\nVERSION=2\n[BASIC]\nTOTALMASS=1200\n").unwrap();
+        fs::write(cd.join("data/power.lut"), "0|10\n1000|20\n").unwrap();
+        let store = Store::new(Some(d.join("app")));
+        let get = || scan_cars(&ac).into_iter().next().unwrap();
+        let mut c = get();
+        assert_eq!(c.status(), "data ouvert");
+        let e = sanitize_edits(&serde_json::json!({"ini": {"car.ini": {"BASIC": {"TOTALMASS": "1100"}}}})).unwrap();
+        // deja reglee : le reglage reste, l'origine aussi
+        apply_car(&mut c, &e, &store).unwrap();
+        assert!(c.marked() && !c.live().is_file());
+        assert!(pack_data(&mut c, &store).unwrap() && !pack_data(&mut c, &store).unwrap());
+        let mass = |b: &[u8]| String::from_utf8_lossy(&read_acd(b, "ma_polo", None).unwrap()["car.ini"]).contains("1100");
+        let mut c = get();
+        assert!(c.marked() && mass(&fs::read(c.live()).unwrap()) && !mass(&fs::read(c.parked_path()).unwrap()));
+        reset_car(&mut c, &store).unwrap();
+        assert!(!mass(&fs::read(cd.join("data.acd")).unwrap()) && cd.join("data/power.lut").is_file());
+        // le fichier d'un pote sur une voiture encore ouverte
+        let mut files = c.base_files(&store).unwrap();
+        files.insert("car.ini".into(), b"[HEADER]\nVERSION=2\n[BASIC]\nTOTALMASS=1100\n".to_vec());
+        let blob = pack_acd(&files, "Ma_Polo", &[]).unwrap();
+        fs::remove_file(cd.join("data.acd")).unwrap();
+        let mut c = get();
+        assert_eq!(c.status(), "data ouvert");
+        install_author_acd(&mut c, &store, &Edits::default(), &blob).unwrap();
+        let mut c = get();
+        assert!(c.marked() && fs::read(c.live()).unwrap() == blob);
+        reset_car(&mut c, &store).unwrap();
+        assert!(!mass(&fs::read(cd.join("data.acd")).unwrap()));
+        let _ = fs::remove_dir_all(&d);
+    }
 }

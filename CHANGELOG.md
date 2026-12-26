@@ -4,6 +4,20 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.20]
+! Mise à jour obligatoire
++ Serveurs : « Qui peut entrer » vérifie chaque joueur en direct. L'hôte voit qui serait refusé, avec quelle voiture, et pourquoi : preset différent, autre version, fichier manquant.
++ Sur le serveur d'un pote, l'app te dit avant d'entrer ce qui te ferait refuser, avec un bouton pour le régler : remettre d'origine, envoyer ton preset ou installer sa version.
++ Presets : une voiture sans réglage peut être enregistrée et envoyée telle quelle, même avec un dossier data ouvert. L'app crée son data.acd toute seule, comme « Pack data » dans Content Manager.
++ Mods d'un groupe : quand tu ajoutes une voiture, tu choisis d'y joindre un de tes presets ou non. Il arrive dans la liste de tes potes, sans être appliqué tout seul.
++ Mods d'un groupe : les sons aussi. Dépose le zip d'un son, tes potes l'installent et choisissent la voiture qui le reçoit.
++ Checksum failed : entre amis d'un groupe, plus de code à coller, l'app compare toute seule. S'il manque le data.acd d'une voiture, un bouton le refait.
++ « Checksum failed ? » est maintenant sur la page de chaque serveur, dans l'onglet Serveurs. Plus besoin de passer par les paramètres.
+- Un preset qui contient la voiture de l'auteur s'installe même si ta version du mod est différente. Il n'est plus refusé.
+- Un preset reçu sur une voiture au dossier data ouvert reste bien appliqué après un redémarrage de l'app.
+- Checksum failed : l'app ne dit plus « Tout est identique » à l'hôte quand elle n'a comparé que son jeu et son serveur, sans ses potes.
+- Checksum failed : quand une voiture est remplacée par une version sans data.acd, l'app repère l'ancien fichier resté sur ton serveur et l'enlève avec « Corriger ». Elle ne demande plus de réinstaller la voiture pour rien.
+
 ## [2.11.19]
 ! Mise à jour obligatoire
 + Serveurs : ceux que tes potes partagent s'affichent même éteints, avec la map, les voitures et ce qui te manque.

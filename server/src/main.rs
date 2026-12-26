@@ -237,7 +237,7 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
             .unwrap_or_default(),
         // un doublon est publie tout de suite : le groupe est prevenu des le depart
         "/v1/admin/drive/act" => drive::members_of(c, &drive::ids(b)),
-        "/v1/drive/start" => drive::members(c, gid),
+        "/v1/drive/start" | "/v1/drive/chk_set" => drive::members(c, gid),
         "/v1/drive/ready" => uid(s(b, "by")).into_iter().collect(),
         "/v1/drive/delete" | "/v1/drive/note" => drive::members(c, drive::group_of(c, gid)),
         "/v1/transfer/start" => uid(s(b, "to")).into_iter().collect(),
@@ -1592,6 +1592,7 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
                 g["srv_off"] = json!(drive::known_of(c, id, me, &live));
                 g["live"] = json!(live);
                 g["ready"] = json!(drive::ready_of(c, id, me));
+                g["chk"] = json!(drive::chk_of(c, id));
             }
             let last: Option<(String, String, String, i64, i64)> = c
                 .prepare_cached("SELECT x.kind, x.body, u.name, x.sender, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 AND x.kind<>'deleted' ORDER BY x.id DESC LIMIT 1")

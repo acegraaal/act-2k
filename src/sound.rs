@@ -328,6 +328,35 @@ fn lib(root: &Path) -> PathBuf {
 fn key_ok(k: &str) -> bool {
     k.len() == 16 && k.chars().all(|c| c.is_ascii_hexdigit())
 }
+/// Un son de la bibliotheque a mettre dans un groupe : (nom, dossier)
+pub fn shared(root: &Path, key: &str) -> Option<(String, PathBuf)> {
+    let d = lib(root).join(key);
+    let v: Value = key_ok(key).then(|| fs::read(d.join("info.json")).ok()).flatten().and_then(|b| serde_json::from_slice(&b).ok())?;
+    (d.join("son.bank").is_file() && d.join("GUIDs.txt").is_file()).then(|| (v["name"].as_str().unwrap_or("Son").to_string(), d))
+}
+/// Une archive deposee dans un groupe qui n'est qu'un son : elle rejoint la bibliotheque. None : aucun son dedans.
+pub fn from_archive(root: &Path, ac: &Path, f: &Path, name: &str) -> Option<R<Vec<Value>>> {
+    if f.metadata().ok()?.len() > MAX_UP as u64 {
+        return None;
+    }
+    let l = open_any(name, &fs::read(f).ok()?).ok()?;
+    l.iter().any(|(n, _)| n.to_lowercase().ends_with(".bank")).then(|| ingest(root, ac, name, l))
+}
+/// Son telecharge depuis un groupe. Tout est reverifie : le fichier vient de quelqu'un d'autre.
+pub fn from_group(root: &Path, zip: &Path, key: &str, name: &str) -> R<PathBuf> {
+    let bad = || "son reçu illisible".to_string();
+    let l = open_zip(std::io::BufReader::new(fs::File::open(zip).map_err(e2s)?), false)?;
+    let b = l.iter().find(|(n, b)| n.to_lowercase().ends_with(".bank") && is_bank(b) && b.len() as u64 <= MAX_BANK).ok_or_else(bad)?;
+    let g = l.iter().find(|(n, _)| n.to_lowercase().ends_with(".txt")).map(|(_, b)| text(b)).ok_or_else(bad)?;
+    let g = pick_guids(&g.replace(ANY, "voiture"), "voiture", ANY).filter(|g| !events(g).is_empty()).ok_or_else(bad)?;
+    let n: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+    let a = add(root, if n.trim().is_empty() { "Son" } else { n.trim() }, "groupe", &b.1, &g)?;
+    if a["key"].as_str() != Some(key) {
+        return Err(bad());
+    }
+    Ok(lib(root).join(key))
+}
+
 pub fn library(root: &Path) -> Value {
     let mut o: Vec<Value> = fs::read_dir(lib(root)).into_iter().flatten().flatten().filter_map(|e| {
         let k = e.file_name().to_string_lossy().to_string();

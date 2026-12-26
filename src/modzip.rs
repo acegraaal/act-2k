@@ -115,6 +115,8 @@ fn stem_id(file: &str) -> String {
     s.chars().take(80).collect()
 }
 
+/// Ni voiture ni map : l'app regarde alors si c'est un son
+pub const NOTHING: &str = "aucune voiture, map ni son trouvé dedans";
 /// Ce qu'on garde, decide avant d'ecrire quoi que ce soit
 struct Plan {
     /// taille compressee de chaque mod, quand l'archive la donne
@@ -136,7 +138,7 @@ impl Plan {
         }
         if out.is_empty() {
             let inner = names.iter().any(|n| [".zip", ".7z", ".rar"].iter().any(|x| n.to_lowercase().ends_with(x)));
-            return Err(if inner { "ce fichier contient d'autres archives : ouvre-le et dépose celles qui sont dedans".into() } else { "aucune voiture ni map trouvée dedans".into() });
+            return Err(if inner { "ce fichier contient d'autres archives : ouvre-le et dépose celles qui sont dedans".into() } else { NOTHING.into() });
         }
         if out.len() > 200 {
             return Err("trop de mods d'un coup (200 maximum)".into());

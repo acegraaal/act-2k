@@ -48,6 +48,11 @@ pub fn init(c: &Connection) -> rusqlite::Result<()> {
     if have == 0 {
         c.execute_batch("ALTER TABLE drive ADD COLUMN parts TEXT NOT NULL DEFAULT '';")?;
     }
+    // 1.20 : ce que le serveur de jeu d'un pote verifie (empreintes seulement), et ce qui bloque chez chacun
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS gchk(grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            srv TEXT NOT NULL, h TEXT NOT NULL, code TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(grp,user,srv));",
+    )?;
     // 1.19 : serveurs de jeu partages, gardes meme quand ils sont eteints
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS gservers(grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -55,6 +60,10 @@ pub fn init(c: &Connection) -> rusqlite::Result<()> {
          CREATE TABLE IF NOT EXISTS gready(grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             host INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, srv TEXT NOT NULL, miss INTEGER NOT NULL, diff INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(grp,user,host,srv));",
     )?;
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('gready') WHERE name='probs'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch("BEGIN; ALTER TABLE gready ADD COLUMN h TEXT NOT NULL DEFAULT ''; ALTER TABLE gready ADD COLUMN probs TEXT NOT NULL DEFAULT '[]'; COMMIT;")?;
+    }
     Ok(())
 }
 const NOTE_MAX: usize = 300;
@@ -100,6 +109,7 @@ pub fn live_set(c: &Connection, me: i64, ip: &str, b: &Value) -> R<(Value, Vec<i
         let body = json!(all).to_string();
         let old: Option<String> = c.query_row("SELECT body FROM gservers WHERE grp=?1 AND user=?2", [g, me], |r| r.get(0)).optional().map_err(db_err)?;
         if all.is_empty() {
+            c.execute("DELETE FROM gchk WHERE grp=?1 AND user=?2", [g, me]).map_err(db_err)?;
             renew = c.execute("DELETE FROM gservers WHERE grp=?1 AND user=?2", [g, me]).map_err(db_err)? > 0;
         } else if old.as_deref() != Some(&body) {
             c.execute("INSERT INTO gservers(grp,user,body,at) VALUES(?1,?2,?3,?4) ON CONFLICT(grp,user) DO UPDATE SET body=?3, at=?4", params![g, me, body, now()]).map_err(db_err)?;
@@ -139,10 +149,24 @@ fn servers(b: &Value, k: &str, ip: &str, max: usize) -> Vec<Value> {
     }
     list
 }
+/// Ce qui bloque chez un joueur : des voitures et des raisons connues, rien d'autre
+fn probs(b: &Value) -> String {
+    let one = |x: &Value| {
+        let (kind, why) = (s(x, "kind"), s(x, "why"));
+        (matches!(kind, "car" | "collider" | "track" | "system") && matches!(why, "" | "folder" | "open" | "packed" | "file" | "tuned_me" | "tune" | "mod")).then(|| json!({"car": game_id(s(x, "car")), "kind": kind, "why": why, "t": x["t"].as_bool() == Some(true)}))
+    };
+    json!(b.get("probs").and_then(|v| v.as_array()).into_iter().flatten().take(12).filter_map(one).collect::<Vec<_>>()).to_string()
+}
+/// Les serveurs partages dont on connait les empreintes (la liste seulement : le code se demande a part)
+pub fn chk_of(c: &Connection, g: i64) -> Vec<Value> {
+    c.prepare_cached("SELECT u.name,k.srv,k.h FROM gchk k JOIN users u ON u.id=k.user JOIN gservers s ON s.grp=k.grp AND s.user=k.user JOIN gmembers m ON m.grp=k.grp AND m.user=k.user AND m.status='member' WHERE k.grp=?1")
+        .and_then(|mut s| s.query_map([g], |r| Ok(json!({"by": r.get::<_, String>(0)?, "srv": r.get::<_, String>(1)?, "h": r.get::<_, String>(2)?}))).map(|it| it.filter_map(|x| x.ok()).collect()))
+        .unwrap_or_default()
+}
 /// Pour celui qui heberge : ou en sont les membres, serveur par serveur
 pub fn ready_of(c: &Connection, g: i64, me: i64) -> Vec<Value> {
-    c.prepare_cached("SELECT u.name,r.srv,r.miss,r.diff,r.at FROM gready r JOIN users u ON u.id=r.user JOIN gmembers m ON m.grp=r.grp AND m.user=r.user AND m.status='member' WHERE r.grp=?1 AND r.host=?2")
-        .and_then(|mut s| s.query_map([g, me], |r| Ok(json!({"who": r.get::<_, String>(0)?, "srv": r.get::<_, String>(1)?, "miss": r.get::<_, i64>(2)?, "diff": r.get::<_, i64>(3)?, "at": r.get::<_, i64>(4)?}))).map(|it| it.filter_map(|x| x.ok()).collect()))
+    c.prepare_cached("SELECT u.name,r.srv,r.miss,r.diff,r.at,r.h,r.probs FROM gready r JOIN users u ON u.id=r.user JOIN gmembers m ON m.grp=r.grp AND m.user=r.user AND m.status='member' WHERE r.grp=?1 AND r.host=?2")
+        .and_then(|mut s| s.query_map([g, me], |r| Ok(json!({"who": r.get::<_, String>(0)?, "srv": r.get::<_, String>(1)?, "miss": r.get::<_, i64>(2)?, "diff": r.get::<_, i64>(3)?, "at": r.get::<_, i64>(4)?, "h": r.get::<_, String>(5)?, "probs": serde_json::from_str::<Value>(&r.get::<_, String>(6)?).unwrap_or(json!([]))}))).map(|it| it.filter_map(|x| x.ok()).collect()))
         .unwrap_or_default()
 }
 /// Serveurs partages dans ce groupe et eteints en ce moment (`live` : ceux qui tournent)
@@ -286,7 +310,7 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             let item = s(b, "item").to_string();
             let ok = !item.is_empty() && item.len() < 120 && !item.starts_with('.') && item.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '\'' | '(' | ')' | '+' | '&'));
             let (size, sha) = (b.get("size").and_then(|v| v.as_i64()).unwrap_or(0), s(b, "sha").to_lowercase());
-            if !ok || !["car", "track"].contains(&kind) || !valid_sha(&sha) || size <= 0 {
+            if !ok || !["car", "track", "sound"].contains(&kind) || !valid_sha(&sha) || size <= 0 {
                 return bad(400, "mod invalide");
             }
             if size > MAX_FILE {
@@ -298,7 +322,7 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             }
             // fiche : quelques textes courts, rien d'autre
             let mut info = json!({});
-            for k in ["brand", "author", "year", "version", "place", "length"] {
+            for k in ["brand", "author", "year", "version", "place", "length", "preset"] {
                 let v = clean_text(s(&b["info"], k), 60);
                 if !v.is_empty() {
                     info[k] = json!(v);
@@ -427,9 +451,34 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             if srv.is_empty() || host == me {
                 return bad(400, "serveur invalide");
             }
-            c.execute("INSERT INTO gready(grp,user,host,srv,miss,diff,at) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(grp,user,host,srv) DO UPDATE SET miss=?5, diff=?6, at=?7", params![id, me, host, srv, n("miss"), n("diff"), now()]).map_err(db_err)?;
+            c.execute("INSERT INTO gready(grp,user,host,srv,miss,diff,at,h,probs) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(grp,user,host,srv) DO UPDATE SET miss=?5, diff=?6, at=?7, h=?8, probs=?9", params![id, me, host, srv, n("miss"), n("diff"), now(), s(b, "h").chars().filter(|x| x.is_ascii_hexdigit()).take(12).collect::<String>(), probs(b)]).map_err(db_err)?;
             c.execute("DELETE FROM gready WHERE grp=?1 AND user=?2 AND (at<?3 OR rowid NOT IN (SELECT rowid FROM gready WHERE grp=?1 AND user=?2 ORDER BY at DESC LIMIT 60))", params![id, me, now() - 30 * 86400]).map_err(db_err)?;
             Ok(json!({"ok": true}))
+        }
+        // l'app de l'hote donne les empreintes des fichiers que son serveur compare : celle de chaque membre verifie toute seule
+        "/v1/drive/chk_set" => {
+            need(c, me, 1)?;
+            member(c, id, me)?;
+            let (srv, code) = (clean_text(s(b, "srv"), 220), s(b, "code"));
+            if srv.is_empty() || code.len() > 40_000 || !code.starts_with("ACTCHK1.") || !code[8..].bytes().all(|x| x.is_ascii_alphanumeric() || x == b'-' || x == b'_') {
+                return bad(400, "code de vérification invalide");
+            }
+            let shared: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM gservers WHERE grp=?1 AND user=?2)", [id, me], |r| r.get(0)).map_err(db_err)?;
+            if !shared {
+                return bad(409, "ce serveur n'est pas partagé dans ce groupe");
+            }
+            c.execute("INSERT INTO gchk(grp,user,srv,h,code,at) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(grp,user,srv) DO UPDATE SET h=?4, code=?5, at=?6", params![id, me, srv, &hash_token(code)[..12], code, now()]).map_err(db_err)?;
+            c.execute("DELETE FROM gchk WHERE grp=?1 AND user=?2 AND srv NOT IN (SELECT srv FROM gchk WHERE grp=?1 AND user=?2 ORDER BY at DESC, rowid DESC LIMIT 16)", [id, me]).map_err(db_err)?;
+            Ok(json!({"ok": true}))
+        }
+        "/v1/drive/chk" => {
+            need(c, me, 1)?;
+            member(c, id, me)?;
+            let host = user_id(c, s(b, "by"))?;
+            member(c, id, host)?;
+            let r: Option<(String, String)> = c.query_row("SELECT h,code FROM gchk WHERE grp=?1 AND user=?2 AND srv=?3", params![id, host, s(b, "srv")], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(db_err)?;
+            let Some((h, code)) = r else { return bad(404, "pas encore vérifié par l'hôte") };
+            Ok(json!({"h": h, "code": code}))
         }
         // la note se change apres coup, sans renvoyer le mod
         "/v1/drive/note" => {

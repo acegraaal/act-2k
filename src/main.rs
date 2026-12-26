@@ -180,6 +180,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             let l: Vec<String> = sound::downloads(&platform::downloads_dir()).into_iter().map(|x| x.1).collect();
             return Ok(json!({"files": l}));
         }
+        "sound_lib" => return Ok(json!({"lib": sound::library(&roots(sh).0)})),
         "sound_get" => {
             let (root, ac) = roots(sh);
             return sound::import_download(&root, &ac, &platform::downloads_dir(), b.get("name").and_then(|v| v.as_str()).unwrap_or("")).map_err(E);
@@ -320,7 +321,10 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             roots.extend(extra);
             let mut out = srv.map(|s| checksum::check_host(&ac, s, &cars)).unwrap_or(json!({}));
             out["servers"] = json!(list);
-            out["log"] = checksum::from_logs(&ac, &roots, &cars);
+            // verification continue : sans relire les logs a chaque fois
+            if b.get("quick").and_then(|v| v.as_bool()) != Some(true) {
+                out["log"] = checksum::from_logs(&ac, &roots, &cars);
+            }
             return Ok(out);
         }
         "fr_cancel_all" => {
@@ -373,25 +377,37 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
                 (g("kind"), g("id"), g("pic"), g("zip"), t["share"].as_bool() != Some(false), t["here"].as_bool() == Some(true), t["note"].as_str().map(String::from))
             }).collect();
-            let (root, ac, cars) = {
+            let (root, ac, cars, joined) = {
                 let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
-                (s.store.root.clone(), s.ac_path.clone(), s.drive_cars())
+                // presets choisis pour partir avec leur voiture
+                let mut j = std::collections::HashMap::new();
+                for t in b.get("items").and_then(|v| v.as_array()).into_iter().flatten().filter(|t| t["kind"] == "car") {
+                    if let (Some(id), Some(p)) = (t["id"].as_str(), t["preset"].as_str().filter(|p| !p.is_empty())) {
+                        j.insert(id.to_string(), api::preset_to_join(&s.store, p, id).map_err(E)?);
+                    }
+                }
+                (s.store.root.clone(), s.ac_path.clone(), s.drive_cars(), j)
             };
             let maps = if want.iter().any(|w| w.0 == "track" && w.3.is_empty()) { friends::tracks(&ac) } else { vec![] };
             let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip, share, here, note)| {
                 if !zip.is_empty() {
                     let m = modzip::take(&zip, &kind, &id)?;
-                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, note });
+                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, preset: None, note });
+                }
+                if kind == "sound" {
+                    let (name, dir) = sound::shared(&root, &id)?;
+                    return Some(friends::DriveItem { name, fp: id.clone(), info: json!({}), kind, id, dir, pic: String::new(), tmp: false, share: true, here: false, preset: None, note });
                 }
                 if kind == "track" {
                     let t = maps.iter().find(|t| t["id"].as_str() == Some(&id) && t["kunos"].as_bool() != Some(true))?;
                     let dir = ac.join("content").join("tracks").join(&id);
-                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false, note });
+                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false, preset: None, note });
                 }
                 let (_, name, orig, dir, mut info) = cars.iter().find(|c| c.0 == id)?.clone();
                 info["version"] = json!(friends::car_version(&dir));
                 let fp = friends::car_sig(if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() }, &dir);
-                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false, note })
+                let preset = joined.get(&id).map(|(n, p)| { info["preset"] = json!(n); p.clone() });
+                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false, preset, note })
             }).collect();
             if items.is_empty() {
                 return Err(E("rien à ajouter".into()));
@@ -547,6 +563,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "apply" => s.api_apply(b),
         "preset_install_acd" => s.api_preset_install_acd(b),
         "reset" => s.api_reset(b),
+        "pack_data" => s.api_pack_data(b),
         "online" => s.api_online(b),
         "solo" => s.api_solo(b),
         "forget" => s.api_forget(b),
@@ -608,7 +625,15 @@ fn mod_zip(sh: &Shared, req: &mut tiny_http::Request) -> Result<Value, String> {
     if got != n {
         return Err("lecture du fichier interrompue : réessaie".into());
     }
-    modzip::open(&f.0, &name, |id, author| sh.svc.lock().unwrap_or_else(|p| p.into_inner()).is_kunos(id, author))
+    let r = modzip::open(&f.0, &name, |id, author| sh.svc.lock().unwrap_or_else(|p| p.into_inner()).is_kunos(id, author));
+    if r.as_ref().err().map_or(false, |e| e == modzip::NOTHING || e.starts_with("les .rar")) {
+        // ni voiture ni map : c'est peut-etre un son
+        let (root, ac) = { let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner()); (s.store.root.clone(), s.ac_path.clone()) };
+        if let Some(l) = sound::from_archive(&root, &ac, &f.0, &name) {
+            return Ok(json!({"mods": [], "no": [], "sounds": l?}));
+        }
+    }
+    r
 }
 
 fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {

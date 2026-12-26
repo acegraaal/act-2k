@@ -2421,7 +2421,8 @@ pub fn clean_preset(it: &Value) -> R<Value> {
     let om = hexn(o.get("orig_md5"), 32, true);
     let exact = match o.get("exact") {
         Some(v @ Value::Object(_)) => match sanitize_edits(v) {
-            Ok(e) if !e.is_empty() => e.to_json(),
+            // sans reglage mais avec le fichier de l'auteur : une voiture « telle quelle »
+            Ok(e) if !e.is_empty() || !acd_b64.is_empty() && ops.is_empty() => e.to_json(),
             _ => Value::Null,
         },
         _ => Value::Null,
