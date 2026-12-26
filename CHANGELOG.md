@@ -4,6 +4,20 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.19]
+! Mise à jour obligatoire
++ Serveurs : ceux que tes potes partagent s'affichent même éteints, avec la map, les voitures et ce qui te manque.
++ S'il te manque des mods déjà partagés dans un de tes groupes, l'app propose de les installer d'un coup.
++ Serveurs : « Qui est prêt » montre à l'hôte qui a tous les mods, et qui il en manque.
++ Création de compte : chaque case dit ce qui va et ce qui ne va pas.
++ « Tout annuler » : arrête tous les transferts d'un coup, dans Transferts, dans l'onglet Mods et sur la page d'un serveur.
+- Mods : « Mettre à jour » ne s'affiche plus quand tu as déjà la bonne version, même s'il reste des fichiers d'une ancienne dans le dossier. Et si l'app se trompe, un bouton « J'ai déjà la bonne version ».
+- Messages : les groupes sont en haut, dans leur propre partie, séparés des discussions avec tes amis.
+- Checksum failed après la mise à jour d'une map : l'app repère les anciens fichiers restés sur ton serveur, même sur un autre tracé, et les corrige en un clic.
+- Checksum failed : l'app ne dit plus « Tout est identique » quand des voitures n'ont pas été comparées. Elle en compare plus, et nomme celles qu'elle n'a pas pu vérifier.
+- Création de compte : les essais ratés ne bloquent plus avec « trop de comptes créés ».
+- Serveurs : plus de « mods pas partagés » en orange, qui faisait croire qu'il te manquait des mods. Un bouton « Partager les mods… » le remplace, et demande avant d'envoyer.
+
 ## [2.11.18]
 ! Mise à jour obligatoire
 + Mods d'un groupe : un bouton « ⋯ » sur chaque mod, avec toutes les actions. Le clic droit ouvre le même menu.

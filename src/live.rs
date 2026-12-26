@@ -3,7 +3,7 @@
 
 use crate::friends;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -90,22 +90,35 @@ pub fn mine(ac: &Path, extra: Option<PathBuf>, host: &str) -> Vec<Value> {
     *LAST.lock().unwrap_or_else(|p| p.into_inner()) = Some((Instant::now(), out.clone()));
     out
 }
-/// Dit aux groupes choisis ce qui tourne ici. `said` : ceux qui croient encore qu'un serveur tourne.
-pub fn tell(root: &Path, groups: &[i64], list: &[Value], host: &str, said: &mut BTreeSet<i64>) {
+/// Tous les serveurs prepares sur ce PC (dossiers « server » du jeu), sans ceux qui tournent
+pub fn off(ac: &Path, extra: Option<PathBuf>, on: &[Value]) -> Vec<Value> {
+    let set = |v: &Value| v["cars"].as_array().into_iter().flatten().filter_map(|c| c.as_str()).map(|c| c.to_lowercase()).collect::<BTreeSet<_>>();
+    friends::ac_servers(ac, extra.as_deref())
+        .into_iter()
+        .filter(|c| !on.iter().any(|x| x["track"] == c["track"] && x["layout"] == c["layout"] && set(x) == set(c)))
+        .map(|c| json!({"name": c["name"], "track": c["track"], "layout": c["layout"], "cars": c["cars"]}))
+        .take(12)
+        .collect()
+}
+/// Dit aux groupes choisis les serveurs d'ici. `said` : ce que chaque groupe sait deja.
+/// Un serveur allume est redit a chaque fois (sinon il passe pour eteint) ; le reste, seulement quand ca change.
+pub fn tell(root: &Path, groups: &[i64], list: &[Value], off: &[Value], host: &str, said: &mut BTreeMap<i64, String>) {
     let mut v: Vec<Value> = list.to_vec();
     for x in &mut v {
         x["host"] = json!(host);
     }
+    let now = format!("{}|{}", v.len(), json!(off));
     for g in groups {
-        if (!v.is_empty() || said.contains(g)) && friends::say(root, "/v1/drive/live", &json!({"id": g, "servers": v})) {
-            if v.is_empty() { said.remove(g); } else { said.insert(*g); }
+        if (!v.is_empty() || said.get(g) != Some(&now)) && friends::say(root, "/v1/drive/live", &json!({"id": g, "servers": v, "off": off})) {
+            said.insert(*g, now.clone());
         }
     }
     // groupe decoche : on retire tout de suite
-    let gone: Vec<i64> = said.iter().filter(|g| !groups.contains(g)).copied().collect();
+    let gone: Vec<i64> = said.keys().filter(|g| !groups.contains(g)).copied().collect();
     for g in gone {
-        friends::say(root, "/v1/drive/live", &json!({"id": g, "servers": []}));
-        said.remove(&g);
+        if friends::say(root, "/v1/drive/live", &json!({"id": g, "servers": [], "off": []})) {
+            said.remove(&g);
+        }
     }
 }
 

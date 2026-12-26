@@ -282,7 +282,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "live_mine" => {
             let list = live_here(sh);
             if b.get("tell").and_then(|v| v.as_bool()) == Some(true) {
-                live_tell(sh, &list);
+                live_tell(sh, &list, b.get("gone").and_then(|v| v.as_i64()));
             }
             let nets: Vec<Value> = live::nets().into_iter().map(|(n, ip, auto)| json!({"name": n, "ip": ip, "auto": auto})).collect();
             return Ok(json!({"servers": list, "nets": nets}));
@@ -314,7 +314,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             if name == "chk_push" {
                 let srv = srv.ok_or_else(|| E("serveur introuvable".into()))?;
                 let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-                return checksum::push(&ac, srv, &cars, &root.join("backups_serveur").join(t.to_string())).map(|d| json!({"done": d})).map_err(E);
+                return checksum::push(&ac, srv, &cars, &root.join("backups_serveur").join(t.to_string()), b.get("safe").and_then(|v| v.as_bool()) != Some(true)).map(|d| json!({"done": d})).map_err(E);
             }
             let mut roots: Vec<PathBuf> = vec![ac.join("server")];
             roots.extend(extra);
@@ -322,6 +322,10 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             out["servers"] = json!(list);
             out["log"] = checksum::from_logs(&ac, &roots, &cars);
             return Ok(out);
+        }
+        "fr_cancel_all" => {
+            let kinds: Vec<&str> = b.get("kinds").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()).collect();
+            return Ok(json!({"count": friends::cancel_all(&kinds)}));
         }
         "fr_cancel" => return Ok(json!({"ok": friends::cancel_job(&data_root(sh), b.get("key").and_then(|v| v.as_str()).unwrap_or(""))})),
         "fr_history" => return Ok(json!({"history": friends::history(&data_root(sh))})),
@@ -454,7 +458,8 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                     let code = |p: &PathBuf| if p.is_file() { util::code_of_md5(&util::file_md5(p)) } else { String::new() };
                     let (fp, lv) = (code(&orig), if live != orig { code(&live) } else { String::new() });
                     let sig = friends::car_sig(fp.clone(), &ac.join("content").join("cars").join(&id));
-                    let mut e = json!({"id": id, "name": name, "fp": fp, "sig": sig});
+                    let set = friends::mod_set("car", &fp, &ac.join("content").join("cars").join(&id));
+                    let mut e = json!({"id": id, "name": name, "fp": fp, "sig": sig, "set": set});
                     if !lv.is_empty() && lv != fp {
                         e["lv"] = json!(lv);
                     }
@@ -462,7 +467,18 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 })
                 .collect();
             let coll = json!({"cars": cars, "tracks": friends::tracks(&ac)});
-            let up = if b.get("upload").and_then(|v| v.as_bool()).unwrap_or(true) { friends::sync_collection(&root, &coll) } else { json!({}) };
+            let up = if b.get("upload").and_then(|v| v.as_bool()).unwrap_or(true) { {
+                // la liste envoyee n'a pas besoin du detail des fichiers
+                let mut c = coll.clone();
+                for k in ["cars", "tracks"] {
+                    for e in c[k].as_array_mut().into_iter().flatten() {
+                        if let Some(o) = e.as_object_mut() {
+                            o.remove("set");
+                        }
+                    }
+                }
+                friends::sync_collection(&root, &c)
+            } } else { json!({}) };
             return Ok(json!({"local": coll, "upload": up}));
         }
         "open_url" => {
@@ -751,25 +767,39 @@ fn live_here(sh: &Shared) -> Vec<Value> {
     let d = p["serverDir"].as_str().unwrap_or("").trim().trim_matches('"').to_string();
     live::mine(&ac, if d.is_empty() { None } else { Some(PathBuf::from(d)) }, p["srvHost"].as_str().unwrap_or("").trim())
 }
-fn live_tell(sh: &Shared, list: &[Value]) {
-    static SAID: Mutex<std::collections::BTreeSet<i64>> = Mutex::new(std::collections::BTreeSet::new());
-    let (root, _, p) = live_prefs(sh);
+/// `gone` : groupe que l'utilisateur vient de decocher
+fn live_tell(sh: &Shared, list: &[Value], gone: Option<i64>) {
+    // (compte, ce que chaque groupe sait) : un autre compte repart de zero
+    static SAID: Mutex<(String, std::collections::BTreeMap<i64, String>)> = Mutex::new((String::new(), std::collections::BTreeMap::new()));
+    let (root, ac, p) = live_prefs(sh);
+    let d = p["serverDir"].as_str().unwrap_or("").trim().trim_matches('"').to_string();
+    let off = live::off(&ac, if d.is_empty() { None } else { Some(PathBuf::from(d)) }, list);
     let groups: Vec<i64> = p["liveShow"].as_array().into_iter().flatten().filter_map(|g| g.as_i64()).take(50).collect();
     let mut host = p["srvHost"].as_str().unwrap_or("").trim().to_string();
     if host.is_empty() {
         host = live::nets().into_iter().find(|n| n.2).map(|n| n.1).unwrap_or_default();
     }
-    live::tell(&root, &groups, list, if live::host_ok(&host) { &host } else { "" }, &mut SAID.lock().unwrap_or_else(|p| p.into_inner()));
+    let me = friends::status(&root)["name"].as_str().unwrap_or("").to_string();
+    let mut said = SAID.lock().unwrap_or_else(|p| p.into_inner());
+    if said.0 != me {
+        *said = (me, Default::default());
+    }
+    if let Some(g) = gone {
+        said.1.entry(g).or_default();
+    }
+    live::tell(&root, &groups, list, &off, if live::host_ok(&host) { &host } else { "" }, &mut said.1);
 }
 /// Toutes les 30 s, seulement si l'utilisateur montre son serveur a un groupe
 fn live_loop(sh: Arc<Shared>) {
+    let mut first = true;
     loop {
-        std::thread::sleep(std::time::Duration::from_secs(30));
+        std::thread::sleep(std::time::Duration::from_secs(if first { 8 } else { 30 }));
+        first = false;
         if live_prefs(&sh).2["liveShow"].as_array().map_or(true, |a| a.is_empty()) {
             continue;
         }
         let list = live_here(&sh);
-        live_tell(&sh, &list);
+        live_tell(&sh, &list, None);
     }
 }
 

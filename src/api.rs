@@ -236,6 +236,11 @@ impl Service {
             let m: Map<String, Value> = m.iter().filter(|(k, v)| k.len() <= 20 && k.chars().all(|c| c.is_ascii_digit()) && v.is_i64()).take(500).map(|(k, v)| (k.clone(), v.clone())).collect();
             out.insert("driveSeen".into(), Value::Object(m));
         }
+        // « J'ai deja la bonne version » : mod -> version du groupe et la mienne
+        if let Some(Value::Object(m)) = raw.get("modOk") {
+            let m: Map<String, Value> = m.iter().filter(|(k, v)| k.len() <= 130 && v.as_str().map_or(false, |x| x.len() <= 60)).take(500).map(|(k, v)| (k.clone(), v.clone())).collect();
+            out.insert("modOk".into(), Value::Object(m));
+        }
         if let Some(Value::Array(l)) = raw.get("liveShow") {
             out.insert("liveShow".into(), Value::Array(l.iter().filter(|x| x.is_i64()).take(50).cloned().collect()));
         }
@@ -250,7 +255,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello", "driveSeen", "liveShow"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello", "driveSeen", "liveShow", "modOk"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }

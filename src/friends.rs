@@ -15,6 +15,8 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/drive/pics"),
     ("POST", "/v1/drive/delete"),
     ("POST", "/v1/drive/note"),
+    ("POST", "/v1/drive/set"),
+    ("POST", "/v1/drive/ready"),
     ("POST", "/v1/admin/drive"),
     ("POST", "/v1/admin/drive/access"),
     ("POST", "/v1/admin/drive/act"),
@@ -268,7 +270,7 @@ pub fn set_server(root: &Path, url: &str) -> Result<Value, String> {
 pub fn health(root: &Path) -> Value {
     let st = load(root);
     match http(&st, "GET", "/v1/health", &json!({})) {
-        Ok(v) => json!({"online": true, "version": v.get("version").cloned().unwrap_or(Value::Null), "maintenance": v.get("maintenance").cloned().unwrap_or(json!(false)), "message": v.get("message").cloned().unwrap_or(json!(""))}),
+        Ok(v) => json!({"online": true, "version": v.get("version").cloned().unwrap_or(Value::Null), "signup": v.get("signup").cloned().unwrap_or(Value::Null), "maintenance": v.get("maintenance").cloned().unwrap_or(json!(false)), "message": v.get("message").cloned().unwrap_or(json!(""))}),
         Err(Fail::Offline(w)) | Err(Fail::Api(_, w)) => json!({"online": false, "why": w}),
     }
 }
@@ -489,7 +491,13 @@ pub fn car_sig(code: String, dir: &Path) -> String {
 /// Ajoute « .XXXX » : ce que le code de base ne voit pas. Map : fichiers de config du mod ; voiture : noms et tailles des modeles 3D.
 /// Les anciens codes, sans cette partie, se comparent sur la premiere moitie seulement.
 fn with_extra(base: String, kind: &str, dir: &Path) -> String {
-    let mut l: Vec<String> = vec![];
+    let mut l: Vec<String> = parts(kind, dir).into_iter().filter(|p| kind == "car" || p.2).map(|p| format!("{}:{}", p.0, p.1)).collect();
+    l.sort();
+    format!("{base}.{}", format!("{:x}", md5::compute(l.join("|").as_bytes()))[..4].to_uppercase())
+}
+/// Fichiers qui font la version d'un mod : (nom, empreinte, fichier de config ?)
+fn parts(kind: &str, dir: &Path) -> Vec<(String, String, bool)> {
+    let mut l = vec![];
     let mut todo: Vec<(PathBuf, String, u8)> = vec![(dir.to_path_buf(), String::new(), 0)];
     while let Some((d, rel, depth)) = todo.pop() {
         for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
@@ -503,17 +511,34 @@ fn with_extra(base: String, kind: &str, dir: &Path) -> String {
                 continue;
             }
             let m = e.metadata().map(|m| m.len()).unwrap_or(0);
-            if kind == "car" {
-                if n.ends_with(".kn5") {
-                    l.push(format!("{n}:{m}"));
+            if n.ends_with(".kn5") {
+                if depth == 0 {
+                    l.push((n, m.to_string(), false));
                 }
-            } else if (n.ends_with(".ini") || n.ends_with(".lua")) && track_ok(&e.path()) && m < 4 << 20 {
-                l.push(format!("{rel}{n}:{:x}", md5::compute(std::fs::read(e.path()).unwrap_or_default())));
+            } else if kind == "track" && (n.ends_with(".ini") || n.ends_with(".lua")) && n != "desktop.ini" && track_ok(&e.path()) && m < 4 << 20 {
+                l.push((format!("{rel}{n}"), format!("{:x}", md5::compute(std::fs::read(e.path()).unwrap_or_default())), true));
             }
         }
     }
-    l.sort();
-    format!("{base}.{}", format!("{:x}", md5::compute(l.join("|").as_bytes()))[..4].to_uppercase())
+    l
+}
+/// Une petite empreinte par fichier important. Si tous ceux du groupe sont chez moi, j'ai cette version,
+/// meme s'il reste dans mon dossier des fichiers d'une ancienne version (Content Manager installe par-dessus sans effacer).
+pub fn mod_set(kind: &str, code: &str, dir: &Path) -> Vec<String> {
+    let mut l: Vec<String> = parts(kind, dir).into_iter().map(|p| format!("{}:{}", p.0, p.1)).collect();
+    if kind == "car" {
+        if code.is_empty() {
+            return vec![];
+        }
+        l.push(format!("acd:{}", code.split('.').next().unwrap_or("")));
+    }
+    if l.is_empty() || l.len() > 300 {
+        return vec![];
+    }
+    let mut o: Vec<String> = l.iter().map(|x| format!("{:x}", md5::compute(x.as_bytes()))[..8].to_string()).collect();
+    o.sort();
+    o.dedup();
+    o
 }
 /// Maps livrees avec le jeu ou ses DLC
 pub fn kunos_track(id: &str) -> bool {
@@ -555,7 +580,7 @@ pub fn tracks(ac: &Path) -> Vec<Value> {
         }
         let id = e.file_name().to_string_lossy().to_string();
         let name = track_name(&p, &id);
-        out.push(json!({"id": id, "name": name, "fp": "", "sig": track_sig(&p), "kunos": kunos_track(&id)}));
+        out.push(json!({"id": id, "name": name, "fp": "", "sig": track_sig(&p), "set": mod_set("track", "", &p), "kunos": kunos_track(&id)}));
     }
     out.sort_by(|a, b| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()));
     out
@@ -721,6 +746,20 @@ pub fn cancel_job(root: &Path, key: &str) -> bool {
         cancels().lock().unwrap().insert(key.to_string());
     }
     active
+}
+/// Annule d'un coup tout ce qui tourne ou attend (`kinds` vide : toutes les sortes). Une voiture recue qui attend un choix n'est pas touchee.
+pub fn cancel_all(kinds: &[&str]) -> usize {
+    let j = jobs().lock().unwrap();
+    let mut c = cancels().lock().unwrap();
+    let mut n = 0;
+    for (k, v) in j.iter() {
+        let kind = v["kind"].as_str().unwrap_or("");
+        if matches!(v["phase"].as_str(), Some("done") | Some("error") | Some("cancelled") | Some("choose")) || !(kinds.is_empty() || kinds.contains(&kind)) {
+            continue;
+        }
+        n += c.insert(k.clone()) as usize;
+    }
+    n
 }
 const CANCEL: &str = "__annule__";
 fn hist_file(root: &Path) -> PathBuf {
@@ -1775,11 +1814,12 @@ pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) 
                     job_set(key, json!({"phase": "install", "since": now_s()}));
                     here = Some(place());
                 }
+                let set = mod_set(&it.kind, &it.fp, &it.dir);
                 let r: Value = agent(30)
                     .post(&format!("{base}/v1/drive/start"))
                     .set("Authorization", &format!("Bearer {tok}"))
                     .send_json({
-                        let mut b = json!({"id": group, "kind": it.kind, "item": it.id, "name": it.name, "info": it.info, "pic": it.pic, "fp": it.fp, "size": size, "sha": sha});
+                        let mut b = json!({"id": group, "kind": it.kind, "item": it.id, "name": it.name, "info": it.info, "pic": it.pic, "fp": it.fp, "set": set, "size": size, "sha": sha});
                         if let Some(n) = &it.note {
                             b["note"] = json!(n);
                         }

@@ -238,6 +238,7 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         // un doublon est publie tout de suite : le groupe est prevenu des le depart
         "/v1/admin/drive/act" => drive::members_of(c, &drive::ids(b)),
         "/v1/drive/start" => drive::members(c, gid),
+        "/v1/drive/ready" => uid(s(b, "by")).into_iter().collect(),
         "/v1/drive/delete" | "/v1/drive/note" => drive::members(c, drive::group_of(c, gid)),
         "/v1/transfer/start" => uid(s(b, "to")).into_iter().collect(),
         p if p.starts_with("/v1/transfer/") => c
@@ -550,7 +551,7 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
             (m, if m { setting_str(&c, "maintenance_msg", "") } else { String::new() })
         };
         let notice = notice_json(&app.db.lock().unwrap_or_else(|p| p.into_inner()));
-        let mut out = json!({"ok": true, "version": VERSION, "maintenance": m, "message": msg, "sid": app.sid, "notice": notice});
+        let mut out = json!({"ok": true, "version": VERSION, "maintenance": m, "message": msg, "sid": app.sid, "notice": notice, "signup": setting(&app.db.lock().unwrap_or_else(|p| p.into_inner()), "signup_on", 1) == 1});
         if let Some(f) = fast_url() {
             out["fast"] = json!(f);
         }
@@ -631,21 +632,28 @@ fn route(app: &App, ip: &str, method: &Method, path: &str, token: Option<&str>, 
     let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
     match (method, path) {
         (Method::Post, "/v1/register") => {
-            if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("reg:{ip}"), 5, Duration::from_secs(3600)) {
-                return bad(429, "trop de comptes créés depuis cette connexion, réessaie plus tard");
+            // les essais rates ne comptent pas comme des comptes crees : ils ont leur propre limite, plus large
+            if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("regtry:{ip}"), 40, Duration::from_secs(900)) {
+                return bad(429, "trop d'essais à la suite : attends 15 minutes");
             }
             if setting(&c, "signup_on", 1) == 0 {
                 return bad(403, "les inscriptions sont fermées pour le moment");
             }
             let (name, pw) = (s(b, "name").trim(), s(b, "password"));
             if !valid_name(name) {
-                return bad(400, "pseudo : 3 à 20 caractères (lettres, chiffres, _ - .)");
+                return bad(400, "pseudo : 3 à 20 caractères, sans espace ni accent (lettres, chiffres, _ - .)");
             }
-            if !(8..=128).contains(&pw.chars().count()) {
+            if pw.chars().count() > 128 {
+                return bad(400, "mot de passe : 128 caractères maximum");
+            }
+            if pw.chars().count() < 8 {
                 return bad(400, "mot de passe : 8 caractères minimum");
             }
             if user_id(&c, name).is_ok() {
-                return bad(409, "ce pseudo est déjà pris");
+                return bad(409, "ce pseudo est déjà pris : choisis-en un autre, ou connecte-toi si c'est le tien");
+            }
+            if !app.lim.lock().unwrap_or_else(|p| p.into_inner()).allow(&format!("reg:{ip}"), 8, Duration::from_secs(3600)) {
+                return bad(429, "trop de comptes créés depuis cette connexion internet : réessaie dans une heure");
             }
             let salt = SaltString::generate(&mut OsRng);
             let ph = Argon2::default().hash_password(pw.as_bytes(), &salt).map_err(|_| (500, "erreur interne du serveur".to_string()))?.to_string();
@@ -1580,7 +1588,10 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
                 }) {
                     g["mods_last"] = x;
                 }
-                g["live"] = json!(drive::live_of(c, id, me));
+                let live = drive::live_of(c, id, me);
+                g["srv_off"] = json!(drive::known_of(c, id, me, &live));
+                g["live"] = json!(live);
+                g["ready"] = json!(drive::ready_of(c, id, me));
             }
             let last: Option<(String, String, String, i64, i64)> = c
                 .prepare_cached("SELECT x.kind, x.body, u.name, x.sender, x.created FROM gmessages x JOIN users u ON u.id=x.sender WHERE x.grp=?1 AND x.kind<>'deleted' ORDER BY x.id DESC LIMIT 1")

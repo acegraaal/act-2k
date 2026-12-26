@@ -43,6 +43,18 @@ pub fn init(c: &Connection) -> rusqlite::Result<()> {
              ALTER TABLE drive ADD COLUMN note TEXT NOT NULL DEFAULT ''; UPDATE drive SET author=(SELECT id FROM users WHERE id=drive.user); COMMIT;",
         )?;
     }
+    // 1.19 : empreinte de chaque fichier important, pour reconnaitre une version meme avec des restes d'une ancienne
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('drive') WHERE name='parts'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch("ALTER TABLE drive ADD COLUMN parts TEXT NOT NULL DEFAULT '';")?;
+    }
+    // 1.19 : serveurs de jeu partages, gardes meme quand ils sont eteints
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS gservers(grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            body TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(grp,user));
+         CREATE TABLE IF NOT EXISTS gready(grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            host INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, srv TEXT NOT NULL, miss INTEGER NOT NULL, diff INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(grp,user,host,srv));",
+    )?;
     Ok(())
 }
 const NOTE_MAX: usize = 300;
@@ -80,8 +92,37 @@ pub fn live_set(c: &Connection, me: i64, ip: &str, b: &Value) -> R<(Value, Vec<i
     let g = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
     need(c, me, 1)?;
     member(c, g, me)?;
+    let list = servers(b, "servers", ip, 5);
+    // tous ses serveurs, allumes ou non : sans adresse ni joueurs. Une app plus ancienne n'envoie pas « off » : rien ne change.
+    let mut renew = false;
+    if b.get("off").is_some() {
+        let all: Vec<Value> = list.iter().cloned().chain(servers(b, "off", "", 12)).map(|x| json!({"name": x["name"], "track": x["track"], "layout": x["layout"], "cars": x["cars"]})).take(16).collect();
+        let body = json!(all).to_string();
+        let old: Option<String> = c.query_row("SELECT body FROM gservers WHERE grp=?1 AND user=?2", [g, me], |r| r.get(0)).optional().map_err(db_err)?;
+        if all.is_empty() {
+            renew = c.execute("DELETE FROM gservers WHERE grp=?1 AND user=?2", [g, me]).map_err(db_err)? > 0;
+        } else if old.as_deref() != Some(&body) {
+            c.execute("INSERT INTO gservers(grp,user,body,at) VALUES(?1,?2,?3,?4) ON CONFLICT(grp,user) DO UPDATE SET body=?3, at=?4", params![g, me, body, now()]).map_err(db_err)?;
+            renew = true;
+        }
+    }
+    let mut l = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+    let m = l.get_or_insert_with(HashMap::new);
+    m.retain(|_, v| now() - v.at < LIVE_TTL);
+    let old = m.remove(&(g, me));
+    // les joueurs qui entrent et sortent ne previennent personne : seul un vrai changement reveille les apps
+    let key = |l: &[Value]| l.iter().map(|x| format!("{}|{}|{}|{}|{}", x["name"], x["track"], x["layout"], x["cars"], x["join"])).collect::<Vec<_>>();
+    let changed = renew || key(old.as_ref().map(|o| o.list.as_slice()).unwrap_or(&[])) != key(&list);
+    if !list.is_empty() {
+        m.insert((g, me), Live { at: now(), since: old.map(|o| o.since).unwrap_or_else(now), list });
+    }
+    drop(l);
+    Ok((json!({"ok": true}), if changed { members(c, g) } else { vec![] }))
+}
+/// Fiches envoyees par l'app, nettoyees
+fn servers(b: &Value, k: &str, ip: &str, max: usize) -> Vec<Value> {
     let mut list = vec![];
-    for x in b.get("servers").and_then(|v| v.as_array()).into_iter().flatten().take(5) {
+    for x in b.get(k).and_then(|v| v.as_array()).into_iter().flatten().take(max) {
         let n = |k: &str| x.get(k).and_then(|v| v.as_i64()).unwrap_or(0).clamp(0, 1000);
         let port = x.get("port").and_then(|v| v.as_i64()).unwrap_or(0);
         let host = s(x, "host").trim();
@@ -96,18 +137,33 @@ pub fn live_set(c: &Connection, me: i64, ip: &str, b: &Value) -> R<(Value, Vec<i
         }
         list.push(o);
     }
-    let mut l = LIVE.lock().unwrap_or_else(|p| p.into_inner());
-    let m = l.get_or_insert_with(HashMap::new);
-    m.retain(|_, v| now() - v.at < LIVE_TTL);
-    let old = m.remove(&(g, me));
-    // les joueurs qui entrent et sortent ne previennent personne : seul un vrai changement reveille les apps
-    let key = |l: &[Value]| l.iter().map(|x| format!("{}|{}|{}|{}|{}", x["name"], x["track"], x["layout"], x["cars"], x["join"])).collect::<Vec<_>>();
-    let changed = key(old.as_ref().map(|o| o.list.as_slice()).unwrap_or(&[])) != key(&list);
-    if !list.is_empty() {
-        m.insert((g, me), Live { at: now(), since: old.map(|o| o.since).unwrap_or_else(now), list });
+    list
+}
+/// Pour celui qui heberge : ou en sont les membres, serveur par serveur
+pub fn ready_of(c: &Connection, g: i64, me: i64) -> Vec<Value> {
+    c.prepare_cached("SELECT u.name,r.srv,r.miss,r.diff,r.at FROM gready r JOIN users u ON u.id=r.user JOIN gmembers m ON m.grp=r.grp AND m.user=r.user AND m.status='member' WHERE r.grp=?1 AND r.host=?2")
+        .and_then(|mut s| s.query_map([g, me], |r| Ok(json!({"who": r.get::<_, String>(0)?, "srv": r.get::<_, String>(1)?, "miss": r.get::<_, i64>(2)?, "diff": r.get::<_, i64>(3)?, "at": r.get::<_, i64>(4)?}))).map(|it| it.filter_map(|x| x.ok()).collect()))
+        .unwrap_or_default()
+}
+/// Serveurs partages dans ce groupe et eteints en ce moment (`live` : ceux qui tournent)
+pub fn known_of(c: &Connection, g: i64, me: i64, live: &[Value]) -> Vec<Value> {
+    let l: Vec<(i64, String, String)> = c
+        .prepare_cached("SELECT s.user,u.name,s.body FROM gservers s JOIN users u ON u.id=s.user JOIN gmembers m ON m.grp=s.grp AND m.user=s.user AND m.status='member' WHERE s.grp=?1 ORDER BY u.name")
+        .and_then(|mut s| s.query_map([g], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map(|it| it.filter_map(|x| x.ok()).collect()))
+        .unwrap_or_default();
+    let mut o = vec![];
+    for (u, by, body) in l {
+        for mut x in serde_json::from_str::<Vec<Value>>(&body).unwrap_or_default() {
+            // celui qui tourne est deja dans la liste des allumes, meme si son nom a change au lancement
+            if live.iter().any(|v| v["by"] == json!(by) && v["track"] == x["track"] && v["layout"] == x["layout"] && (v["name"] == x["name"] || v["cars"] == x["cars"])) {
+                continue;
+            }
+            x["by"] = json!(by);
+            x["mine"] = json!(u == me);
+            o.push(x);
+        }
     }
-    drop(l);
-    Ok((json!({"ok": true}), if changed { members(c, g) } else { vec![] }))
+    o
 }
 /// Serveurs allumes dans ce groupe. Quelqu'un qui n'est plus membre ne compte plus.
 pub fn live_of(c: &Connection, g: i64, me: i64) -> Vec<Value> {
@@ -133,6 +189,10 @@ pub fn live_of(c: &Connection, g: i64, me: i64) -> Vec<Value> {
 
 fn author(c: &Connection, id: i64) -> R<Option<i64>> {
     c.query_row("SELECT author FROM drive WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)
+}
+fn parts(b: &Value) -> String {
+    let l: Vec<&str> = b.get("set").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()).filter(|x| x.len() == 8 && x.bytes().all(|c| c.is_ascii_hexdigit())).take(300).collect();
+    l.join(",")
 }
 fn old_note(c: &Connection, id: i64) -> String {
     c.query_row("SELECT note FROM drive WHERE id=?1", [id], |r| r.get(0)).unwrap_or_default()
@@ -191,13 +251,13 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             let boss = group_owner(c, id)? == me || is_admin(c, me)?;
             let put = level(c, me)? >= 2;
             let items: Vec<Value> = c
-                .prepare("SELECT d.id,d.kind,d.item,d.name,d.info,d.fp,d.size,d.sha,d.created,d.updated,u.name,d.user,d.pic<>'',d.del_at,d.keep,MAX(d.used,d.updated),d.author,a.name,d.note FROM drive d LEFT JOIN users u ON u.id=d.user LEFT JOIN users a ON a.id=d.author WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC, d.id DESC")
+                .prepare("SELECT d.id,d.kind,d.item,d.name,d.info,d.fp,d.size,d.sha,d.created,d.updated,u.name,d.user,d.pic<>'',d.del_at,d.keep,MAX(d.used,d.updated),d.author,a.name,d.note,d.parts FROM drive d LEFT JOIN users u ON u.id=d.user LEFT JOIN users a ON a.id=d.author WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC, d.id DESC")
                 .map_err(db_err)?
                 .query_map([id], |r| {
                     let (who, author): (Option<i64>, Option<i64>) = (r.get(11)?, r.get(16)?);
                     Ok(json!({"id": r.get::<_, i64>(0)?, "kind": r.get::<_, String>(1)?, "item": r.get::<_, String>(2)?, "name": r.get::<_, String>(3)?,
                         "info": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or(json!({})), "fp": r.get::<_, String>(5)?, "size": r.get::<_, i64>(6)?, "sha": r.get::<_, String>(7)?,
-                        "created": r.get::<_, i64>(8)?, "updated": r.get::<_, i64>(9)?, "by": r.get::<_, Option<String>>(10)?, "mine": who == Some(me), "can": boss || author == Some(me), "put": put, "edit": put && (boss || author == Some(me) || who == Some(me)), "first": r.get::<_, Option<String>>(17)?, "note": r.get::<_, String>(18)?, "pic": r.get::<_, bool>(12)?, "del": leaves(c, r.get(13)?, r.get(14)?, r.get(15)?)}))
+                        "created": r.get::<_, i64>(8)?, "updated": r.get::<_, i64>(9)?, "by": r.get::<_, Option<String>>(10)?, "mine": who == Some(me), "can": boss || author == Some(me), "put": put, "edit": put && (boss || author == Some(me) || who == Some(me)), "first": r.get::<_, Option<String>>(17)?, "note": r.get::<_, String>(18)?, "set": r.get::<_, String>(19)?.split(',').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "pic": r.get::<_, bool>(12)?, "del": leaves(c, r.get(13)?, r.get(14)?, r.get(15)?)}))
                 })
                 .map_err(db_err)?
                 .filter_map(|x| x.ok())
@@ -329,7 +389,7 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                 }
             }
             let t = now();
-            c.execute("INSERT INTO drive(grp,user,author,kind,item,name,info,pic,fp,size,sha,status,created,updated,note) VALUES(?1,?2,?2,?3,?4,?5,?6,?7,?8,?9,?10,'uploading',?11,?11,?12)", params![id, me, kind, item, name, info.to_string(), pic, fp, size, sha, t, note.unwrap_or_else(|| old_note(c, old.as_ref().map_or(0, |o| o.0)))])
+            c.execute("INSERT INTO drive(grp,user,author,kind,item,name,info,pic,fp,size,sha,status,created,updated,note,parts) VALUES(?1,?2,?2,?3,?4,?5,?6,?7,?8,?9,?10,'uploading',?11,?11,?12,?13)", params![id, me, kind, item, name, info.to_string(), pic, fp, size, sha, t, note.unwrap_or_else(|| old_note(c, old.as_ref().map_or(0, |o| o.0))), parts(b)])
                 .map_err(db_err)?;
             let new = c.last_insert_rowid();
             let _ = std::fs::create_dir_all(dir(app));
@@ -345,6 +405,31 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                 return bad(500, "erreur interne du serveur");
             }
             Ok(json!({"id": new, "offset": 0, "ready": false, "upd": old.is_some()}))
+        }
+        // mods mis en ligne avant la 1.19 : l'app de celui qui l'a envoye complete, sans rien renvoyer d'autre
+        "/v1/drive/set" => {
+            let r = row(c, id)?;
+            need(c, me, 1)?;
+            member(c, r.0, me)?;
+            if r.1 == Some(me) && r.4 == "ready" {
+                c.execute("UPDATE drive SET parts=?2 WHERE id=?1 AND parts='' AND sha=?3", params![id, parts(b), s(b, "sha")]).map_err(db_err)?;
+            }
+            Ok(json!({"ok": true}))
+        }
+        // l'app de chaque membre dit combien de mods il lui manque pour le serveur d'un pote (un nombre, rien d'autre)
+        "/v1/drive/ready" => {
+            need(c, me, 1)?;
+            member(c, id, me)?;
+            let host = user_id(c, s(b, "by"))?;
+            member(c, id, host)?;
+            let srv = clean_text(s(b, "srv"), 220);
+            let n = |k: &str| b.get(k).and_then(|v| v.as_i64()).unwrap_or(0).clamp(0, 1000);
+            if srv.is_empty() || host == me {
+                return bad(400, "serveur invalide");
+            }
+            c.execute("INSERT INTO gready(grp,user,host,srv,miss,diff,at) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(grp,user,host,srv) DO UPDATE SET miss=?5, diff=?6, at=?7", params![id, me, host, srv, n("miss"), n("diff"), now()]).map_err(db_err)?;
+            c.execute("DELETE FROM gready WHERE grp=?1 AND user=?2 AND (at<?3 OR rowid NOT IN (SELECT rowid FROM gready WHERE grp=?1 AND user=?2 ORDER BY at DESC LIMIT 60))", params![id, me, now() - 30 * 86400]).map_err(db_err)?;
+            Ok(json!({"ok": true}))
         }
         // la note se change apres coup, sans renvoyer le mod
         "/v1/drive/note" => {

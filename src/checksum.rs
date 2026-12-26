@@ -47,7 +47,7 @@ fn allowed(rel: &str) -> bool {
     if !p.iter().all(|x| plain(x)) {
         return false;
     }
-    let map_file = |f: &str| f == "models.ini" || (f.starts_with("models_") && f.ends_with(".ini")) || f.to_lowercase().ends_with(".kn5") || f == "surfaces.ini";
+    let map_file = |f: &str| (f.starts_with("models") && f.ends_with(".ini")) || f.to_lowercase().ends_with(".kn5") || f == "surfaces.ini";
     match p.as_slice() {
         ["system", "data", "surfaces.ini"] => true,
         ["content", "cars", _, "data.acd" | "collider.kn5"] => true,
@@ -81,7 +81,11 @@ fn files_for(root: &Path, track: &str, layout: &str, cars: &[String]) -> Vec<Str
             v.push(format!("{b}/models_{layout}.ini"));
         }
         if let Ok(rd) = std::fs::read_dir(join(root, &b)) {
-            let mut k: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_lowercase().ends_with(".kn5") || n == "surfaces.ini").collect();
+            let mut k: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| {
+                // le serveur verifie les models*.ini de TOUS les traces de la map, pas seulement celui qui est joue
+                let l = n.to_lowercase();
+                l.ends_with(".kn5") || n == "surfaces.ini" || l.starts_with("models") && l.ends_with(".ini")
+            }).filter(|n| !v.iter().any(|x| x.rsplit('/').next() == Some(n.as_str()) && x.starts_with(&b) && x.matches('/').count() == 3)).collect();
             k.sort();
             v.extend(k.into_iter().map(|n| format!("{b}/{n}")));
         }
@@ -138,6 +142,10 @@ fn cars_of(srv: &Value) -> Vec<String> {
     srv["cars"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
 }
 
+/// Ce que le bouton « Corriger » remplace : jamais une voiture avec des reglages, sinon tous les autres seraient refuses
+fn plain_fix(x: &Value) -> bool {
+    !matches!(g(x, "why"), "tuned_me" | "tune") && (x["state"] == "diff" || x["state"] == "missing" && x["kind"] == "track" && g(x, "why") == "file")
+}
 /// J'heberge : mes fichiers du jeu contre ceux du dossier du serveur
 pub fn check_host(ac: &Path, srv: &Value, cars: &[Mine]) -> Value {
     let root = PathBuf::from(g(srv, "root"));
@@ -150,10 +158,11 @@ pub fn check_host(ac: &Path, srv: &Value, cars: &[Mine]) -> Value {
 
 fn make_code(ac: &Path, root: &Path, on_server: bool, srv: &Value, cars: &[Mine], list: &[String], sums: &[String]) -> String {
     // serveur sans fichiers a comparer : on prend ceux du jeu de l'hote
-    let _ = root;
     let list2;
     let (list, sums): (&[String], Vec<String>) = if on_server {
-        (list, sums.to_vec())
+        // voiture absente du dossier du serveur (Content Manager l'y met au lancement) : on compare celle du jeu de l'hote
+        let s = list.iter().zip(sums).map(|(r, s)| if s.is_empty() && r.ends_with("/data.acd") { md5_of(&join(ac, r)) } else { s.clone() }).collect();
+        (list, s)
     } else {
         list2 = files_for(ac, g(srv, "track"), g(srv, "layout"), &cars_of(srv));
         let s = list2.iter().map(|r| md5_of(&join(ac, r))).collect();
@@ -172,7 +181,10 @@ fn make_code(ac: &Path, root: &Path, on_server: bool, srv: &Value, cars: &[Mine]
     if f.is_empty() {
         return String::new();
     }
-    let j = serde_json::to_vec(&json!({"n": g(srv, "name"), "f": f})).unwrap_or_default();
+    // voitures sans data.acd, ni sur le serveur ni dans le jeu : impossible a comparer, il faut le dire
+    let u: Vec<&String> = list.iter().zip(&sums).filter(|(r, s)| s.is_empty() && r.ends_with("/data.acd")).map(|(r, _)| r).take(100).collect();
+    let _ = root;
+    let j = serde_json::to_vec(&json!({"n": g(srv, "name"), "f": f, "u": u})).unwrap_or_default();
     let mut z = flate2::write::DeflateEncoder::new(vec![], flate2::Compression::best());
     if z.write_all(&j).is_err() {
         return String::new();
@@ -193,7 +205,7 @@ pub fn check_text(ac: &Path, text: &str, cars: &[Mine]) -> Result<Value, String>
         flate2::read::DeflateDecoder::new(&raw[..]).take(500_000).read_to_end(&mut j).map_err(|_| bad())?;
         let v: Value = serde_json::from_slice(&j).map_err(|_| bad())?;
         let hex = |s: &str| s.len() == SHORT && s.bytes().all(|b| b.is_ascii_hexdigit());
-        let rows: Vec<Value> = v["f"]
+        let mut rows: Vec<Value> = v["f"]
             .as_array()
             .ok_or_else(bad)?
             .iter()
@@ -206,6 +218,7 @@ pub fn check_text(ac: &Path, text: &str, cars: &[Mine]) -> Result<Value, String>
         if rows.is_empty() {
             return Err(bad());
         }
+        rows.extend(v["u"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter(|r| r.ends_with("/data.acd") && allowed(r)).take(100).map(|r| row(ac, cars, r, "", "")));
         return Ok(json!({"rows": rows, "name": g(&v, "n").chars().take(80).collect::<String>(), "on_server": true}));
     }
     match last_failure(text) {
@@ -273,11 +286,11 @@ pub fn from_logs(ac: &Path, roots: &[PathBuf], cars: &[Mine]) -> Value {
 }
 
 /// Met mes fichiers sur le serveur (uniquement ceux qui different), l'ancien est garde dans `keep`
-pub fn push(ac: &Path, srv: &Value, cars: &[Mine], keep: &Path) -> Result<Vec<String>, String> {
+pub fn push(ac: &Path, srv: &Value, cars: &[Mine], keep: &Path, tunes: bool) -> Result<Vec<String>, String> {
     let root = PathBuf::from(g(srv, "root"));
     let r = check_host(ac, srv, cars);
     let mut done = vec![];
-    for x in r["rows"].as_array().into_iter().flatten().filter(|x| x["state"] == "diff") {
+    for x in r["rows"].as_array().into_iter().flatten().filter(|x| plain_fix(x) || tunes && x["state"] == "diff") {
         let rel = g(x, "file");
         let (src, dst) = (join(ac, rel), join(&root, rel));
         if let (Ok(a), Ok(b)) = (src.canonicalize(), dst.canonicalize()) {
@@ -291,6 +304,12 @@ pub fn push(ac: &Path, srv: &Value, cars: &[Mine], keep: &Path) -> Result<Vec<St
             std::fs::create_dir_all(d).map_err(e)?;
         }
         std::fs::copy(&dst, &bak).map_err(e)?;
+        if x["state"] == "missing" {
+            // reste d'une ancienne version de la map : plus personne ne l'a, il bloquerait tout le monde
+            std::fs::remove_file(&dst).map_err(e)?;
+            done.push(rel.to_string());
+            continue;
+        }
         // copie a cote puis remplacement : jamais un fichier a moitie ecrit
         let tmp = dst.with_extension("acttmp");
         if let Err(er) = std::fs::copy(&src, &tmp).and_then(|_| std::fs::rename(&tmp, &dst)) {
@@ -335,7 +354,7 @@ mod tests {
         assert_eq!(states(&r), ["content/cars/a/data.acd diff tuned_me"]);
         // les .kn5 ne comptent que si le serveur les a
         assert!(!r["rows"].as_array().unwrap().iter().any(|x| g(x, "file").ends_with("map.kn5")));
-        assert_eq!(push(&ac, &srv, &mine, &d.join("keep")).unwrap(), ["content/cars/a/data.acd"]);
+        assert_eq!(push(&ac, &srv, &mine, &d.join("keep"), true).unwrap(), ["content/cars/a/data.acd"]);
         assert_eq!(std::fs::read_to_string(d.join("keep/content/cars/a/data.acd")).unwrap(), "orig-a");
         let r = check_host(&ac, &srv, &mine);
         assert!(states(&r).is_empty());
@@ -346,6 +365,22 @@ mod tests {
         let msg = format!("tiens : {} \n", g(&r, "code"));
         assert_eq!(states(&check_text(&pote, &msg, &his).unwrap()), ["content/tracks/map/fwd/data/surfaces.ini diff ", "content/cars/a/data.acd diff tune", "content/cars/b/data.acd missing folder"]);
         assert!(check_text(&pote, &g(&r, "code")[..60], &his).is_err());
+        // vieux fichiers d'un AUTRE trace restes sur le serveur : vus, puis corriges
+        w(&ac.join("content/tracks/map/models_rev.ini"), "neuf");
+        w(&sv.join("content/tracks/map/models_rev.ini"), "vieux");
+        w(&sv.join("content/tracks/map/models_parti.ini"), "reste");
+        let r = check_host(&ac, &srv, &mine);
+        assert_eq!(states(&r), ["content/tracks/map/models_parti.ini missing file", "content/tracks/map/models_rev.ini diff "]);
+        assert_eq!(push(&ac, &srv, &mine, &d.join("keep2"), false).unwrap().len(), 2);
+        assert!(states(&check_host(&ac, &srv, &mine)).is_empty() && d.join("keep2/content/tracks/map/models_parti.ini").is_file());
+        // voiture pas encore dans le dossier du serveur : comparee quand meme ; sans data.acd nulle part : nommee, pas « identique »
+        let srv2 = json!({"name": "T2", "root": sv.to_string_lossy(), "track": "map", "layout": "fwd", "cars": ["c", "nue"]});
+        w(&ac.join("content/cars/c/data.acd"), "hote");
+        w(&pote.join("content/cars/c/data.acd"), "autre");
+        w(&ac.join("content/cars/nue/data/car.ini"), "x");
+        let v = check_text(&pote, g(&check_host(&ac, &srv2, &mine), "code"), &his).unwrap();
+        assert!(states(&v).contains(&"content/cars/c/data.acd diff mod".to_string()));
+        assert!(v["rows"].as_array().unwrap().iter().any(|x| g(x, "id") == "nue" && g(x, "state") == "unchecked"));
         // logs d'AssettoServer et d'Emperor
         for l in ["2026-12-24 10:00:00.000 +04:00 [INF] Brice failed checksum for file content/cars/a/data.acd", "level=warning msg=\"Car: 15 failed checksum on file 'content/cars/a/data.acd'. Kicking from server.\""] {
             assert_eq!(check_text(&ac, l, &mine).unwrap()["log"]["file"], "content/cars/a/data.acd");

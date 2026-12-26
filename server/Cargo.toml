@@ -1,6 +1,6 @@
 [package]
 name = "act-server"
-version = "1.18.0"
+version = "1.19.0"
 edition = "2021"
 description = "Serveur d'amis d'AC Car Tuner : comptes, amis, collections, messages."
 license = "MIT"

@@ -17,8 +17,8 @@ const liveSame = (a, b) => a.name === b.name && a.track === b.track && a.max ===
 /* serveur joignable seulement par un VPN de jeu que je n'ai pas allumé : son nom, sinon "" */
 const vpnOff = host => { const n = /^26\.\d/.test(host) ? "Radmin VPN" : /^25\.\d/.test(host) ? "Hamachi" : ""; return n && DV.nets && !DV.nets.some(v => v.name === n) ? n : ""; };
 const liveJoin = x => api("cm_join", { host: x.join.host, port: x.join.port }).catch(e => toast(e.message, true));
-async function liveCheck(tell) {
-  try { const r = await api("live_mine", { tell: !!tell }), was = JSON.stringify(DV.host); DV.host = r.servers; const nw = JSON.stringify(r.nets) !== JSON.stringify(DV.nets); DV.nets = r.nets || []; if (nw || JSON.stringify(DV.host) !== was) { frListRefresh(); srvDraw(); } } catch (e) { }
+async function liveCheck(tell, gone) {
+  try { const r = await api("live_mine", { tell: !!tell, gone }), was = JSON.stringify(DV.host); DV.host = r.servers; const nw = JSON.stringify(r.nets) !== JSON.stringify(DV.nets); DV.nets = r.nets || []; if (nw || JSON.stringify(DV.host) !== was) { frListRefresh(); srvDraw(); } } catch (e) { }
 }
 async function srvCfg() { try { SV.cfg = (await api("ac_servers")).servers || []; } catch (e) { SV.cfg = []; } frListRefresh(); srvDraw(); }
 /* tous les serveurs, une seule ligne par serveur même s'il est montré à plusieurs groupes */
@@ -34,17 +34,58 @@ function srvAll() {
     const k = x.mine ? out.find(o => o.mine && o.on && liveSame(o, x)) : out.find(o => !o.mine && o.by === x.by && liveSame(o, x));
     if (k) k.groups.push(g.id); else if (!x.mine) out.push({ ...x, key: "l:" + x.by + ":" + x.name + ":" + x.track, on: true, groups: [g.id] });
   }
+  /* partagés mais éteints : visibles aussi, pour préparer ses mods à l'avance */
+  for (const g of FR.offline ? [] : FR.groups) for (const x of (g.status === "member" && g.srv_off) || []) {
+    if (x.mine) continue; const k = out.find(o => !o.mine && o.by === x.by && o.name === x.name && o.track === x.track);
+    if (k) { if (!k.groups.includes(g.id)) k.groups.push(g.id); } else out.push({ ...x, key: "l:" + x.by + ":" + x.name + ":" + x.track, on: false, clients: 0, max: 0, groups: [g.id] });
+  }
   return out.sort((a, b) => b.on - a.on || !!a.mine - !!b.mine || a.name.localeCompare(b.name));
+}
+/* pour les serveurs de mes potes : je leur dis combien de mods il me manque (le nombre seulement) */
+const srvId = x => {
+  let n = 5381; for (const c of [...new Set((x.cars || []).slice(0, 100).map(low))].sort().join(",")) n = (n * 33 ^ c.codePointAt(0)) >>> 0;
+  return [low(x.name || "").replace(/[^a-z0-9]/g, "").slice(0, 40), low(x.track || ""), low(x.layout || ""), n.toString(36)].join("|").slice(0, 200);
+};
+function srvReport() {
+  if (FR.offline || !driveSee() || !FR.groups.some(g => g.ready)) return; const me = FR.st?.name, done = FR.rdy ||= {};
+  for (const x of srvAll().filter(x => !x.mine)) {
+    srvGroups(x).forEach(srvItems); if (!FR.local) { if (!FR.localing) { FR.localing = true; api("fr_sync", { upload: false }).then(l => { FR.local = l.local; }).catch(() => {}).finally(() => { FR.localing = false; }); } return; }
+    if (srvGroups(x).some(g => driveOk() && !SV.items[g] && FR.groups.find(z => z.id === g)?.mods)) continue; // la liste des mods arrive
+    const N = srvNeeds(x), miss = N.filter(n => n.st === "miss").length, diff = N.filter(n => n.st === "diff").length;
+    for (const g of x.groups) { const k = me + ":" + g + ":" + x.by + ":" + srvId(x), v = miss + "/" + diff; if (done[k] === v) continue; done[k] = v; frCall("POST", "/v1/drive/ready", { id: g, by: x.by, srv: srvId(x), miss, diff }).catch(() => { delete done[k]; }); }
+  }
+}
+/* chez celui qui héberge : qui a tout installé */
+function srvWho(x) {
+  const id = srvId(x), show = new Set(PREFS.liveShow || []), G = FR.groups.filter(g => show.has(g.id) && g.ready && g.status === "member"); if (FR.offline || !G.length) return null; const seen = new Set(), me = FR.st?.name;
+  const L = G.flatMap(g => g.members.filter(m => m.status === "member" && m.name !== me && !seen.has(m.name) && seen.add(m.name)).map(m => ({ m, r: g.ready.find(r => r.who === m.name && r.srv === id) }))); if (!L.length) return null;
+  const txt = r => !r ? ["", "Pas encore vérifié"] : r.miss ? ["lvw", `Il lui manque ${modWord(r.miss)}` + (r.diff ? `, ${r.diff} dans une autre version` : "")] : r.diff ? ["lvw", `${modWord(r.diff)} dans une autre version`] : ["ok", "✓ A tout installé"];
+  const ok = L.filter(l => l.r && !l.r.miss && !l.r.diff).length;
+  return h("div", { class: "lv", id: "srvWho" }, h("div", { class: "svt" }, h("h3", null, "Qui est prêt", helpIcon("L'app de chaque pote vérifie ses mods toute seule, dès qu'elle est ouverte et à jour.\n« Pas encore vérifié » : il n'a pas ouvert l'app depuis que tu partages ce serveur.")), h("small", null, `${ok} sur ${L.length}`)),
+    L.map(({ m, r }) => { const [c, t] = txt(r); return h("div", { class: "svr" }, h("b", null, m.name), h("small", { class: c, title: r ? "Vérifié " + ago(r.at) : "" }, t)); }));
+}
+/* mes fichiers et ceux que mon serveur compare : un vieux fichier resté là, et tout le monde est refusé */
+async function srvCheck(x, force) {
+  const i = (SV.cfg || []).findIndex(c => x.key === "m:" + c.folder + ":" + c.name), o = SV.chk ||= {}; if (i < 0 || !force && o[x.key] && Date.now() - o[x.key].at < 60000) return; o[x.key] = { ...(o[x.key] || {}), at: Date.now() };
+  try { const r = await api("chk", { server: i, folder: SV.cfg[i].folder }), bad = r.on_server ? (r.rows || []).filter(y => (y.state === "diff" || y.state === "missing" && y.kind === "track" && y.why === "file") && !["tuned_me", "tune"].includes(y.why)) : []; const ch = JSON.stringify(o[x.key].bad || []) !== JSON.stringify(bad); o[x.key] = { at: Date.now(), bad, i, folder: SV.cfg[i].folder }; if (ch) srvDraw(true); } catch (e) { }
+}
+function srvStale(x) {
+  const c = SV.chk?.[x.key]; if (!c?.bad?.length) return null; const L = [...new Set(c.bad.map(y => y.name || y.id || "Assetto Corsa"))];
+  return h("div", { class: "lv", id: "srvStale" }, h("div", { class: "svt" }, h("h3", null, "Ton serveur a gardé d'anciens fichiers"), h("small", { class: "lvw" }, "Tout le monde serait refusé avec « Checksum failed »."), h("button", { class: "btn primary", onclick: async e => {
+    e.target.disabled = true; try { const r = await api("chk_push", { server: c.i, folder: c.folder, safe: true }); toast(`${r.done.length} fichier${r.done.length > 1 ? "s" : ""} mis à jour. ${x.on ? "Relance ton serveur maintenant." : "Tu peux lancer ton serveur."}`); } catch (er) { toast(er.message, true); } srvCheck(x, true); } }, "Corriger")),
+    h("small", { class: "note" }, "À remettre à jour : " + L.join(", ") + ". Les anciens fichiers sont gardés dans le dossier de l'app."));
 }
 /* mods partagés d'un groupe, gardés tant qu'il n'a pas changé */
 async function srvItems(id) {
   const g = FR.groups.find(x => x.id === id); if (!g || !driveOk() || SV.busy[id]) return; const v = `${g.mods}:${g.mods_at}`; if (SV.items[id]?.v === v) return; SV.busy[id] = true;
-  try { const r = await frCall("POST", "/v1/drive/list", { id }); if (r) { SV.items[id] = { v, L: r.items }; srvDraw(); } } catch (e) { } finally { SV.busy[id] = false; }
+  try { const r = await frCall("POST", "/v1/drive/list", { id }); if (r) { SV.items[id] = { v, L: r.items }; srvDraw(); frListRefresh(); srvReport(); } } catch (e) { } finally { SV.busy[id] = false; }
 }
 const trackOf = id => (FR.local?.tracks || []).find(t => low(t.id) === low(id)), carOf = id => S.cars.find(c => low(c.id) === low(id));
+const srvGroups = x => [...new Set([...x.groups, ...(FR.offline ? [] : FR.groups.filter(g => g.status === "member" && g.mods).map(g => g.id))])];
 /* ce que demande un serveur, et où j'en suis pour chaque mod */
 function srvNeeds(x) {
-  const G = x.groups.flatMap(g => SV.items[g]?.L || []);
+  /* les mods de ses groupes d'abord, puis ceux de tous les miens */
+  const G = srvGroups(x).flatMap(g => SV.items[g]?.L || []);
   return [...(x.track ? [{ kind: "track", id: x.track }] : []), ...x.cars.map(id => ({ kind: "car", id }))].map(n => {
     const it = G.find(i => i.kind === n.kind && low(i.item) === low(n.id)), own = n.kind === "car" ? carOf(n.id) : trackOf(n.id), wait = n.kind === "track" && !FR.local;
     return { ...n, it, own, name: it?.name || own?.name || n.id, st: wait ? "wait" : own ? (it ? driveState(it) : "have") : "miss" };
@@ -54,7 +95,7 @@ const srvMap = x => x.track ? (trackOf(x.track)?.name || x.groups.flatMap(g => S
 function goSrv(key) { FR.ltab = "drive"; FR.sel = null; FR.gsel = null; FR.view = "srv"; if (key) SV.key = key; renderMain(); srvCfg(); liveCheck(); }
 async function liveShow(g, on) {
   const s = new Set(PREFS.liveShow || []); on ? s.add(g) : s.delete(g); PREFS.liveShow = [...s];
-  await api("prefs", PREFS); await liveCheck(true); await frRefresh(); frListRefresh(true); srvDraw(true);
+  await api("prefs", PREFS); await liveCheck(true, on ? undefined : g); await frRefresh(); frListRefresh(true); srvDraw(true);
 }
 function srvView() {
   if (!FR.local) api("fr_sync", { upload: false }).then(l => { FR.local = l.local; srvDraw(); }).catch(() => {});
@@ -67,14 +108,14 @@ function srvDraw(force) {
 function srvBody() {
   const A = srvAll(), x = A.find(s => s.key === SV.key) || A[0];
   if (!x) return [h("div", { class: "bd" }, h("div", { class: "empty", style: "margin-top:10vh" }, h("h3", { style: "margin:0 0 8px;color:var(--text)" }, SV.cfg ? "Aucun serveur de jeu" : "Recherche…"),
-    SV.cfg ? [h("p", null, "Quand toi ou un pote lancez un serveur Assetto Corsa, il apparaît ici : la map, les joueurs, les mods qu'il faut, et un bouton pour rejoindre."), h("p", { class: "note" }, "Pour échanger des voitures et des maps, va dans un groupe, onglet « Mods ».")] : null))];
-  x.groups.forEach(srvItems); const N = srvNeeds(x), miss = N.filter(n => n.st === "miss"), get = miss.filter(n => n.it), diff = N.filter(n => n.st === "diff"), none = miss.length - get.length, busy = FR.jobs.some(j => j.kind === "dget" && jobLive(j));
+    SV.cfg ? [h("p", null, "Tes serveurs Assetto Corsa apparaissent ici, et ceux que tes potes partagent dans un groupe : la map, les joueurs, les mods qu'il faut, et un bouton pour rejoindre."), h("p", { class: "note" }, "Pour échanger des voitures et des maps, va dans un groupe, onglet « Mods ».")] : null))];
+  if (x.mine && SV.cfg) srvCheck(x); srvGroups(x).forEach(srvItems); const N = srvNeeds(x), miss = N.filter(n => n.st === "miss"), get = miss.filter(n => n.it), diff = N.filter(n => n.st === "diff"), none = miss.length - get.length, busy = FR.jobs.some(j => j.kind === "dget" && jobLive(j));
   const w = N.filter(n => n.it && !n.own && n.it.pic && DV.pics[n.it.id] === undefined).map(n => n.it); if (w.length) srvPics(x, w);
   const join = x.mine ? (x.on ? { host: "127.0.0.1", port: x.port } : null) : x.join, img = trackOf(x.track) ? trackImg(x.track) : "";
-  const state = miss.length || diff.length ? [miss.length ? `Il te manque ${modWord(miss.length)}` + (none ? none === miss.length ? `, ${plural(none, "pas partagé", "pas partagés")} dans le groupe` : `, dont ${none} pas ${plural(none, "partagé", "partagés")}` : "") : "", diff.length ? `${modWord(diff.length)} dans une autre version` : ""].filter(Boolean).join(" · ") : N.some(n => n.st === "wait") ? "Vérification…" : x.mine ? "Tu as tous les mods de ce serveur" : "Tu as tout ce qu'il faut";
+  const state = miss.length || diff.length ? [miss.length ? `Il te manque ${modWord(miss.length)}` + (none ? none === miss.length ? `. ${x.mine ? `Personne ne ${plural(none, "l'a partagé", "les a partagés")} dans tes groupes` : `Demande à ${x.by} de ${plural(none, "le", "les")} partager dans le groupe`}` : `, dont ${none} à demander à ${x.mine ? "tes potes" : x.by}` : "") : "", diff.length ? `${modWord(diff.length)} dans une autre version` : ""].filter(Boolean).join(" · ") : N.some(n => n.st === "wait") ? "Vérification…" : x.mine ? "Tu as tous les mods de ce serveur" : "Tu as tout ce qu'il faut";
   return [h("div", { class: "hd" }, h("div", { class: "svi" }, img ? h("img", { src: img, alt: "", onerror: e => e.target.remove() }) : null), h("div", { style: "flex:1;min-width:0" }, h("h2", null, x.name), h("div", { class: "note" }, h("span", { class: "svs" + (x.on ? " on" : "") }, h("i", { class: "lvd" }), x.on ? "Allumé" : "Éteint"), " · ", [srvMap(x), x.on ? `${x.clients}/${x.max} joueurs` : "", x.pass ? "mot de passe" : "", x.mine ? "sur ton PC" : "chez " + x.by].filter(Boolean).join(" · "))),
       join ? h("button", { class: "btn primary", title: "Ouvre Content Manager sur ce serveur", onclick: () => liveJoin({ join }) }, "Rejoindre") : null),
-    h("div", { class: "bd" }, h("div", { class: "sv" }, x.mine ? srvShare(x, N) : null, !x.mine && x.join && vpnOff(x.join.host) ? h("p", { class: "lvw", style: "margin:0;font-size:13px" }, `Ce serveur passe par ${vpnOff(x.join.host)}. Allume-le et rejoins le même réseau que ${x.by} pour pouvoir jouer.`) : null,
+    h("div", { class: "bd" }, h("div", { class: "sv" }, h("div", { id: "srvUp" }, txLines(FR.jobs)), x.mine ? [srvStale(x), srvShare(x, N), srvWho(x)] : null, !x.mine && !x.on ? h("p", { class: "note", style: "margin:0;font-size:13px" }, `Éteint pour l'instant. ${get.length ? "Installe déjà les mods : l" : "L"}e bouton « Rejoindre » apparaîtra quand ${x.by} l'allumera.`) : null, !x.mine && x.join && vpnOff(x.join.host) ? h("p", { class: "lvw", style: "margin:0;font-size:13px" }, `Ce serveur passe par ${vpnOff(x.join.host)}. Allume-le et rejoins le même réseau que ${x.by} pour pouvoir jouer.`) : null,
       h("div", { class: "svt" }, h("h3", null, "Ce qu'il faut pour jouer"), h("small", { class: miss.length || diff.length ? "lvw" : "" }, state), get.length ? h("button", { class: "btn primary", id: "svGet", disabled: busy || FR.offline, onclick: () => driveGet(get.map(n => n.it)) }, busy ? "Installation…" : `Installer ${plural(get.length, "le mod", `les ${get.length} mods`)} · ${fmtSize(get.reduce((a, n) => a + n.it.size, 0))}`) : null),
       h("div", { class: "svg" }, N.map(n => {
         const job = n.it && FR.jobs.find(j => j.key === "dget:" + n.it.id && jobLive(j)), src = n.own ? (n.kind === "track" ? trackImg(n.own.id) : carImg(n.own)) : n.it ? DV.pics[n.it.id] : "";
@@ -84,7 +125,7 @@ function srvBody() {
 }
 async function srvPics(x, items) {
   if (SV.pic) return; SV.pic = true;
-  try { for (const g of x.groups) { const want = items.filter(i => SV.items[g]?.L.some(k => k.id === i.id)).slice(0, 30).map(i => i.id); if (!want.length) continue; const r = await frCall("POST", "/v1/drive/pics", { id: g, items: want }); if (r) for (const id of want) { const p = r.pics[id]; DV.pics[id] = typeof p === "string" && /^\/9j\/[A-Za-z0-9+/=]+$/.test(p) ? "data:image/jpeg;base64," + p : ""; } } srvDraw(); } catch (e) { } finally { SV.pic = false; }
+  try { for (const g of srvGroups(x)) { const want = items.filter(i => SV.items[g]?.L.some(k => k.id === i.id)).slice(0, 30).map(i => i.id); if (!want.length) continue; const r = await frCall("POST", "/v1/drive/pics", { id: g, items: want }); if (r) for (const id of want) { const p = r.pics[id]; DV.pics[id] = typeof p === "string" && /^\/9j\/[A-Za-z0-9+/=]+$/.test(p) ? "data:image/jpeg;base64," + p : ""; } } srvDraw(); } catch (e) { } finally { SV.pic = false; }
 }
 /* mon serveur : quels groupes le voient, et ce qui n'y est pas encore partagé */
 function srvShare(x, N) {
@@ -96,12 +137,12 @@ function srvShare(x, N) {
     if (await modal({ title: "Adresse de ton serveur", body: h("div", { class: "fx" }, inp), actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Enregistrer", kind: "primary", value: "go" }] }) !== "go") return srvDraw(true);
     const v = inp.value.trim(); if (!/^[A-Za-z0-9.\-:[\]]{1,100}$/.test(v)) { toast("Cette adresse n'est pas valide.", true); return srvDraw(true); } setHost(v); } },
     [["", "Automatique : " + (auto ? auto.name : "adresse internet")], ...nets.map(n => [n.ip, `${n.name} · ${n.ip}`]), ...(known ? [] : [[cur, cur]]), ["?", "Autre adresse…"]].map(([v, l]) => h("option", { value: v, selected: v === cur }, l)));
-  return h("div", { class: "lv" }, h("div", { class: "svt" }, h("h3", null, "Qui voit tes serveurs", helpIcon("Choisis les groupes. Quand tu lances un serveur, ils le voient tout de suite ; quand tu le coupes, il disparaît.\nL'app doit rester ouverte pendant que tu héberges."))),
+  return h("div", { class: "lv" }, h("div", { class: "svt" }, h("h3", null, "Qui voit tes serveurs", helpIcon("Choisis les groupes. Leurs membres voient tes serveurs et les mods qu'il faut, même quand ils sont éteints.\nQuand tu en lances un, il passe en « Allumé » chez eux, avec le bouton « Rejoindre ». L'app doit rester ouverte pendant que tu héberges."))),
     G.map(g => {
       const on = show.has(g.id), L = SV.items[g.id]?.L; if (on) srvItems(g.id);
       const add = on && L && driveLv() > 1 ? N.filter(n => n.own && !n.own.kunos && n.own.status !== "illisible" && !L.some(i => i.kind === n.kind && low(i.item) === low(n.id))) : [], going = FR.jobs.some(j => j.kind === "dput" && jobLive(j));
       return h("label", { class: "svr" }, h("input", { type: "checkbox", checked: on, onchange: async e => { e.target.disabled = true; try { await liveShow(g.id, e.target.checked); toast(e.target.checked ? `« ${g.name} » voit tes serveurs quand ils sont allumés` : `« ${g.name} » ne les voit plus`); } catch (er) { toast(er.message, true); } srvDraw(true); } }), h("b", null, g.name),
-        !on || !L ? null : add.length ? [h("small", { class: "lvw" }, `${modWord(add.length)} pas ${plural(add.length, "partagé", "partagés")}`), h("button", { class: "btn xs", disabled: going || !feat("drive"), onclick: e => { e.preventDefault(); driveAdd(g.id, add.map(n => ({ kind: n.kind, id: n.own.id }))).then(() => srvDraw(true)); } }, going ? "Envoi…" : plural(add.length, "Le partager", "Les partager"))] : h("small", null, "Ses mods sont partagés"));
+        !on || !L ? null : going ? h("small", null, "Envoi en cours…") : add.length ? h("button", { class: "btn xs ghost", title: "Pour ceux du groupe à qui il en manque", disabled: !feat("drive"), onclick: e => { e.preventDefault(); srvPut(g, add); } }, "Partager les mods…") : h("small", null, "Ses mods sont partagés"));
     }),
     G.some(g => show.has(g.id)) ? h("div", { class: "svr" }, h("span", null, "Adresse pour te rejoindre"), ip, helpIcon("L'adresse que tes potes utilisent. Seuls les groupes cochés la voient.\nAvec Radmin VPN ou Hamachi : l'app la trouve toute seule, il suffit d'être dans le même réseau que tes potes.\nPar internet : les ports du serveur doivent être ouverts sur ta box.")) : h("small", { class: "note" }, "Personne pour l'instant. En cochant un groupe, ses membres voient ton adresse pour pouvoir te rejoindre."));
 }
@@ -112,18 +153,22 @@ function liveDraw(root) {
 }
 
 function driveListEl() {
-  const A = srvAll(), cur = A.find(s => s.key === SV.key) || A[0], on = A.filter(x => x.on), off = A.filter(x => !x.on);
+  const A = srvAll(), cur = A.find(s => s.key === SV.key) || A[0], on = A.filter(x => x.on), offG = A.filter(x => !x.on && !x.mine), offM = A.filter(x => !x.on && x.mine);
+  const miss = x => { if (x.mine) return ""; const n = srvNeeds(x).filter(k => k.st === "miss" && k.it).length; return n ? ` · ${modWord(n)} à installer` : ""; };
   const row = x => h("div", { class: "fi conv" + (FR.view === "srv" && cur === x ? " on" : ""), onclick: () => { SV.key = x.key; FR.view === "srv" ? (frListRefresh(true), srvDraw(true)) : goSrv(x.key); } }, h("i", { class: "lvd" + (x.on ? "" : " off") }),
-    h("div", { class: "t" }, h("div", { class: "tl" }, h("b", null, x.name)), h("small", null, x.on ? `${x.clients}/${x.max} joueurs · ${x.mine ? "sur ton PC" : "chez " + x.by}` : srvMap(x) || "Éteint")));
+    h("div", { class: "t" }, h("div", { class: "tl" }, h("b", null, x.name)), h("small", null, (x.on ? `${x.clients}/${x.max} joueurs · ${x.mine ? "sur ton PC" : "chez " + x.by}` : [x.mine ? "" : "chez " + x.by, miss(x) ? "" : srvMap(x) || "Éteint"].filter(Boolean).join(" · ")) + miss(x))));
   return [h("div", { class: "lrow" }, h("h5", null, "Allumés", helpIcon("Les serveurs Assetto Corsa de tes groupes, et les tiens. L'app voit toute seule quand ils s'allument ou se coupent.\nLes voitures et les maps à partager sont dans chaque groupe, onglet « Mods »."))),
-    on.length ? on.map(row) : h("div", { class: "note", style: "padding:2px 12px 8px" }, "Aucun serveur allumé."), off.length ? [h("h5", null, "Éteints, sur ton PC"), off.map(row)] : null];
+    on.length ? on.map(row) : h("div", { class: "note", style: "padding:2px 12px 8px" }, "Aucun serveur allumé."), offG.length ? [h("h5", null, "Éteints, chez tes potes"), offG.map(row)] : null, offM.length ? [h("h5", null, "Éteints, sur ton PC"), offM.map(row)] : null];
 }
 /* mon exemplaire : "miss" absent, "diff" autre version, "have" le meme */
 /* même version ? un code d'avant la 2.11.13 n'a pas la partie après le point */
 const sameV = (a, b) => { const [x, p] = (a || "").split("."), [y, q] = (b || "").split("."); return x === y && (!p || !q || p === q); };
 function driveState(it) {
   const id = it.item.toLowerCase(), L = it.kind === "car" ? S.cars.find(c => c.id.toLowerCase() === id) : (FR.local?.tracks || []).find(t => t.id.toLowerCase() === id); if (!L) return "miss";
-  const fp = it.kind === "car" ? (FR.local?.cars || []).find(c => c.id.toLowerCase() === id)?.sig : L.sig; return it.fp && fp && !sameV(fp, it.fp) ? "diff" : "have";
+  const fp = it.kind === "car" ? (FR.local?.cars || []).find(c => c.id.toLowerCase() === id)?.sig : L.sig; if (!it.fp || !fp || sameV(fp, it.fp)) return "have";
+  /* tous les fichiers du groupe sont chez moi : c'est bien cette version, même s'il en reste d'une ancienne */
+  const mine = it.kind === "car" ? (FR.local?.cars || []).find(c => c.id.toLowerCase() === id)?.set : L.set;
+  return it.set?.length && mine?.length && it.set.every(x => mine.includes(x)) || PREFS.modOk?.[it.kind + ":" + id] === it.sha.slice(0, 12) + ":" + fp ? "have" : "diff";
 }
 async function driveLoad(g) {
   if (DV.g !== g) Object.assign(DV, { g, items: null, space: null, q: "", kind: "all", miss: false, since: PREFS.driveSeen?.[g] || 0, err: "" });
@@ -131,6 +176,8 @@ async function driveLoad(g) {
   try {
     const [r, l] = await Promise.all([frCall("POST", "/v1/drive/list", { id: g }), FR.local ? null : api("fr_sync", { upload: false })]); if (l) FR.local = l.local;
     if (DV.g !== g) return; if (!r) { DV.err = "Serveur injoignable. Réessaie plus tard."; return driveDraw(); }
+    /* mis en ligne avec une app plus ancienne : la mienne ajoute ce qu'il faut pour bien le reconnaître */
+    for (const i of r.items) if (i.mine && i.set && !i.set.length && i.fp) { const o = i.kind === "car" ? (FR.local?.cars || []).find(c => low(c.id) === low(i.item)) : trackOf(i.item); if (o?.set?.length && o.sig === i.fp) { i.set = o.set; frCall("POST", "/v1/drive/set", { id: i.id, sha: i.sha, set: o.set }).catch(() => {}); } }
     DV.items = r.items; DV.space = r.space; DV.err = ""; const at = Math.max(0, ...r.items.map(i => i.updated)), G = FR.groups.find(x => x.id === g); if (G) { G.mods = r.items.length; G.mods_at = at; frListRefresh(true); }
     if (S.page === "friends" && FR.gsel === g && FR.view === "drive" && at > (PREFS.driveSeen?.[g] || 0)) { PREFS.driveSeen = { ...(PREFS.driveSeen || {}), [g]: at }; savePrefs(); frListRefresh(true); }
     driveDraw(); drivePics(g);
@@ -186,19 +233,28 @@ function driveDraw(root) {
   const upd = old.length > 1 ? h("div", { class: "dvmiss" }, h("span", null, h("b", null, `${modWord(old.length)} à mettre à jour`), h("small", null, fmtSize(old.reduce((a, i) => a + i.size, 0)))), h("button", { class: "btn primary", id: "dvUpd", disabled: FR.offline || !!going, onclick: async () => { if (await confirmBox("Tout mettre à jour", `Mettre à jour ${modWord(old.length)} ? Tes versions actuelles ne sont pas supprimées : l'app en garde une copie sur ton PC.`, "Tout mettre à jour")) driveGet(old, true); } }, "Tout mettre à jour")) : "";
   $$("#dvMsg").replaceChildren(upd, miss.length || DV.miss ? h("div", { class: "dvmiss" }, h("span", null, miss.length ? h("b", null, `Il te manque ${modWord(miss.length)}`) : h("b", null, "Tu as tous les mods"), miss.length ? h("small", null, fmtSize(size)) : null),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: DV.miss, onchange: e => { DV.miss = e.target.checked; driveDraw(); drivePics(DV.g); } }), "Ne voir que ceux-là"),
-    going ? h("button", { class: "btn", onclick: () => driveStop("dget") }, "Tout arrêter") : miss.length ? h("button", { class: "btn primary", id: "dvAll", disabled: FR.offline, onclick: async () => { if (miss.length === 1 || await confirmBox("Tout installer", `Télécharger et installer ${modWord(miss.length)} (${fmtSize(size)}) ? Tu peux continuer à utiliser l'app pendant ce temps.`, "Tout installer")) driveGet(miss); } }, "Tout installer") : null) : "");
+    going ? h("button", { class: "btn", onclick: () => txStop(["dget"]) }, "Tout annuler") : miss.length ? h("button", { class: "btn primary", id: "dvAll", disabled: FR.offline, onclick: async () => { if (miss.length === 1 || await confirmBox("Tout installer", `Télécharger et installer ${modWord(miss.length)} (${fmtSize(size)}) ? Tu peux continuer à utiliser l'app pendant ce temps.`, "Tout installer")) driveGet(miss); } }, "Tout installer") : null) : "");
   driveUp(box);
   /* serveur allumé : ses mods d'abord, le reste après */
   const LV = liveOf(DV.g) || [], use = new Set(LV.flatMap(x => [...x.cars.map(c => "car:" + c.toLowerCase()), "track:" + x.track.toLowerCase()])), of = i => use.has(i.kind + ":" + i.item.toLowerCase()), P = L.filter(of), Q = L.filter(i => !of(i)), sec = t => h("h5", { class: "dvs" }, t);
   $$("#dvGrid").replaceChildren(...(P.length ? [sec(LV.length > 1 ? "Pour les serveurs allumés" : `Pour « ${LV[0].name} »`), ...P.map(dvCard), ...(Q.length ? [sec("Autres mods"), ...Q.map(dvCard)] : [])] : L.length ? L.map(dvCard) : [h("div", { class: "empty", style: "grid-column:1/-1" }, A.length ? "Aucun mod ne correspond." : driveLv() > 1 ? "Aucun mod pour l'instant. Ajoute les voitures et les maps que tu veux partager, même sans rapport avec un serveur : tes potes les installent d'un clic." : "Aucun mod pour l'instant.")]));
   $$("#dvSpace").textContent = DV.space ? (DV.space.low ? "Disque du serveur presque plein : plus d'ajout possible pour le moment." : `Place utilisée sur le serveur : ${DV.space.used ? fmtSize(DV.space.used) : "0"} sur ${gio(DV.space.quota)}`) : "";
 }
-/* mes ajouts en cours */
+/* ce qui part et ce qui s'installe : une ligne chacun, avec de quoi tout annuler d'un coup */
+const txLines = J => [["dput", "Ajout"], ["dget", "Installation"]].map(([k, l]) => {
+  const L = J.filter(j => j.kind === k && jobLive(j)), cur = L.find(j => j.phase !== "wait") || L[0]; if (!cur || k === "dget" && L.length < 2) return null;
+  return h("div", { class: "dvup" }, h("div", null, h("b", null, `${cur.share === false ? "Installation" : l} de « ${cur.car} »`), L.length > 1 ? h("small", null, `encore ${modWord(L.length - 1)} après`) : null, progressEl(cur)), h("button", { class: "btn ghost", onclick: () => txStop([k]) }, L.length > 1 ? "Tout annuler" : "Annuler"));
+}).filter(Boolean);
+async function txStop(kinds = []) { try { const r = await api("fr_cancel_all", { kinds }); if (r.count) toast(r.count > 1 ? `${r.count} transferts annulés` : "Transfert annulé"); } catch (e) { toast(e.message, true); } frJobsTick(); }
 function driveUp(root) {
-  const el = (root || document).querySelector?.("#dvUp"); if (!el) return; const up = FR.jobs.filter(j => j.kind === "dput" && j.group === DV.g && jobLive(j)), cur = up.find(j => j.phase !== "wait") || up[0];
-  el.replaceChildren(cur ? h("div", { class: "dvup" }, h("div", null, h("b", null, `${cur.share === false ? "Installation" : "Ajout"} de « ${cur.car} »`), up.length > 1 ? h("small", null, `encore ${modWord(up.length - 1)} après`) : null, progressEl(cur)), h("button", { class: "btn ghost", onclick: () => driveStop("dput") }, up.length > 1 ? "Tout arrêter" : "Annuler")) : "");
+  const q = s => (root || document).querySelector?.(s), a = q("#dvUp"), b = q("#srvUp");
+  if (a) a.replaceChildren(...txLines(FR.jobs.filter(j => j.kind === "dget" || j.group === DV.g))); if (b) b.replaceChildren(...txLines(FR.jobs));
 }
-async function driveStop(kind) { for (const j of FR.jobs.filter(j => j.kind === kind && jobLive(j))) await api("fr_cancel", { key: j.key }).catch(() => {}); frJobsTick(); }
+async function srvPut(g, add) {
+  const n = add.length, what = n > 1 ? `les ${n} mods de ce serveur` : `« ${add[0].name} »`;
+  const v = await modal({ title: `Partager dans « ${g.name} »`, body: [h("p", null, `Envoyer ${what} au groupe ? Tu les as déjà : c'est pour ceux à qui il en manque, ils pourront les installer depuis l'app.`.replace("Tu les as déjà", n > 1 ? "Tu les as déjà" : "Tu l'as déjà").replace("il en manque, ils pourront les", n > 1 ? "il en manque, ils pourront les" : "il manque, ils pourront l'").replace("l' installer", "l'installer")), h("p", { class: "note" }, add.map(x => x.name).join(", "))], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Partager", kind: "primary", value: "go" }] });
+  if (v === "go") { await driveAdd(g.id, add.map(x => ({ kind: x.kind, id: x.own.id }))); srvDraw(true); driveUp(); }
+}
 async function driveGet(items, replace = false) {
   try { await api("drive_get", { items: items.map(i => ({ id: i.id, kind: i.kind, item: i.item, name: i.name, size: i.size, sha: i.sha })), replace }); await frJobsTick(); driveDraw(); } catch (e) { toast(e.message, true); }
 }
@@ -207,7 +263,9 @@ async function driveReplace(it) {
   const car = it.kind === "car", c = car && carOf(it.item), mod = c?.status === "modifiee", map = car ? "voiture" : "map";
   const from = h("p", { class: "note" }, `Version du groupe : ${it.updated - it.created > 60 ? "mise à jour" : "ajoutée"} par ${it.mine ? "toi" : it.by || "un ancien membre"} ${ago(it.updated)} · ${fmtSize(it.size)}`);
   if (mod) { if (await modal({ title: `Installer « ${it.name} »`, body: [h("p", null, "Tu as des réglages appliqués sur cette voiture. Remets-la d'origine, puis installe la version du groupe."), from], actions: [{ label: "Fermer", kind: "ghost", value: null }, { label: "Ouvrir la voiture", kind: "primary", value: "go" }] }) === "go") openCar(c.id); return; }
-  if (await modal({ title: `Installer « ${it.name} »`, body: [h("p", null, `Tu as déjà cette ${map}, dans une autre version. Celle du groupe va prendre sa place dans ton jeu.`), h("p", null, "Ta version actuelle n'est pas supprimée : l'app en garde une copie sur ton PC."), from], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Installer", kind: "primary", value: "go" }] }) === "go") driveGet([it], true);
+  const v = await modal({ title: `Installer « ${it.name} »`, body: [h("p", null, `Tu as déjà cette ${map}, mais ses fichiers ne sont pas les mêmes que ceux du groupe. Celle du groupe va prendre sa place dans ton jeu.`), h("p", null, "Ta version actuelle n'est pas supprimée : l'app en garde une copie sur ton PC."), from], actions: [{ label: "J'ai déjà la bonne version", kind: "ghost", value: "ok" }, { label: "Annuler", kind: "ghost", value: null }, { label: "Installer", kind: "primary", value: "go" }] });
+  if (v === "go") driveGet([it], true);
+  if (v === "ok") { const id = low(it.item), fp = car ? (FR.local?.cars || []).find(c => low(c.id) === id)?.sig : trackOf(id)?.sig; PREFS.modOk = { ...(PREFS.modOk || {}), [it.kind + ":" + id]: it.sha.slice(0, 12) + ":" + fp }; savePrefs(); driveDraw(); srvDraw(); toast("Compris. L'app te préviendra à la prochaine mise à jour."); }
 }
 const verOf = v => { v = (v || "").trim().replace(/^v(?=[\d ])\s*/i, "").slice(0, 24); return v ? "v" + v : ""; };
 const quand = t => "le " + new Date(t * 1000).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) + " à " + new Date(t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
