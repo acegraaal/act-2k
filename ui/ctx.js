@@ -11,9 +11,9 @@ function ctxCar(c) {
 const ctxBtns = (el, q) => [...el.querySelectorAll(q)].filter(b => !b.disabled).map(b => [b.textContent, () => b.click(), /^(Supprimer|Refuser)/.test(b.textContent)]);
 function ctxMod(it) {
   const st = driveState(it), job = FR.jobs.find(j => j.key === "dget:" + it.id), live = job && jobLive(job), car = it.kind === "car" && carOf(it.item), here = car || it.kind === "track" && trackOf(it.item);
-  return [live ? ["Annuler le téléchargement", () => api("fr_cancel", { key: job.key }).then(frJobsTick).catch(() => {})] : FR.offline ? null : !here ? ["Installer", () => driveGet([it])] : st === "diff" ? [it.mine ? "Autre version…" : "Mettre à jour…", () => driveReplace(it)] : null,
+  return [live ? ["Annuler le téléchargement", () => api("fr_cancel", { key: job.key }).then(frJobsTick).catch(() => {})] : FR.offline ? null : !here ? ["Installer", () => driveGet([it])] : st === "diff" ? ["Installer la version du groupe…", () => driveReplace(it)] : null,
     car ? ["Ouvrir", () => openCar(car.id)] : null, here ? ["Ouvrir le dossier", () => modDir(it.kind, here.id)] : null, ["Copier le nom du dossier", () => copyText(it.item)],
-    it.can && !FR.offline ? "-" : null, it.can && !FR.offline ? ["Retirer du groupe…", () => driveDrop(it), true] : null];
+    ...(FR.offline ? [] : ["-", canPut(it) && !live && feat("drive") ? ["Mettre à jour…", () => drivePublish(it)] : null, it.edit ? [it.note ? "Modifier la note…" : "Ajouter une note…", () => driveNote(it)] : null, it.can ? ["Retirer du groupe…", () => driveDrop(it), true] : null])];
 }
 function ctxConv(d) {
   if (d.g) { const id = +d.g; return [["Ouvrir", () => frSelectGroup(id)], driveSee() ? ["Voir les mods", () => frSelectGroup(id, "drive")] : null, ["Voir les membres", () => frSelectGroup(id, "gmem")]]; }
@@ -44,18 +44,27 @@ function ctxFor(t) {
   if (at(".banner") && S.cur) { const c = S.cars.find(c => c.id === S.cur.id); return c && ctxCar(c); }
   if (at(".home:not(.ppage),#list")) return [["Actualiser la liste", () => $("#rescanBtn").click()], ["Ouvrir le dossier des voitures", () => modDir("car")]];
   if (at(".ppage")) return [["Importer…", importBox]];
-  if (at("#drive")) { const a = $("#dvAdd"); return [a && !a.disabled ? ["Ajouter des mods…", () => a.click()] : null, FR.offline ? null : ["Actualiser", () => driveLoad(DV.g)], ["Ouvrir le dossier des maps", () => modDir("track")], ["Ouvrir le dossier des voitures", () => modDir("car")]]; }
+  if (at("#drive")) { const a = $("#dvAdd"); return [a && !a.disabled ? ["Ajouter des mods…", () => a.click()] : null, FR.offline ? null : ["Actualiser", () => driveLoad(DV.g)], ["Ouvrir le dossier des maps", () => modDir("track")], ["Ouvrir le dossier des voitures", () => modDir("car")], ["Ouvrir mes anciennes versions", () => modDir("old")]]; }
   return null;
 }
+let ctxSeen = false;
 function ctxShow(ev) {
-  ev.preventDefault(); if (ctxEl.contains(ev.target)) return; ctxHide();
-  const t = ev.target instanceof Element ? ev.target : ev.target?.parentElement, L = t && ctxFor(t)?.filter(Boolean); if (!L?.some(x => x !== "-")) return;
+  ctxSeen = true;
+  ev.preventDefault(); if (ctxEl.contains(ev.target)) return;
+  const t = ev.target instanceof Element ? ev.target : ev.target?.parentElement; ctxOpen(t && ctxFor(t), ev.clientX, ev.clientY);
+}
+/* le même menu, au clic droit ou sous un bouton « ⋯ » */
+function ctxOpen(L, cx, cy, right) {
+  ctxHide(); L = L?.filter(Boolean); if (!L?.some(x => x !== "-")) return;
   ctxEl.replaceChildren(...L.map((x, i) => x === "-" ? (i && i < L.length - 1 ? h("hr") : "") : h("button", { role: "menuitem", class: x[2] ? "bad" : "", onclick: () => { ctxHide(); x[1](); } }, x[0])));
   if (!ctxEl.isConnected) document.body.append(ctxEl); ctxEl.hidden = false; tipEl.style.display = "none";
-  const z = parseFloat(document.documentElement.style.zoom) || 1, W = innerWidth / z, H = innerHeight / z, x = ev.clientX / z, y = ev.clientY / z, w = ctxEl.offsetWidth, hh = ctxEl.offsetHeight;
+  const z = parseFloat(document.documentElement.style.zoom) || 1, W = innerWidth / z, H = innerHeight / z, w = ctxEl.offsetWidth, hh = ctxEl.offsetHeight, x = cx / z - (right ? w : 0), y = cy / z;
   ctxEl.style.left = Math.max(6, x + w > W - 6 ? x - w : x) + "px"; ctxEl.style.top = Math.max(6, y + hh > H - 6 ? Math.min(y, H - 6) - hh : y) + "px";
 }
 document.addEventListener("contextmenu", ctxShow);
+/* si la fenêtre n'envoie pas « contextmenu », le clic droit suffit */
+document.addEventListener("pointerdown", e => { if (e.button === 2) ctxSeen = false; }, true);
+document.addEventListener("mouseup", e => { if (e.button === 2) setTimeout(() => { if (!ctxSeen) ctxShow(e); }, 60); }, true);
 document.addEventListener("pointerdown", e => { if (!ctxEl.hidden && !ctxEl.contains(e.target)) ctxHide(); }, true);
 document.addEventListener("wheel", ctxHide, { capture: true, passive: true }); addEventListener("blur", ctxHide); addEventListener("resize", ctxHide);
 document.addEventListener("mousedown", e => { if (ctxEl.contains(e.target)) e.preventDefault(); }, true); // le champ garde sa sélection

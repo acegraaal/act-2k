@@ -79,7 +79,7 @@ function srvBody() {
       h("div", { class: "svg" }, N.map(n => {
         const job = n.it && FR.jobs.find(j => j.key === "dget:" + n.it.id && jobLive(j)), src = n.own ? (n.kind === "track" ? trackImg(n.own.id) : carImg(n.own)) : n.it ? DV.pics[n.it.id] : "";
         return h("div", { class: "svm", title: n.id }, h("div", { class: "dvi" + (n.kind === "track" ? " tr" : "") }, src ? h("img", { src, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(h("span", null, n.name[0]?.toUpperCase() || "?")) }) : h("span", null, n.name[0]?.toUpperCase() || "?")),
-          h("b", null, n.name), job ? progressEl(job) : n.st === "have" ? h("small", { class: "ok" }, "✓ " + (n.kind === "track" ? "Map installée" : "Installée")) : n.st === "wait" ? h("small", null, "…") : n.st === "diff" ? h("button", { class: "btn xs", onclick: () => driveReplace(n.it) }, n.it.mine ? "Autre version…" : "Mettre à jour") : n.it ? h("button", { class: "btn xs", disabled: FR.offline, onclick: () => driveGet([n.it]) }, "Installer") : h("small", { class: "lvw" }, "Pas installée"));
+          h("b", null, n.name), job ? progressEl(job) : n.st === "have" ? h("small", { class: "ok" }, "✓ " + (n.kind === "track" ? "Map installée" : "Installée")) : n.st === "wait" ? h("small", null, "…") : n.st === "diff" ? h("button", { class: "btn xs", onclick: () => driveReplace(n.it) }, n.it.mine ? "Installer cette version" : "Mettre à jour") : n.it ? h("button", { class: "btn xs", disabled: FR.offline, onclick: () => driveGet([n.it]) }, "Installer") : h("small", { class: "lvw" }, "Pas installée"));
       }))))];
 }
 async function srvPics(x, items) {
@@ -152,18 +152,20 @@ function driveShown() {
   return L.sort(DV.sort === "name" ? (a, b) => a.name.localeCompare(b.name) : DV.sort === "size" ? (a, b) => b.size - a.size : (a, b) => b.updated - a.updated || b.id - a.id);
 }
 function dvCard(it) {
-  const job = FR.jobs.find(j => j.key === "dget:" + it.id), live = job && jobLive(job), I = it.info || {}, st = job?.phase === "done" ? "have" : driveState(it), fresh = st !== "have" && !it.mine && it.updated > DV.since;
+  const job = FR.jobs.find(j => j.key === "dget:" + it.id), live = job && jobLive(job), I = it.info || {}, st = job?.phase === "done" ? "have" : driveState(it), upd = it.updated > it.created + 1, fresh = st !== "have" && !it.mine && it.updated > DV.since;
   const sub = [it.kind === "track" ? [I.place, I.length && /^\d+(\.\d+)?$/.test(I.length) ? (I.length / 1000).toFixed(1).replace(".", ",") + " km" : I.length].filter(Boolean).join(" · ") : [I.brand, I.year && I.year !== "0" ? I.year : ""].filter(Boolean).join(" · ")].join("");
   const act = live ? h("div", { class: "dva" }, progressEl(job), h("button", { class: "btn ghost xs", onclick: () => api("fr_cancel", { key: job.key }).then(frJobsTick) }, "Annuler"))
     : h("div", { class: "dva" }, st === "miss" ? h("button", { class: "btn primary", disabled: FR.offline, onclick: () => driveGet([it]) }, job?.phase === "error" ? "Réessayer" : "Installer")
-      : st === "diff" ? h("button", { class: "btn" + (it.mine ? "" : " primary"), disabled: FR.offline, title: "Ta version est différente de celle du groupe", onclick: () => driveReplace(it) }, it.mine ? "Autre version…" : "Mettre à jour")
+      : st === "diff" ? h("button", { class: "btn primary", disabled: FR.offline, title: "Tu as une autre version. Clique pour installer celle du groupe.", onclick: () => driveReplace(it) }, it.mine ? "Installer cette version" : "Mettre à jour")
       : h("span", { class: "dvok" }, "Installée"));
   // va bientot partir : ceux qui le veulent ont le temps de l'installer
   const left = it.del ? it.del - Date.now() / 1000 : 0, bye = it.del && left < 14 * 86400 ? h("small", { class: "dvbye", title: "Il ne sera plus téléchargeable. Ceux qui l'ont installé le gardent." }, "Retiré du groupe " + inTime(it.del)) : null;
   return h("div", { class: "dvc", "data-id": it.id }, h("div", { class: "dvi" + (it.kind === "track" ? " tr" : "") }, DV.pics[it.id] ? h("img", { src: DV.pics[it.id], alt: "" }) : h("span", null, it.name[0]?.toUpperCase() || "?")),
     h("div", { class: "dvtags" }, h("span", { class: "tag" }, it.kind === "track" ? "Map" : "Voiture"), fresh ? h("span", { class: "tag new" }, "Nouveau") : null),
-    it.can && !FR.offline ? h("button", { class: "dvx", title: "Retirer du groupe", "aria-label": "Retirer " + it.name + " du groupe", onclick: () => driveDrop(it) }, "×") : null,
-    h("div", { class: "dvb" }, h("b", { title: it.item }, it.name), sub ? h("small", null, sub) : null, h("small", { title: "Ajouté le " + hhmm(it.created) + (it.updated !== it.created ? "\nMis à jour le " + hhmm(it.updated) : "") }, `${it.mine ? "Toi" : it.by || "Compte supprimé"} · ${it.updated - it.created > 60 ? "mis à jour " : ""}${ago(it.updated)} · ${fmtSize(it.size)}`), bye, act));
+    h("button", { class: "dvx", title: "Plus d'actions", "aria-label": "Actions sur " + it.name, "aria-haspopup": "menu", onclick: e => { const r = e.currentTarget.getBoundingClientRect(); ctxOpen(ctxMod(it), r.right, r.bottom + 4, true); } }, "⋯"),
+    h("div", { class: "dvb" }, h("b", { title: it.item }, it.name), sub ? h("small", null, sub) : null, h("small", null, [verOf(I.version), fmtSize(it.size)].filter(Boolean).join(" · ")),
+      h("small", { class: "dvby", title: `Ajouté par ${it.first || it.by || "un ancien membre"} ${quand(it.created)}` + (upd ? `\nMis à jour par ${it.mine ? "toi" : it.by || "un ancien membre"} ${quand(it.updated)}` : "") }, `${upd ? "Mis à jour" : "Ajouté"} par ${it.mine ? "toi" : it.by || "un ancien membre"} ${quand(it.updated)}`),
+      it.note ? h("div", { class: "dvnote", title: it.note }, it.note) : null, bye, act));
 }
 function driveView(g) {
   if (!driveOk()) return h("div", { class: "empty" }, "Le serveur d'amis doit être mis à jour (1.14.0) pour partager des mods.");
@@ -181,7 +183,7 @@ function driveDraw(root) {
   const going = FR.jobs.filter(j => j.kind === "dget" && jobLive(j)).length;
   /* mods que j'ai dans une version plus ancienne, sauf les miens et les voitures avec des réglages appliqués */
   const old = A.filter(i => !i.mine && driveState(i) === "diff" && !(i.kind === "car" && carOf(i.item)?.status === "modifiee") && !FR.jobs.some(j => j.key === "dget:" + i.id && (jobLive(j) || j.phase === "done")));
-  const upd = old.length > 1 ? h("div", { class: "dvmiss" }, h("span", null, h("b", null, `${modWord(old.length)} à mettre à jour`), h("small", null, fmtSize(old.reduce((a, i) => a + i.size, 0)))), h("button", { class: "btn primary", id: "dvUpd", disabled: FR.offline || !!going, onclick: async () => { if (await confirmBox("Tout mettre à jour", `Mettre à jour ${modWord(old.length)} ? Tes versions actuelles sont gardées de côté.`, "Tout mettre à jour")) driveGet(old, true); } }, "Tout mettre à jour")) : "";
+  const upd = old.length > 1 ? h("div", { class: "dvmiss" }, h("span", null, h("b", null, `${modWord(old.length)} à mettre à jour`), h("small", null, fmtSize(old.reduce((a, i) => a + i.size, 0)))), h("button", { class: "btn primary", id: "dvUpd", disabled: FR.offline || !!going, onclick: async () => { if (await confirmBox("Tout mettre à jour", `Mettre à jour ${modWord(old.length)} ? Tes versions actuelles ne sont pas supprimées : l'app en garde une copie sur ton PC.`, "Tout mettre à jour")) driveGet(old, true); } }, "Tout mettre à jour")) : "";
   $$("#dvMsg").replaceChildren(upd, miss.length || DV.miss ? h("div", { class: "dvmiss" }, h("span", null, miss.length ? h("b", null, `Il te manque ${modWord(miss.length)}`) : h("b", null, "Tu as tous les mods"), miss.length ? h("small", null, fmtSize(size)) : null),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: DV.miss, onchange: e => { DV.miss = e.target.checked; driveDraw(); drivePics(DV.g); } }), "Ne voir que ceux-là"),
     going ? h("button", { class: "btn", onclick: () => driveStop("dget") }, "Tout arrêter") : miss.length ? h("button", { class: "btn primary", id: "dvAll", disabled: FR.offline, onclick: async () => { if (miss.length === 1 || await confirmBox("Tout installer", `Télécharger et installer ${modWord(miss.length)} (${fmtSize(size)}) ? Tu peux continuer à utiliser l'app pendant ce temps.`, "Tout installer")) driveGet(miss); } }, "Tout installer") : null) : "");
@@ -200,11 +202,48 @@ async function driveStop(kind) { for (const j of FR.jobs.filter(j => j.kind === 
 async function driveGet(items, replace = false) {
   try { await api("drive_get", { items: items.map(i => ({ id: i.id, kind: i.kind, item: i.item, name: i.name, size: i.size, sha: i.sha })), replace }); await frJobsTick(); driveDraw(); } catch (e) { toast(e.message, true); }
 }
+/* installer la version du groupe à la place de la mienne ; publier la mienne est une autre action (drivePublish) */
 async function driveReplace(it) {
-  const mod = it.kind === "car" && S.cars.find(c => c.id.toLowerCase() === it.item.toLowerCase())?.status === "modifiee";
-  const v = await modal({ title: it.mine ? it.name : `Mettre à jour « ${it.name} »`, body: [h("p", null, it.mine ? `Ta version n'est pas la même que celle que tu as partagée ${ago(it.updated)}.` : `Version de ${it.by || "un ancien membre"}, ${it.updated - it.created > 60 ? "mise à jour" : "ajoutée"} ${ago(it.updated)} · ${fmtSize(it.size)}.`), h("p", null, mod ? "Tes réglages sont appliqués sur cette voiture : remets-la d'origine avant de prendre celle du groupe." : "Si tu prends celle du groupe, la tienne est gardée de côté.")],
-    actions: [{ label: "Annuler", kind: "ghost", value: null }, ...(it.can && feat("drive") ? [{ label: "Mettre la mienne dans le groupe", kind: "", value: "put" }] : []), ...(mod ? [] : [{ label: it.mine ? "Prendre celle du groupe" : "Mettre à jour", kind: "primary", value: "get" }])] });
-  if (v === "get") driveGet([it], true); else if (v === "put") driveAdd(DV.g, [{ kind: it.kind, id: it.kind === "car" ? S.cars.find(c => c.id.toLowerCase() === it.item.toLowerCase()).id : FR.local.tracks.find(t => t.id.toLowerCase() === it.item.toLowerCase()).id }]);
+  const car = it.kind === "car", c = car && carOf(it.item), mod = c?.status === "modifiee", map = car ? "voiture" : "map";
+  const from = h("p", { class: "note" }, `Version du groupe : ${it.updated - it.created > 60 ? "mise à jour" : "ajoutée"} par ${it.mine ? "toi" : it.by || "un ancien membre"} ${ago(it.updated)} · ${fmtSize(it.size)}`);
+  if (mod) { if (await modal({ title: `Installer « ${it.name} »`, body: [h("p", null, "Tu as des réglages appliqués sur cette voiture. Remets-la d'origine, puis installe la version du groupe."), from], actions: [{ label: "Fermer", kind: "ghost", value: null }, { label: "Ouvrir la voiture", kind: "primary", value: "go" }] }) === "go") openCar(c.id); return; }
+  if (await modal({ title: `Installer « ${it.name} »`, body: [h("p", null, `Tu as déjà cette ${map}, dans une autre version. Celle du groupe va prendre sa place dans ton jeu.`), h("p", null, "Ta version actuelle n'est pas supprimée : l'app en garde une copie sur ton PC."), from], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Installer", kind: "primary", value: "go" }] }) === "go") driveGet([it], true);
+}
+const verOf = v => { v = (v || "").trim().replace(/^v(?=[\d ])\s*/i, "").slice(0, 24); return v ? "v" + v : ""; };
+const quand = t => "le " + new Date(t * 1000).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) + " à " + new Date(t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+const canPut = it => it.put ?? it.can;
+const noteBox = v => h("div", { class: "fx dvn2" }, h("label", null, "Note pour le groupe (facultatif)"), h("textarea", { rows: 3, maxlength: 300, placeholder: "Ex. : à installer pour le serveur de ce soir, ajout de poteaux…" }, v || ""));
+/* mettre une nouvelle version en ligne : la mienne, ou un zip */
+async function drivePublish(it) {
+  const g = DV.g, c = it.kind === "car" ? carOf(it.item) : null, own = it.kind === "car" ? (c && !c.kunos && c.status !== "illisible" ? c : null) : trackOf(it.item), same = own && driveState(it) === "have", ver = own ? (await api("mod_version", { kind: it.kind, id: own.id }).catch(() => ({}))).version : "";
+  let src = own && !same ? "own" : "zip", m = null, busy = false, here = true, closed = false; const toks = new Set(), note = noteBox(it.note), box = h("div", { class: "dvsrc" }), file = h("input", { type: "file", accept: ".zip,.7z,.rar", style: "display:none" }), msg = h("div", { class: "dvz", hidden: true });
+  const say = (t, bad) => { msg.hidden = !t; msg.textContent = t || ""; msg.classList.toggle("bad", !!bad); };
+  const opt = (k, l, t, off) => h("label", { class: "ck" + (off ? " off" : "") }, h("input", { type: "radio", name: "dvsrc", checked: src === k, disabled: !!off, onchange: () => { src = k; draw(); if (k === "zip" && !m) file.click(); } }), h("span", null, h("b", null, l), t ? h("small", null, t) : null));
+  const draw = () => {
+    box.replaceChildren(own ? opt("own", "La version installée dans mon jeu", same ? "Identique à celle du groupe" : verOf(ver), same) : "",
+      opt("zip", "Un fichier zip", m ? [m.file, verOf(m.version), fmtSize(m.size)].filter(Boolean).join(" · ") : ""),
+      src === "zip" ? h("div", { class: "dvsz" }, h("button", { class: "btn xs", disabled: busy, onclick: () => file.click() }, busy ? "Ouverture…" : m ? "Changer de fichier…" : "Choisir le fichier…"), m ? h("label", { class: "ck" }, h("input", { type: "checkbox", checked: here, onchange: e => { here = e.target.checked; } }), h("span", null, "L'installer aussi dans mon jeu")) : null) : "");
+    const b = box.closest(".ov")?.querySelector(".ma .btn.primary"); if (b) b.disabled = busy || src === "zip" && !m;
+  };
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = ""; if (!f) return; busy = true; m = null; say(`Ouverture de « ${f.name} » (${fmtSize(f.size)})…`); draw();
+    try {
+      const r = await modZip(f); r.mods.forEach(x => toks.add(x.zip)); const x = r.mods.find(x => x.kind === it.kind && low(x.id) === low(it.item));
+      if (!x) say(r.mods.length ? `Ce zip contient « ${r.mods[0].name} », pas « ${it.name} ». Le dossier doit s'appeler « ${it.item} ».` : r.no[0]?.why || "Ce zip ne contient pas ce mod.", true);
+      else if (x.lock) say("Cette voiture est protégée par son auteur : elle ne peut pas être partagée.", true);
+      else if (it.fp && x.sig && sameV(x.sig, it.fp)) say("C'est la même version que celle du groupe.", true); else { m = { ...x, file: f.name }; say(""); }
+    } catch (e) { say(e.message, true); }
+    busy = false; if (closed) { api("mod_zip_close", { zips: [...toks] }).catch(() => {}); return; } draw();
+  };
+  const p = modal({ title: `Mettre à jour « ${it.name} »`, body: [h("p", null, "Ta version remplace celle du groupe. Les autres sont prévenus et peuvent l'installer."), h("p", { class: "note" }, "En ligne maintenant : " + [verOf(it.info?.version), `${it.updated > it.created + 1 ? "mise à jour" : "ajoutée"} par ${it.mine ? "toi" : it.by || "un ancien membre"} ${quand(it.updated)}`].filter(Boolean).join(", ")), box, file, msg, note], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Mettre en ligne", kind: "primary", value: "go" }] });
+  draw(); const go = await p === "go"; closed = true;
+  if (go) await driveAdd(g, [{ kind: it.kind, id: src === "own" ? own.id : m.id, note: note.querySelector("textarea").value.trim(), ...(src === "zip" ? { zip: m.zip, img: m.img, share: true, here } : {}) }]);
+  if (toks.size && !busy) api("mod_zip_close", { zips: [...toks] }).catch(() => {});
+}
+async function driveNote(it) {
+  const n = noteBox(it.note), t = n.querySelector("textarea"), p = modal({ title: `Note sur « ${it.name} »`, body: [n], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Enregistrer", kind: "primary", value: "go" }] }); t.focus();
+  if (await p !== "go" || t.value.trim() === it.note) return;
+  try { if (await frCall("POST", "/v1/drive/note", { id: it.id, note: t.value.trim() })) { toast(t.value.trim() ? "Note enregistrée" : "Note retirée"); driveLoad(DV.g); } } catch (e) { toast(e.message, true); }
 }
 async function driveDrop(it) {
   if (!await confirmBox("Retirer du groupe", `Retirer « ${it.name} » ? Ceux qui l'ont déjà installé${it.kind === "track" || it.kind === "car" ? "e" : ""} la gardent.`, "Retirer")) return;
@@ -226,6 +265,7 @@ async function modZip(f) {
   if (!r.ok) throw new Error(j.error || "Erreur"); return j;
 }
 async function driveAddBox(g, first) {
+  const nb = noteBox("");
   const sel = new Map(), zips = [], toks = new Set(), seen = new Set(); let kind = "car", q = "", reading = 0, closed = false;
   const grid = h("div", { class: "dvp" }), seg = h("div", { class: "seg" }), note = h("div", { class: "note" }), all = h("button", { class: "chipb" }), search = h("input", { type: "text", placeholder: "Rechercher…", oninput: () => { q = search.value.trim().toLowerCase(); draw(); } });
   const key = i => i.kind + ":" + i.id, inDrive = i => (DV.items || []).find(x => x.kind === i.kind && x.item.toLowerCase() === i.id.toLowerCase());
@@ -254,30 +294,31 @@ async function driveAddBox(g, first) {
     }
     if (closed) return; if (last) { kind = last; q = search.value = ""; } say(bad.join("\n"), true); draw(); grid.scrollTop = 0;
   };
-  const can = i => !!i.zip || !i.d || i.st === "diff" && i.d.can;
+  const can = i => !!i.zip || !i.d || i.st === "diff" && canPut(i.d);
   /* où ça va : au groupe, et pour un zip dans mon jeu aussi */
   let share = true, here = true; const where = h("div", { class: "dvw", hidden: true });
   const minePc = i => { const o = i.kind === "car" ? (FR.local?.cars || []).find(c => low(c.id) === low(i.id)) || carOf(i.id) : trackOf(i.id); return !o ? "new" : i.sig && o.sig && sameV(i.sig, o.sig) ? "same" : "old"; };
-  const plan = () => [...sel.values()].map(i => ({ i, share: share && !i.lock && (!i.d || i.st === "diff" && i.d.can), here: !!i.zip && here && minePc(i) !== "same" })).filter(x => x.share || x.here);
+  const plan = () => [...sel.values()].map(i => ({ i, share: share && !i.lock && (!i.d || i.st === "diff" && canPut(i.d)), here: !!i.zip && here && minePc(i) !== "same" })).filter(x => x.share || x.here);
   const drawWhere = () => {
     const Z = [...sel.values()].filter(i => i.zip); where.hidden = !Z.length; if (!Z.length) { share = true; return; }
-    const c = k => Z.filter(i => minePc(i) === k).length, n = c("new"), o = c("old"), s = c("same"), inG = Z.filter(i => !i.lock && i.d && !(i.st === "diff" && i.d.can)).length;
+    const c = k => Z.filter(i => minePc(i) === k).length, n = c("new"), o = c("old"), s = c("same"), rep = Z.filter(i => !i.lock && i.d && i.st === "diff" && canPut(i.d)).length, inG = Z.filter(i => !i.lock && i.d && !(i.st === "diff" && canPut(i.d))).length;
     const box = (on, set, l, t) => h("label", { class: "ck" }, h("input", { type: "checkbox", checked: on, onchange: e => { set(e.target.checked); draw(); } }), h("span", null, h("b", null, l), t ? h("small", null, t) : null));
-    where.replaceChildren(box(share, v => { share = v; }, `Partager dans « ${g.name} »`, inG ? `${modWord(inG)} y ${plural(inG, "est", "sont")} déjà` : ""), box(here, v => { here = v; }, "Installer dans mon Assetto Corsa", [n ? `${n} ${plural(n, "nouveau", "nouveaux")}` : "", o ? `${o} mis à jour, l'ancienne version est gardée` : "", s ? `${s} déjà à jour` : ""].filter(Boolean).join(" · ")));
+    where.replaceChildren(box(share, v => { share = v; }, `Partager dans « ${g.name} »`, [rep ? `${modWord(rep)} ${plural(rep, "remplace la version", "remplacent les versions")} du groupe` : "", inG ? `${modWord(inG)} y ${plural(inG, "est", "sont")} déjà` : ""].filter(Boolean).join(" · ")), box(here, v => { here = v; }, "Installer dans mon Assetto Corsa", [n ? `${n} ${plural(n, "nouveau", "nouveaux")}` : "", o ? `${o} mis à jour, une copie de l'ancienne est gardée` : "", s ? `${s} déjà à jour` : ""].filter(Boolean).join(" · ")));
   };
   const draw = () => {
     const A = list(kind), L = A.filter(i => can(i) && (!q || (i.name + " " + i.id).toLowerCase().includes(q))).sort((a, b) => !!b.zip - !!a.zip || a.name.localeCompare(b.name)), hid = A.length - A.filter(can).length;
     seg.replaceChildren(...[["car", "Voitures"], ["track", "Maps"]].map(([k, l]) => { const n = [...sel.keys()].filter(x => x.startsWith(k + ":")).length; return h("button", { class: kind === k ? "on" : "", onclick: () => { kind = k; draw(); } }, l + (n ? ` · ${n}` : "")); }));
-    const every = L.length && L.every(i => sel.has(key(i))); all.textContent = every ? "Tout décocher" : "Tout cocher"; all.disabled = !L.length; all.onclick = () => { for (const i of L) every ? sel.delete(key(i)) : sel.set(key(i), i); draw(); };
-    grid.replaceChildren(...(L.length ? L.map(i => h("button", { class: "dvq" + (sel.has(key(i)) ? " on" : ""), "aria-pressed": sel.has(key(i)) ? "true" : "false", title: i.id, onclick: () => { sel.has(key(i)) ? sel.delete(key(i)) : sel.set(key(i), i); draw(); } }, h("div", { class: "dvi" + (i.kind === "track" ? " tr" : "") }, h("img", { src: i.img, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(h("span", null, i.name[0]?.toUpperCase() || "?")) })), h("span", null, i.name), i.zip || i.d ? h("small", { class: i.d ? "" : "z" }, [i.lock ? "Protégé, sur ton PC seulement" : i.zip ? "Zip" + (i.size ? ` · ${fmtSize(i.size)}` : "") : "", i.d ? i.st === "diff" && i.d.can ? "Mettre à jour" : i.st === "diff" ? "Déjà ajouté par " + (i.d.by || "un membre") : "Déjà dans le groupe" : ""].filter(Boolean).join(" · ")) : null)) : [h("div", { class: "note" }, FR.local || kind === "car" ? "Rien à ajouter ici." : "Chargement…")]));
-    drawWhere(); note.textContent = [hid ? `${modWord(hid, kind)} déjà dans le groupe.` : "", kind === "car" ? "Les voitures du jeu et les mods protégés ne sont pas dans la liste." : "Les maps du jeu ne sont pas dans la liste."].filter(Boolean).join(" ");
+    const T = L.filter(i => i.zip || !i.d), every = T.length && T.every(i => sel.has(key(i))); /* remplacer un mod du groupe se coche à la main */ all.textContent = every ? "Tout décocher" : "Tout cocher"; all.disabled = !T.length; all.onclick = () => { for (const i of T) every ? sel.delete(key(i)) : sel.set(key(i), i); draw(); };
+    grid.replaceChildren(...(L.length ? L.map(i => h("button", { class: "dvq" + (sel.has(key(i)) ? " on" : ""), "aria-pressed": sel.has(key(i)) ? "true" : "false", title: i.id, onclick: () => { sel.has(key(i)) ? sel.delete(key(i)) : sel.set(key(i), i); draw(); } }, h("div", { class: "dvi" + (i.kind === "track" ? " tr" : "") }, h("img", { src: i.img, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(h("span", null, i.name[0]?.toUpperCase() || "?")) })), h("span", null, i.name), i.zip || i.d ? h("small", { class: i.d ? "" : "z" }, [i.lock ? "Protégé, sur ton PC seulement" : i.zip ? "Zip" + (i.size ? ` · ${fmtSize(i.size)}` : "") : "", i.d ? i.st === "diff" && canPut(i.d) ? "Remplace la version du groupe" : i.st === "diff" ? "Déjà ajouté par " + (i.d.by || "un membre") : "Déjà dans le groupe" : ""].filter(Boolean).join(" · ")) : null)) : [h("div", { class: "note" }, FR.local || kind === "car" ? "Rien à ajouter ici." : "Chargement…")]));
+    drawWhere(); note.textContent = [hid ? `${modWord(hid, kind)} déjà dans le groupe.` : "", kind === "car" ? "Les voitures du jeu et les mods protégés ne sont pas dans la liste. Tes réglages ne partent pas : c'est la voiture d'origine qui est envoyée." : "Les maps du jeu ne sont pas dans la liste."].filter(Boolean).join(" ");
     const b = grid.closest(".ov")?.querySelector(".ma .btn.primary"); if (b) { const P = plan(), up = P.length && P.every(x => !x.share); b.disabled = !P.length || reading > 0; b.textContent = !P.length ? "Ajouter" : `${up ? P.every(x => minePc(x.i) === "old") ? "Mettre à jour" : "Installer" : "Ajouter"} ${modWord(P.length)}`; }
   };
   if (!FR.local) api("fr_sync", { upload: false }).then(l => { FR.local = l.local; draw(); }).catch(() => {});
-  const p = modal({ title: `Ajouter à « ${g.name} »`, wide: true, body: [h("div", { class: "dvtop" }, seg, h("div", { class: "fx", style: "flex:1" }, search), all, imp, file), zmsg, grid, where, h("p", { class: "note" }, note, " Tes réglages ne partent pas : c'est la voiture d'origine qui est envoyée.")], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Ajouter", kind: "primary", value: "go" }] });
+  const p = modal({ title: `Ajouter à « ${g.name} »`, wide: true, body: [h("div", { class: "dvtop" }, seg, h("div", { class: "fx", style: "flex:1" }, search), all, imp, file), zmsg, grid, where, FR.me?.features?.drive_note ? nb : null, h("p", { class: "note" }, note)], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Ajouter", kind: "primary", value: "go" }] });
   grid.take = take; draw(); search.focus(); if (first?.length) take(first);
   const go = await p === "go" && plan().length; closed = true;
-  if (go) await driveAdd(g.id, plan().map(({ i, share, here }) => ({ kind: i.kind, id: i.id, ...(i.zip ? { zip: i.zip, img: i.img, share, here } : {}) })));
+  const nt = nb.querySelector("textarea").value.trim();
+  if (go) await driveAdd(g.id, plan().map(({ i, share, here }) => ({ kind: i.kind, id: i.id, ...(nt ? { note: nt } : {}), ...(i.zip ? { zip: i.zip, img: i.img, share, here } : {}) })));
   if (toks.size) api("mod_zip_close", { zips: [...toks] }).catch(() => {});
 }
 /* fin d'un ajout ou d'une installation : un seul message pour tout un lot */
@@ -290,8 +331,8 @@ async function driveDone(fin) {
     const l = DV.lot?.[k] || []; if (!l.length || FR.jobs.some(j => j.kind === k && jobLive(j))) continue; DV.lot[k] = [];
     const put = k === "dput" ? l.filter(j => j.put) : [], lone = k === "dput" && l.every(j => j.share === false), pcs = put.length ? put.every(j => j.upd) ? "mis à jour sur ton PC" : "installé sur ton PC" : "";
     for (const j of l) if (j.put_err) toast(`« ${j.car} » n'a pas pu être installé sur ton PC : ${j.put_err}`, true);
-    if (lone || put.length && l.length === 1) toast(l.length > 1 ? `${l.length} mods ${put.every(j => j.upd) ? "mis à jour" : "installés"} sur ton PC` : `« ${l[0].car} » : ${lone ? pcs : (l[0].same ? "déjà dans le groupe" : "ajouté au groupe") + ", " + pcs}`);
-    else toast(k === "dget" ? (l.length > 1 ? `${l.length} mods installés` : `« ${l[0].car} » installée`) : l.length > 1 ? `${l.length} mods ajoutés au groupe` : l[0].same ? `« ${l[0].car} » est déjà dans le groupe` : `« ${l[0].car} » ajoutée au groupe`);
+    if (lone || put.length && l.length === 1) toast(l.length > 1 ? `${l.length} mods ${put.every(j => j.upd) ? "mis à jour" : "installés"} sur ton PC` : `« ${l[0].car} » : ${lone ? pcs : (l[0].same ? "déjà dans le groupe" : l[0].gupd ? "mis à jour dans le groupe" : "ajouté au groupe") + ", " + pcs}`);
+    else toast(k === "dget" ? (l.length > 1 ? `${l.length} mods installés` : `« ${l[0].car} » installée`) : l.length > 1 ? `${l.length} mods ajoutés au groupe` : l[0].same ? `« ${l[0].car} » est déjà dans le groupe` : `« ${l[0].car} » ${l[0].gupd ? "mise à jour dans le" : "ajoutée au"} groupe`);
     if (k === "dget" || put.length) try { if (l.some(j => j.mod === "car")) applyInit(await api("rescan")); FR.local = (await api("fr_sync", { upload: true })).local; } catch (e) { }
   }
   if (FR.view === "srv") { await frRefresh(); srvDraw(); }
@@ -305,9 +346,19 @@ async function driveAdminLoad() {
   const A = FR.admin; try { const r = await frCall("POST", "/v1/admin/drive"); if (r) { A.drive = r; A.driveOld = false; } } catch (e) { if (/route inconnue/i.test(e.message)) A.driveOld = true; else toast(e.message, true); }
   const b = $(".adm-body"); if (b && FR.view === "admin" && ["drive", "mods"].includes(A.tab)) { const t = b.scrollTop, n = frAdminBody(); b.replaceWith(n); n.scrollTop = t; }
 }
+/* la barre ne montre que les mods ; 100 % = ce qu'ils ont le droit d'occuper */
 function driveGauge(D) {
-  const sp = D.space, pct = sp.total ? Math.round(100 * (sp.total - sp.free) / sp.total) : 0, room = Math.max(0, Math.min(sp.quota - sp.used, sp.free - Math.max(sp.min_free, sp.total / 10)));
-  return fsec("Place sur le disque", null, h("div", null, h("div", { class: "pb big" }, h("i", { style: `width:${pct}%;background:${pct > 85 ? "var(--danger)" : "var(--accent)"}` })), h("div", { class: "note", style: "margin-top:8px" }, `Disque : ${gio(sp.free)} libres sur ${gio(sp.total)}`), h("div", { class: "note" }, `Mods : ${sp.used ? fmtSize(sp.used) : "0"} sur ${gio(sp.quota)} · encore ${room >= 2 ** 30 ? gio(room - 2 ** 29) : fmtSize(room)} possibles`), h("div", { class: "note" }, `Le serveur garde toujours au moins ${Math.ceil(Math.max(sp.min_free, sp.total / 10) / 2 ** 30)} Go de libre.`)));
+  const sp = D.space, G = n => n >= 2 ** 30 ? String(Math.floor(n / 2 ** 30 * 10) / 10).replace(".", ",") + " Go" : n > 0 ? fmtSize(n) : "0 Mo";
+  const keep = Math.max(sp.min_free || 0, (sp.total || 0) / 10), byDisk = Math.max(0, sp.free - keep), left = Math.max(0, sp.quota - sp.used), room = Math.min(left, byDisk), cap = Math.max(1, sp.used + room), tight = byDisk < left;
+  const sum = k => D.mods.filter(m => m.kind === k).reduce((a, m) => a + m.size, 0), n = k => D.mods.filter(m => m.kind === k).length;
+  /* le même fichier dans deux groupes ne prend la place qu'une fois : on ramène à ce qui est vraiment occupé */
+  const c = sum("car"), t = sum("track"), z = c + t > sp.used && c + t ? sp.used / (c + t) : 1, up = Math.max(0, sp.used - (c + t) * z), full = room < 2 ** 30 / 2, pct = v => `width:${Math.max(0, 100 * v / cap).toFixed(3)}%`;
+  const L = [["car", "Voitures", c * z, n("car")], ["track", "Maps", t * z, n("track")], ...(up > 2 ** 20 ? [["up", "Envois en cours", up, 0]] : [])];
+  return fsec("Place pour les mods", null, h("div", { class: "mgp" + (full ? " full" : "") },
+    h("div", { class: "mgpt" }, h("b", null, `${G(sp.used)} utilisés`), h("span", null, full && !room ? "Plus de place" : `Il reste ${G(room)}`)),
+    h("div", { class: "mgpb", role: "img", "aria-label": `${G(sp.used)} utilisés sur ${G(tight ? cap : sp.quota)}` }, L.map(([k, , v]) => v > 0 ? h("i", { class: k, style: pct(v) }) : null)),
+    h("div", { class: "mgpl" }, L.map(([k, l, v, q]) => h("span", null, h("i", { class: k }), l + (q ? ` (${q})` : ""), h("b", null, G(v)))), h("span", null, h("i"), "Libre", h("b", null, G(room))), h("span", { class: "tot" }, `Total : ${G(tight ? cap : sp.quota)}`, helpIcon("La place réservée aux mods de tous les groupes. Tu la règles dans « Fonctions et limites ».\nLe même mod dans deux groupes ne prend la place qu'une fois."))),
+    tight ? h("p", { class: "note lvw" }, `Tu as réservé ${G(sp.quota)}, mais le disque du serveur n'a pas assez de place : ${G(sp.free)} libres, dont ${G(keep)} gardés pour qu'il reste stable.`) : full ? h("p", { class: "note lvw" }, "Supprime des mods, ou augmente la place réservée dans « Fonctions et limites ».") : null));
 }
 function driveAdminEl(num, tog, se) {
   const A = FR.admin, D = A.drive; if (A.driveOld || !("drive_gb" in se)) return h("div", { class: "note" }, OLD_SRV); if (!D) { driveAdminLoad(); return h("div", { class: "note" }, "Chargement…"); }
@@ -348,7 +399,7 @@ function driveManager(num, tog, se) {
       ...(ids.length ? [h("button", { class: "btn danger", onclick: () => drop(ids) }, "Supprimer"), h("button", { class: "btn", onclick: () => plan(ids) }, "Programmer…"), S_.some(m => m.plan) ? h("button", { class: "btn", onclick: () => act("unplan", S_.filter(m => m.plan).map(m => m.id), {}, () => "Suppression annulée") }, "Annuler la date") : "",
         S_.every(m => m.keep) ? h("button", { class: "btn", onclick: () => act("unkeep", ids, {}, () => "Protection enlevée") }, "Ne plus protéger") : h("button", { class: "btn", title: "Jamais supprimé automatiquement", onclick: () => act("keep", ids, {}, n => `${modWord(n)} protégé${s(n)}`) }, "Protéger"), h("button", { class: "btn ghost", onclick: () => { M.sel.clear(); draw(); } }, "Désélectionner")] : []));
     list.replaceChildren(...(L.length ? L.slice(0, 400).map(m => h("label", { class: "mgr" + (M.sel.has(m.id) ? " on" : ""), "data-m": m.id }, h("input", { type: "checkbox", checked: M.sel.has(m.id), "aria-label": m.name, onchange: () => { M.sel.has(m.id) ? M.sel.delete(m.id) : M.sel.add(m.id); draw(); } }),
-      h("div", { class: "l" }, h("b", null, m.name), h("small", null, `${m.kind === "track" ? "Map" : "Voiture"} · ${m.group} · ${m.by || "compte supprimé"} · ajouté ${ago(m.updated)}`)),
+      h("div", { class: "l" }, h("b", null, m.name), h("small", null, `${m.kind === "track" ? "Map" : "Voiture"} · ${m.group} · ${m.by || "compte supprimé"} · ${ago(m.updated)}`)),
       h("div", { class: "mgs" }, m.keep ? h("span", { class: "tag" }, "Protégé") : m.del ? h("span", { class: "tag warn", title: hhmm(m.del) + (m.plan === m.del ? " · date choisie" : " · plus utilisé") }, "Supprimé " + inTime(m.del)) : null, h("small", { title: m.dl ? "Dernier téléchargement " + ago(m.used) : "" }, m.dl ? `${m.dl} téléchargement${s(m.dl)}` : "Jamais téléchargé")),
       h("span", { class: "mgz" }, fmtSize(m.size)))) : [h("div", { class: "note", style: "padding:14px" }, D.mods.length ? "Aucun mod ne correspond." : "Aucun mod sur le serveur pour l'instant.")]));
   };

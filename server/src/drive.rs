@@ -35,8 +35,17 @@ pub fn init(c: &Connection) -> rusqlite::Result<()> {
         // l'espace libre minimum passe a 12 Go, une seule fois ; une valeur plus haute est gardee
         c.execute("UPDATE settings SET value='12' WHERE key='min_free_gb' AND CAST(value AS INTEGER)<12", [])?;
     }
+    // 1.18 : tout membre peut mettre un mod a jour. `user` = celui qui a mis cette version, `author` = celui qui l'a ajoute.
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('drive') WHERE name='author'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch(
+            "BEGIN; ALTER TABLE drive ADD COLUMN author INTEGER REFERENCES users(id) ON DELETE SET NULL;
+             ALTER TABLE drive ADD COLUMN note TEXT NOT NULL DEFAULT ''; UPDATE drive SET author=(SELECT id FROM users WHERE id=drive.user); COMMIT;",
+        )?;
+    }
     Ok(())
 }
+const NOTE_MAX: usize = 300;
 fn dir(app: &App) -> PathBuf {
     app.dir.join("drive")
 }
@@ -122,7 +131,13 @@ pub fn live_of(c: &Connection, g: i64, me: i64) -> Vec<Value> {
     o.into_iter().map(|x| x.1).collect()
 }
 
-/// (groupe, proprietaire, taille, sha, etat)
+fn author(c: &Connection, id: i64) -> R<Option<i64>> {
+    c.query_row("SELECT author FROM drive WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)
+}
+fn old_note(c: &Connection, id: i64) -> String {
+    c.query_row("SELECT note FROM drive WHERE id=?1", [id], |r| r.get(0)).unwrap_or_default()
+}
+/// (groupe, celui qui a envoye cette version, taille, sha, etat)
 type Row = (i64, Option<i64>, i64, String, String);
 fn row(c: &Connection, id: i64) -> R<Row> {
     c.query_row("SELECT grp,user,size,sha,status FROM drive WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
@@ -174,14 +189,15 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             need(c, me, 1)?;
             member(c, id, me)?;
             let boss = group_owner(c, id)? == me || is_admin(c, me)?;
+            let put = level(c, me)? >= 2;
             let items: Vec<Value> = c
-                .prepare("SELECT d.id,d.kind,d.item,d.name,d.info,d.fp,d.size,d.sha,d.created,d.updated,u.name,d.user,d.pic<>'',d.del_at,d.keep,MAX(d.used,d.updated) FROM drive d LEFT JOIN users u ON u.id=d.user WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC, d.id DESC")
+                .prepare("SELECT d.id,d.kind,d.item,d.name,d.info,d.fp,d.size,d.sha,d.created,d.updated,u.name,d.user,d.pic<>'',d.del_at,d.keep,MAX(d.used,d.updated),d.author,a.name,d.note FROM drive d LEFT JOIN users u ON u.id=d.user LEFT JOIN users a ON a.id=d.author WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC, d.id DESC")
                 .map_err(db_err)?
                 .query_map([id], |r| {
-                    let who: Option<i64> = r.get(11)?;
+                    let (who, author): (Option<i64>, Option<i64>) = (r.get(11)?, r.get(16)?);
                     Ok(json!({"id": r.get::<_, i64>(0)?, "kind": r.get::<_, String>(1)?, "item": r.get::<_, String>(2)?, "name": r.get::<_, String>(3)?,
                         "info": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or(json!({})), "fp": r.get::<_, String>(5)?, "size": r.get::<_, i64>(6)?, "sha": r.get::<_, String>(7)?,
-                        "created": r.get::<_, i64>(8)?, "updated": r.get::<_, i64>(9)?, "by": r.get::<_, Option<String>>(10)?, "mine": who == Some(me), "can": boss || who == Some(me), "pic": r.get::<_, bool>(12)?, "del": leaves(c, r.get(13)?, r.get(14)?, r.get(15)?)}))
+                        "created": r.get::<_, i64>(8)?, "updated": r.get::<_, i64>(9)?, "by": r.get::<_, Option<String>>(10)?, "mine": who == Some(me), "can": boss || author == Some(me), "put": put, "edit": put && (boss || author == Some(me) || who == Some(me)), "first": r.get::<_, Option<String>>(17)?, "note": r.get::<_, String>(18)?, "pic": r.get::<_, bool>(12)?, "del": leaves(c, r.get(13)?, r.get(14)?, r.get(15)?)}))
                 })
                 .map_err(db_err)?
                 .filter_map(|x| x.ok())
@@ -231,16 +247,18 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             let fp = clean_text(s(b, "fp"), 64);
             // image : jpeg en base64, petit, ou rien
             let pic = Some(s(b, "pic")).filter(|p| p.len() <= PIC_MAX && p.starts_with("/9j/") && p.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c))).unwrap_or("");
-            let old: Option<(i64, Option<i64>, String)> = c
-                .query_row("SELECT id,user,sha FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND status='ready'", params![id, kind, item], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            let old: Option<(i64, String)> = c
+                .query_row("SELECT id,sha FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND status='ready'", params![id, kind, item], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()
                 .map_err(db_err)?;
-            if let Some((o, who, osha)) = &old {
+            // sans note dans la demande (bouton « Ajouter », ou app plus ancienne) : celle d'avant reste
+            let note = b.get("note").and_then(|v| v.as_str()).map(|t| clean_text(t, NOTE_MAX));
+            if let Some((o, osha)) = &old {
                 if *osha == sha {
+                    if let Some(n) = &note {
+                        c.execute("UPDATE drive SET note=?2 WHERE id=?1", params![o, n]).map_err(db_err)?;
+                    }
                     return Ok(json!({"id": o, "offset": size, "ready": true, "same": true}));
-                }
-                if *who != Some(me) && group_owner(c, id)? != me {
-                    return Err((403, format!("{} l'a déjà mis dans le drive : lui ou le créateur du groupe peut le mettre à jour", who.and_then(|w| user_name(c, w).ok()).unwrap_or("quelqu'un".into()))));
                 }
             }
             let n: i64 = c.query_row("SELECT COUNT(*) FROM drive WHERE grp=?1 AND status='ready'", [id], |r| r.get(0)).map_err(db_err)?;
@@ -251,7 +269,10 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             let up: Option<i64> = c.query_row("SELECT id FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND user=?4 AND sha=?5 AND size=?6 AND status='uploading'", params![id, kind, item, me, sha, size], |r| r.get(0)).optional().map_err(db_err)?;
             if let Some(u) = up {
                 if let Ok(m) = std::fs::metadata(file(app, u)) {
-                    return Ok(json!({"id": u, "offset": m.len(), "ready": false}));
+                    if let Some(n) = &note {
+                        c.execute("UPDATE drive SET note=?2 WHERE id=?1", params![u, n]).map_err(db_err)?;
+                    }
+                    return Ok(json!({"id": u, "offset": m.len(), "ready": false, "upd": old.is_some()}));
                 }
                 drop_item(app, c, u);
             }
@@ -308,7 +329,7 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                 }
             }
             let t = now();
-            c.execute("INSERT INTO drive(grp,user,kind,item,name,info,pic,fp,size,sha,status,created,updated) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'uploading',?11,?11)", params![id, me, kind, item, name, info.to_string(), pic, fp, size, sha, t])
+            c.execute("INSERT INTO drive(grp,user,author,kind,item,name,info,pic,fp,size,sha,status,created,updated,note) VALUES(?1,?2,?2,?3,?4,?5,?6,?7,?8,?9,?10,'uploading',?11,?11,?12)", params![id, me, kind, item, name, info.to_string(), pic, fp, size, sha, t, note.unwrap_or_else(|| old_note(c, old.as_ref().map_or(0, |o| o.0)))])
                 .map_err(db_err)?;
             let new = c.last_insert_rowid();
             let _ = std::fs::create_dir_all(dir(app));
@@ -316,18 +337,33 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             if let Some(tw) = twin {
                 if std::fs::hard_link(file(app, tw), file(app, new)).is_ok() {
                     publish(app, c, new)?;
-                    return Ok(json!({"id": new, "offset": size, "ready": true}));
+                    return Ok(json!({"id": new, "offset": size, "ready": true, "upd": old.is_some()}));
                 }
             }
             if std::fs::write(file(app, new), b"").is_err() {
                 drop_item(app, c, new);
                 return bad(500, "erreur interne du serveur");
             }
-            Ok(json!({"id": new, "offset": 0, "ready": false}))
+            Ok(json!({"id": new, "offset": 0, "ready": false, "upd": old.is_some()}))
+        }
+        // la note se change apres coup, sans renvoyer le mod
+        "/v1/drive/note" => {
+            let r = row(c, id)?;
+            need(c, me, 2)?;
+            member(c, r.0, me)?;
+            if r.4 != "ready" {
+                return bad(404, "ce mod n'est plus dans le groupe");
+            }
+            if r.1 != Some(me) && author(c, id)? != Some(me) && group_owner(c, r.0)? != me && !is_admin(c, me)? {
+                return bad(403, "seul celui qui a ajouté ou mis à jour ce mod peut changer la note");
+            }
+            c.execute("UPDATE drive SET note=?2 WHERE id=?1", params![id, clean_text(s(b, "note"), NOTE_MAX)]).map_err(db_err)?;
+            Ok(json!({"ok": true}))
         }
         "/v1/drive/delete" => {
             let r = row(c, id)?;
-            let mine = r.1 == Some(me);
+            // un envoi en cours s'annule par celui qui l'envoie ; un mod en ligne se retire par celui qui l'a ajoute
+            let mine = if r.4 == "ready" { author(c, id)? } else { r.1 } == Some(me);
             if !is_admin(c, me)? {
                 member(c, r.0, me)?;
                 if !mine && group_owner(c, r.0)? != me {
@@ -417,24 +453,19 @@ pub fn admin_act(app: &App, c: &Connection, b: &Value) -> R<Value> {
 }
 /// L'envoi est complet : il remplace l'ancienne version du meme mod.
 fn publish(app: &App, c: &Connection, id: i64) -> R<()> {
-    let (g, kind, item, who): (i64, String, String, Option<i64>) = c.query_row("SELECT grp,kind,item,user FROM drive WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(db_err)?;
+    let (g, kind, item): (i64, String, String) = c.query_row("SELECT grp,kind,item FROM drive WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
     let t = now();
-    let old: Vec<(i64, i64, Option<i64>)> = c
-        .prepare("SELECT id,created,user FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND status='ready' AND id<>?4")
+    let old: Vec<(i64, i64)> = c
+        .prepare("SELECT id,created FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND status='ready' AND id<>?4")
         .map_err(db_err)?
-        .query_map(params![g, kind, item, id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .query_map(params![g, kind, item, id], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(db_err)?
         .filter_map(|x| x.ok())
         .collect();
-    // quelqu'un d'autre l'a ajoute pendant mon envoi : je ne l'ecrase pas
-    if old.iter().any(|o| o.2 != who) && who != Some(group_owner(c, g)?) {
-        drop_item(app, c, id);
-        return bad(409, "quelqu'un vient d'ajouter ce mod au drive");
-    }
     let first = old.iter().map(|o| o.1).min().unwrap_or(t);
     c.execute("UPDATE drive SET status='ready', created=?2, updated=?3 WHERE id=?1", [id, first, t]).map_err(db_err)?;
     for (o, ..) in old {
-        c.execute("UPDATE drive SET (keep,del_at,dl,used)=(SELECT keep,del_at,dl,used FROM drive WHERE id=?2) WHERE id=?1", [id, o]).map_err(db_err)?;
+        c.execute("UPDATE drive SET (keep,del_at,dl,used,author)=(SELECT keep,del_at,dl,used,author FROM drive WHERE id=?2) WHERE id=?1", [id, o]).map_err(db_err)?;
         drop_item(app, c, o);
     }
     Ok(())

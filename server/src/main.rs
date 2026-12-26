@@ -238,7 +238,7 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         // un doublon est publie tout de suite : le groupe est prevenu des le depart
         "/v1/admin/drive/act" => drive::members_of(c, &drive::ids(b)),
         "/v1/drive/start" => drive::members(c, gid),
-        "/v1/drive/delete" => drive::members(c, drive::group_of(c, gid)),
+        "/v1/drive/delete" | "/v1/drive/note" => drive::members(c, drive::group_of(c, gid)),
         "/v1/transfer/start" => uid(s(b, "to")).into_iter().collect(),
         p if p.starts_with("/v1/transfer/") => c
             .query_row("SELECT sender, recipient FROM transfers WHERE id=?1", [gid], |r| Ok(vec![r.get::<_, i64>(0)?, r.get::<_, i64>(1)?]))
@@ -522,6 +522,7 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
               "privacy": {"cars": pc == 1, "tracks": pt == 1, "presets": pp == 1}});
     let lv = drive::level(c, id)?;
     out["drive"] = json!(lv);
+    out["features"]["drive_note"] = json!(true);
     out["features"]["drive"] = json!(admin == 1 || (lv == 2 && setting(c, "drive_on", 1) == 1));
     if admin == 1 {
         out["boss"] = json!(is_boss(c, id)?);
@@ -1573,8 +1574,9 @@ fn groups_list(c: &Connection, me: i64) -> R<Value> {
                 g["mods"] = json!(n);
                 g["mods_at"] = json!(at);
                 // le dernier mod ajoute ou mis a jour, pour la notification
-                if let Ok(x) = c.query_row("SELECT d.name,d.item,d.kind,d.updated-d.created>1,u.name,d.user FROM drive d LEFT JOIN users u ON u.id=d.user WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC,d.id DESC LIMIT 1", [id], |r| {
-                    Ok(json!({"name": r.get::<_, String>(0)?, "item": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "upd": r.get::<_, bool>(3)?, "by": r.get::<_, Option<String>>(4)?, "mine": r.get::<_, Option<i64>>(5)? == Some(me)}))
+                if let Ok(x) = c.query_row("SELECT d.name,d.item,d.kind,d.updated-d.created>1,u.name,d.user,d.info,d.note FROM drive d LEFT JOIN users u ON u.id=d.user WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC,d.id DESC LIMIT 1", [id], |r| {
+                    Ok(json!({"name": r.get::<_, String>(0)?, "item": r.get::<_, String>(1)?, "kind": r.get::<_, String>(2)?, "upd": r.get::<_, bool>(3)?, "by": r.get::<_, Option<String>>(4)?, "mine": r.get::<_, Option<i64>>(5)? == Some(me),
+                        "version": serde_json::from_str::<Value>(&r.get::<_, String>(6)?).ok().and_then(|i| i["version"].as_str().map(String::from)).unwrap_or_default(), "note": r.get::<_, String>(7)?}))
                 }) {
                     g["mods_last"] = x;
                 }

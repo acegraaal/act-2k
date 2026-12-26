@@ -230,11 +230,30 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 None => json!({"cancelled": true}),
             });
         }
+        "mod_version" => {
+            // version ecrite dans la fiche du mod installe
+            let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            if !friends::safe_item(id) {
+                return Ok(json!({"version": ""}));
+            }
+            let track = b.get("kind").and_then(|v| v.as_str()) == Some("track");
+            let d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.join("content").join(if track { "tracks" } else { "cars" }).join(id);
+            return Ok(json!({"version": if track { friends::track_info(&d)["version"].clone() } else { json!(friends::car_version(&d)) }}));
+        }
         "mod_dir" => {
             // dossier d'une voiture ou d'une map du jeu ; sans nom : celui qui les contient toutes
             let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
             let sub = if b.get("kind").and_then(|v| v.as_str()) == Some("track") { "tracks" } else { "cars" };
             let mut d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.join("content").join(sub);
+            if b.get("kind").and_then(|v| v.as_str()) == Some("old") {
+                // copies des mods remplaces par une autre version
+                let d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).store.root.join("backups").join("remplacees");
+                if !d.is_dir() {
+                    return Err(E("aucune ancienne version pour l'instant".into()));
+                }
+                platform::open_folder(&d);
+                return Ok(json!({}));
+            }
             if !id.is_empty() {
                 // un simple nom de dossier, jamais un chemin
                 if id == "." || id == ".." || id.contains(['/', '\\', ':', '\0']) {
@@ -346,28 +365,29 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         }
         "drive_add" => {
             let group = b.get("group").and_then(|v| v.as_i64()).unwrap_or(0);
-            let want: Vec<(String, String, String, String, bool, bool)> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().take(500).map(|t| {
+            let want: Vec<(String, String, String, String, bool, bool, Option<String>)> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().take(500).map(|t| {
                 let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
-                (g("kind"), g("id"), g("pic"), g("zip"), t["share"].as_bool() != Some(false), t["here"].as_bool() == Some(true))
+                (g("kind"), g("id"), g("pic"), g("zip"), t["share"].as_bool() != Some(false), t["here"].as_bool() == Some(true), t["note"].as_str().map(String::from))
             }).collect();
             let (root, ac, cars) = {
                 let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
                 (s.store.root.clone(), s.ac_path.clone(), s.drive_cars())
             };
             let maps = if want.iter().any(|w| w.0 == "track" && w.3.is_empty()) { friends::tracks(&ac) } else { vec![] };
-            let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip, share, here)| {
+            let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip, share, here, note)| {
                 if !zip.is_empty() {
                     let m = modzip::take(&zip, &kind, &id)?;
-                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share });
+                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, note });
                 }
                 if kind == "track" {
                     let t = maps.iter().find(|t| t["id"].as_str() == Some(&id) && t["kunos"].as_bool() != Some(true))?;
                     let dir = ac.join("content").join("tracks").join(&id);
-                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false });
+                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false, note });
                 }
-                let (_, name, orig, dir, info) = cars.iter().find(|c| c.0 == id)?.clone();
+                let (_, name, orig, dir, mut info) = cars.iter().find(|c| c.0 == id)?.clone();
+                info["version"] = json!(friends::car_version(&dir));
                 let fp = friends::car_sig(if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() }, &dir);
-                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false })
+                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false, note })
             }).collect();
             if items.is_empty() {
                 return Err(E("rien à ajouter".into()));

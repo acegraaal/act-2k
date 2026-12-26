@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ac-car-tuner"
-version = "2.11.16"
+version = "2.11.18"
 dependencies = [
  "base64",
  "flate2",

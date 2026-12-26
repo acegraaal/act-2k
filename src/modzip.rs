@@ -252,7 +252,7 @@ pub fn open(f: &Path, name: &str, kunos: impl Fn(&str, &str) -> bool) -> R<Value
     let (mut ok, mut out, mut no) = (vec![], vec![], vec![]);
     for (_, kind, id) in &plan.roots {
         let dir = base.join(kind).join(id);
-        let (title, info, fp, img, why);
+        let (title, mut info, fp, img, why): (_, Value, _, _, _);
         // voiture protegee : on peut l'installer ici, pas la partager
         let mut lock = false;
         if *kind == "track" {
@@ -268,6 +268,7 @@ pub fn open(f: &Path, name: &str, kunos: impl Fn(&str, &str) -> bool) -> R<Value
             why = if kunos(id, i["author"].as_str().unwrap_or("")) { "voiture du jeu" } else { "" };
             lock = unreadable;
             (title, info, img) = (n, i, crate::api::preview_in(&dir));
+            info["version"] = json!(friends::car_version(&dir));
         }
         // ce qui partira une fois compresse ; un 7z ne le dit pas
         let size = plan.packed.get(&(kind.to_string(), id.clone())).copied().unwrap_or(0);
@@ -279,7 +280,8 @@ pub fn open(f: &Path, name: &str, kunos: impl Fn(&str, &str) -> bool) -> R<Value
         }
         let pic = img.filter(|p| p.metadata().map_or(false, |m| m.len() < 8_000_000)).and_then(|p| fs::read(p).ok())
             .map(|b| format!("data:image/{};base64,{}", if b.starts_with(b"\x89PNG") { "png" } else { "jpeg" }, base64::engine::general_purpose::STANDARD.encode(b))).unwrap_or_default();
-        out.push(json!({"kind": kind, "id": id, "name": title, "size": size, "img": pic, "sig": fp, "zip": tok, "lock": lock}));
+        let ver = info["version"].as_str().unwrap_or("").to_string();
+        out.push(json!({"kind": kind, "id": id, "name": title, "size": size, "img": pic, "sig": fp, "zip": tok, "lock": lock, "version": ver}));
         ok.push(Found { kind: kind.to_string(), id: id.clone(), name: title, dir, fp, info });
     }
     if ok.is_empty() {

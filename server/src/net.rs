@@ -3,7 +3,7 @@ use super::*;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 
 /// Vitesse d'envoi max, en Mbit/s, pour tous les telechargements reunis (0 = sans limite)
-pub const MBIT: i64 = 50;
+pub const MBIT: i64 = 80;
 /// Volume max sur 24 h, en Go : par joueur, et tous ensemble (0 = sans limite)
 pub const USER_GB: i64 = 10;
 pub const ALL_GB: i64 = 100;

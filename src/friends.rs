@@ -14,6 +14,7 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/drive/list"),
     ("POST", "/v1/drive/pics"),
     ("POST", "/v1/drive/delete"),
+    ("POST", "/v1/drive/note"),
     ("POST", "/v1/admin/drive"),
     ("POST", "/v1/admin/drive/access"),
     ("POST", "/v1/admin/drive/act"),
@@ -1689,6 +1690,8 @@ pub struct DriveItem {
     /// a envoyer au groupe, a installer dans le jeu de ce PC
     pub share: bool,
     pub here: bool,
+    /// mot pour le groupe ; rien : le serveur garde celui d'avant
+    pub note: Option<String>,
 }
 pub fn safe_item(id: &str) -> bool {
     !id.is_empty() && id.len() < 120 && !id.starts_with('.') && !id.ends_with(['.', ' ']) && id.chars().all(|c| c.is_ascii_alphanumeric() || "_-. '()+&".contains(c))
@@ -1775,11 +1778,18 @@ pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) 
                 let r: Value = agent(30)
                     .post(&format!("{base}/v1/drive/start"))
                     .set("Authorization", &format!("Bearer {tok}"))
-                    .send_json(json!({"id": group, "kind": it.kind, "item": it.id, "name": it.name, "info": it.info, "pic": it.pic, "fp": it.fp, "size": size, "sha": sha}))
+                    .send_json({
+                        let mut b = json!({"id": group, "kind": it.kind, "item": it.id, "name": it.name, "info": it.info, "pic": it.pic, "fp": it.fp, "size": size, "sha": sha});
+                        if let Some(n) = &it.note {
+                            b["note"] = json!(n);
+                        }
+                        b
+                    })
                     .map_err(err_of)?
                     .into_json()
                     .map_err(|e| e.to_string())?;
                 same = r["same"].as_bool() == Some(true);
+                job_set(key, json!({"gupd": r["upd"].as_bool() == Some(true)}));
                 if r["ready"].as_bool() == Some(true) {
                     progress(key, size, size);
                     return Ok(());
@@ -1876,6 +1886,11 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
         }
     });
     json!({"count": n})
+}
+/// Version ecrite dans la fiche d'une voiture
+pub fn car_version(dir: &Path) -> String {
+    let t = std::fs::read(dir.join("ui").join("ui_car.json")).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
+    regex::Regex::new(r#""version"\s*:\s*(?:"((?:[^"\\\r\n]|\\.)*)"|([0-9.]+))"#).ok().and_then(|r| r.captures(&t).map(|m| m.get(1).map(|x| json_text(x.as_str())).unwrap_or_else(|| m[2].to_string()))).unwrap_or_default()
 }
 /// Fiche d'une map, lue dans son ui_track.json (ou celui de son premier trace)
 pub fn track_info(dir: &Path) -> Value {

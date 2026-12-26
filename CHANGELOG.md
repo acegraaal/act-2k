@@ -4,6 +4,18 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.18]
+! Mise à jour obligatoire
++ Mods d'un groupe : un bouton « ⋯ » sur chaque mod, avec toutes les actions. Le clic droit ouvre le même menu.
++ « Mettre à jour… » : chaque membre qui peut ajouter des mods peut mettre une version plus récente en ligne, depuis son jeu ou depuis un zip.
++ Sur chaque mod : sa version, qui l'a mis à jour, et quand. L'alerte le dit aussi.
++ Une note sur un mod, en l'ajoutant ou plus tard : « à installer pour le serveur », « ajout de poteaux »…
++ Quand tu installes un mod à la place d'une autre version, l'app garde une copie de l'ancienne. Clic droit dans l'onglet Mods pour l'ouvrir.
++ Téléchargements plus rapides.
+- « Installer » installe, c'est tout : plus de choix pour remplacer la version du groupe au même endroit.
+- « Tout cocher » n'ajoute que les mods qui ne sont pas encore dans le groupe.
+- Tailles écrites avec une virgule, textes plus clairs.
+
 ## [2.11.16]
 ! Mise à jour obligatoire
 + Liste des voitures : les filtres Toutes, Modifiées, Kunos, Mods et ★ sont toujours affichés en haut.
