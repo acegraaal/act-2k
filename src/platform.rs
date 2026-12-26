@@ -303,7 +303,7 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder};
     use tao::window::{Icon, WindowBuilder};
-    use wry::{WebContext, WebViewBuilder};
+    use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
     let el = EventLoopBuilder::<WinMsg>::with_user_event().build();
     let proxy = el.create_proxy();
@@ -359,6 +359,11 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
         .with_url(&url)
         .with_background_color((17, 18, 22, 255))
         .with_devtools(cfg!(debug_assertions))
+        // « Coller » du clic droit ; la page ne vient que de l'app elle-meme (voir la navigation plus bas)
+        .with_clipboard(true)
+        // le menu et les raccourcis du navigateur (imprimer, recharger...) sont remplaces par ceux de l'app
+        .with_default_context_menus(false)
+        .with_browser_accelerator_keys(false)
         .with_new_window_req_handler(|u, _| {
             open_url(&u);
             wry::NewWindowResponse::Deny

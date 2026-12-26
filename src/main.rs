@@ -230,6 +230,24 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 None => json!({"cancelled": true}),
             });
         }
+        "mod_dir" => {
+            // dossier d'une voiture ou d'une map du jeu ; sans nom : celui qui les contient toutes
+            let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let sub = if b.get("kind").and_then(|v| v.as_str()) == Some("track") { "tracks" } else { "cars" };
+            let mut d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.join("content").join(sub);
+            if !id.is_empty() {
+                // un simple nom de dossier, jamais un chemin
+                if id == "." || id == ".." || id.contains(['/', '\\', ':', '\0']) {
+                    return Err(E("dossier invalide".into()));
+                }
+                d = d.join(id);
+            }
+            if !d.is_dir() {
+                return Err(E("dossier introuvable : actualise la liste".into()));
+            }
+            platform::open_folder(&d);
+            return Ok(json!({}));
+        }
         "cm_join" => {
             // ouvre Content Manager sur l'ecran « rejoindre ce serveur »
             let host = b.get("host").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
@@ -568,7 +586,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         match url.as_str() {
             "/" => {
                 let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__CTX__*/", include_str!("../ui/ctx.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",

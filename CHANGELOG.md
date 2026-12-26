@@ -4,6 +4,13 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.15]
+! Mise à jour obligatoire
++ Clic droit : l'app a son propre menu. Sur une voiture ou une map : l'ouvrir, ouvrir son dossier, l'envoyer, la mettre en favori. Il marche aussi sur les mods d'un groupe, les discussions, les messages et les presets.
++ Clic droit dans un champ de texte : couper, copier, coller.
+- Le menu du navigateur (imprimer, enregistrer sous…) et ses raccourcis ne s'ouvrent plus. F5 actualise la liste des voitures.
+- « Chargement… » restait parfois bloqué quand plusieurs choses se chargeaient en même temps.
+
 ## [2.11.14]
 ! Mise à jour obligatoire
 - Réglages : la phrase « Conseillé … » est centrée sous la partie verte du trait.
