@@ -4,6 +4,10 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.14]
+! Mise à jour obligatoire
+- Réglages : la phrase « Conseillé … » est centrée sous la partie verte du trait.
+
 ## [2.11.13]
 ! Mise à jour obligatoire
 + Mods d'un groupe : quand un pote met à jour une voiture ou une map, tu es prévenu avec son nom, même si l'app était fermée à ce moment-là.

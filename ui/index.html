@@ -905,7 +905,7 @@ input[type=range]{height:20px;margin:2px 0;border-radius:0;background:linear-gra
 /* sous chaque barre : mini a gauche, maxi a droite ; le conseil au milieu quand on en sort */
 .lsc{grid-column:2;grid-row:2;position:relative;display:flex;justify-content:space-between;gap:8px;font-size:11px;line-height:14px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:-6px;white-space:nowrap}.lsc span.on{color:var(--text);font-weight:650}
 .lsc .limt{position:absolute;left:calc(100% + 12px);top:0;max-width:242px;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;color:var(--muted);opacity:0;transition:opacity .15s}.f:hover .lsc .limt,.lsc .limt.l1,.lsc .limt.l2{opacity:1}.lsc .limt.l1{color:var(--warn-t)}.lsc .limt.l2{color:var(--danger)}
-.lsc.wide,.f .spl .lsc{margin-top:5px;min-height:14px}.f .spl .limt{left:var(--z);transform:translateX(calc(var(--z) * -1));max-width:100%}
+.lsc.wide,.f .spl .lsc{margin-top:5px;min-height:14px}.f .spl .limt{left:var(--c,50%);transform:translateX(-50%);max-width:100%}
 .spb s{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--text) 9%,transparent) 5px 7px),var(--panel)}.spb em{position:absolute;bottom:0;height:3px;background:color-mix(in srgb,var(--accent) 75%,var(--panel3))}.spl.l1 .spb i{background:color-mix(in srgb,var(--warn) 34%,var(--panel3));border-color:var(--warn)}.spl.l2 .spb i{background:color-mix(in srgb,var(--danger) 34%,var(--panel3));border-color:var(--danger)}
 .ttl{display:flex;align-items:center;gap:12px;min-width:0}.ttl h1{min-width:0}.kun{flex:none;font-size:11.5px;font-weight:600;line-height:1;padding:5px 9px;border-radius:20px;color:var(--text2);background:color-mix(in srgb,var(--panel3) 85%,transparent);border:1px solid var(--line3);cursor:help}.kun.k{color:var(--bg);background:var(--text);border-color:transparent}
 .tag.ks{color:var(--text2)}.cc .tag.ks{right:auto;left:8px;color:#ecedef}
@@ -945,7 +945,7 @@ input[type=range]{height:20px;margin:2px 0;border-radius:0;background:linear-gra
 .push{position:absolute;left:12px;bottom:12px;z-index:3}.push[hidden]{display:none}
 .rs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rs select{background:var(--panel3);border:0;border-radius:9px;padding:8px 12px;outline:none;max-width:300px}
 .run .dl.good{color:var(--ok)}.run .dl.bad{color:var(--warn-t)}
-@container main (max-width:1180px){.atl .f{grid-template-columns:minmax(0,1fr) 88px 40px 74px;gap:4px 8px}.atl .f>input,.atl .f>.swc{grid-column:2}.atl .f>.u{grid-column:3}.atl .f>.o{grid-column:4}.atl .f .lim input{grid-column:1/-1;grid-row:2;margin:-3px 0 -5px}.atl .f .lsc{grid-column:1/-1;grid-row:3;margin-top:0}.atl .f .lim:not(.spl) .limt{left:50%;transform:translateX(-50%);max-width:70%}}
+@container main (max-width:1180px){.atl .f{grid-template-columns:minmax(0,1fr) 88px 40px 74px;gap:4px 8px}.atl .f>input,.atl .f>.swc{grid-column:2}.atl .f>.u{grid-column:3}.atl .f>.o{grid-column:4}.atl .f .lim input{grid-column:1/-1;grid-row:2;margin:-3px 0 -5px}.atl .f .lsc{grid-column:1/-1;grid-row:3;margin-top:0}.atl .f .lim:not(.spl) .limt{left:var(--c,50%);transform:translateX(-50%);max-width:var(--mw,70%)}}
 .f>input[hidden]{display:none}
 .f>.o em{font-style:normal;margin-left:7px;color:var(--accent-t);font-weight:600}
 .fp{border-top:1px solid var(--line2);padding:9px 0 5px}.card .body>.fp:first-child{border-top:0}.fp:not(:has(>.f:not([style*="none"]))){display:none}.fph{display:flex;align-items:center;gap:7px;color:var(--text);font-weight:550;margin-bottom:1px}.fp .f{border:0;padding:4px 0}.fp .f label{color:var(--muted)}
@@ -1015,7 +1015,7 @@ body.paddock #sideBtn{visibility:hidden}
 .s3s{display:flex;gap:8px;margin-top:8px}.s3s input{flex:1;min-width:0;background:var(--inset);border:1px solid var(--line);border-radius:9px;padding:8px 11px;outline:none}
 .s3y{display:grid;gap:6px}.s3y button{display:flex;align-items:center;gap:12px;background:var(--panel);border:0;border-radius:10px;padding:9px 12px;cursor:pointer;text-align:left}.s3y button:hover{background:var(--hover)}.s3y button.on{box-shadow:0 0 0 2px var(--accent)}.s3y b{display:block;font-weight:550}.s3y small{color:var(--muted)}
 .ty{width:30px;height:30px;border-radius:50%;border:8px solid #2a2d32;box-shadow:inset 0 0 0 2px #9aa1ab,0 0 0 1px var(--line3);flex:none;transition:transform .8s var(--ease)}.s3y button:hover .ty{transform:rotate(180deg) scale(1.06)}
-.s3p .f{grid-template-columns:minmax(0,1fr) 92px 30px;gap:4px 8px}.s3p .f>input{grid-column:2}.s3p .f>.u{grid-column:3}.s3p .f>.o{display:none}.s3p .f .lim input{grid-column:1/-1;grid-row:2;margin:-3px 0 -5px}.s3p .f .lsc{grid-column:1/-1;grid-row:3;margin-top:0}.s3p .f .lim:not(.spl) .limt{left:50%;transform:translateX(-50%);max-width:70%}
+.s3p .f{grid-template-columns:minmax(0,1fr) 92px 30px;gap:4px 8px}.s3p .f>input{grid-column:2}.s3p .f>.u{grid-column:3}.s3p .f>.o{display:none}.s3p .f .lim input{grid-column:1/-1;grid-row:2;margin:-3px 0 -5px}.s3p .f .lsc{grid-column:1/-1;grid-row:3;margin-top:0}.s3p .f .lim:not(.spl) .limt{left:var(--c,50%);transform:translateX(-50%);max-width:var(--mw,70%)}
 @container main (max-width:860px){.std{grid-template-columns:minmax(0,1fr) 290px}.s3c{grid-template-columns:repeat(7,1fr)}.s3g{grid-template-columns:1fr}}
 </style>
 </head>
@@ -1534,17 +1534,25 @@ function splitBar(f, inp) {
   const out = [mn > .5 ? h("s", { style: `left:0;width:${mn}%` }) : "", mx < 99.5 ? h("s", { style: `left:${mx}%;right:0` }) : ""], zone = h("em", { style: `left:${lo}%;width:${Math.max(0, hi - lo)}%` });
   rf(rng, x => { const v = Math.max(mn, Math.min(mx, x)); return ["Avant " + t(v), Math.abs(v - base) < .75 ? "origine" : v >= mx ? "maximum" : v <= mn ? "minimum" : v > hi || v < lo ? "hors conseillé" : ""]; });
   rng.addEventListener("input", () => { let v = Math.max(mn, Math.min(mx, +rng.value)); if (Math.abs(v - base) < .75) inp.value = f.base; else inp.value = String(+(v / k).toFixed(4)); inp.dispatchEvent(new Event("input")); rng.value = v; });
-  const el = h("div", { class: "lim spl" }, h("div", { class: "spb" }, out, fr, og, a, b, zone, rng), h("div", { class: "lsc", style: `--z:${Math.round((lo + hi) / 2)}%` }, msg));
+  const el = h("div", { class: "lim spl" }, h("div", { class: "spb" }, out, fr, og, a, b, zone, rng), zoned(h("div", { class: "lsc" }, msg), (lo + hi) / 2));
   const draw = () => {
     const v0 = nm(inp.value); if (v0 === null) return; const v = Math.max(0, Math.min(100, v0 * k)); if (document.activeElement !== rng) rng.value = v; fr.style.width = v + "%";
     const T = brk ? nm(curOf("brakes.ini", "DATA", "MAX_TORQUE")) : null, n = x => T ? ` · ${fmt(T * x / 100)} Nm` : "";
     a.textContent = v < 30 ? t(v) : "Avant " + t(v) + n(v); b.textContent = v > 70 ? t(100 - v) : t(100 - v) + n(100 - v) + " Arrière";
     const e = .01, lvl = sameVal(inp.value, f.base) ? 0 : v > mx + e || v < mn - e ? 2 : v > hi + e || v < lo - e ? 1 : 0, up = v > hi; msg.className = "limt" + (lvl ? " l" + lvl : ""); el.classList.toggle("l1", lvl === 1); el.classList.toggle("l2", lvl === 2);
-    msg.textContent = (lvl === 2 ? cap(String((up ? f.high : f.low) || "trop loin")) + " · c" : v >= mx - e ? "Maximum · c" : v <= mn + e ? "Minimum · c" : "C") + `onseillé ${t(lo)} à ${t(hi)}`;
+    msg.textContent = (lvl === 2 ? cap(String((up ? f.high : f.low) || "trop loin")) + " · c" : v >= mx - e ? "Maximum · c" : v <= mn + e ? "Minimum · c" : "C") + `onseillé ${t(lo)} à ${t(hi)}`; underZone([msg.parentNode]);
   };
   el.redraw = draw; return { el, draw };
 }
 const cap = x => x[0].toUpperCase() + x.slice(1), edge = p => `calc(8px + (100% - 16px) * ${p / 100})`; // le centre du bouton s'arrete a 8 px des bords
+/* le texte se centre sous la zone verte, sans toucher « min » et « max » ni sortir du cadre */
+const underZone = L => L.map(el => {
+  const W = el.clientWidth, m = el.querySelector(".limt"); if (!W || !m) return null;
+  const [a, b] = el.children.length > 1 ? [el.firstChild.offsetWidth + 10, el.lastChild.offsetWidth + 10] : [0, 0], w = Math.min(m.scrollWidth, W - a - b) / 2, c = 8 + (W - 16) * el.zone / 100;
+  return [el, Math.max(a + w, Math.min(W - b - w, c)), W - a - b];
+}).forEach(x => { if (x) { x[0].style.setProperty("--c", x[1].toFixed(1) + "px"); x[0].style.setProperty("--mw", x[2] + "px"); } });
+const zoneObs = new ResizeObserver(E => underZone(E.map(e => e.target)));
+const zoned = (el, p) => { el.zone = p; zoneObs.observe(el); return el; };
 function limitBar(f, inp, P = showNum, un = "") {
   if (!f.lim) return null;
   const [mn, lo, hi, mx] = f.lim, base = nm(f.base), pc = x => Math.round((x - mn) / (mx - mn) * 1000) / 10;
@@ -1563,10 +1571,10 @@ function limitBar(f, inp, P = showNum, un = "") {
     const e = Math.abs(mx - mn) * 1e-6, same = sameVal(inp.value, f.base);
     const lvl = same ? 0 : v > mx + e || v < mn - e ? 2 : v > hi + e || v < lo - e ? 1 : 0, up = v > hi;
     msg.className = "limt" + (lvl ? " l" + lvl : ""); el.className = "lim" + (lvl ? " l" + lvl : "");
-    msg.textContent = lvl === 2 ? cap(String((up ? f.high : f.low) || "trop loin")) : `Conseillé ${P(lo)} à ${P(hi)}`; msg.title = msg.textContent;
+    msg.textContent = lvl === 2 ? cap(String((up ? f.high : f.low) || "trop loin")) : `Conseillé ${P(lo)} à ${P(hi)}`; msg.title = msg.textContent; underZone([msg.parentNode]);
     m0.className = v <= mn + e ? "on" : ""; m1.className = v >= mx - e ? "on" : "";
   };
-  const el = h("div", { class: "lim" }, rng, h("div", { class: "lsc" }, m0, msg, m1));
+  const el = h("div", { class: "lim" }, rng, zoned(h("div", { class: "lsc" }, m0, msg, m1), (pc(lo) + pc(hi)) / 2));
   return { el, draw };
 }
 /* menu de reglages du jeu : ses limites viennent du mod et sont parfois demesurees */
