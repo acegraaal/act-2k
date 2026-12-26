@@ -4,6 +4,12 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.21]
+! Mise à jour obligatoire
++ Antipatinage et ABS : les niveaux que tu changes en roulant sont dans les réglages, jusqu'à 12 et plus. Règle chacun, change leur nombre, ou ajoutes-en à une voiture qui n'en a pas.
+- Fichiers : une ligne sans valeur se remplit au bon endroit, sans décaler la suite du fichier.
+- Les curseurs ne rétrécissent plus quand tu agrandis la fenêtre : ils prennent toute la largeur, dans les réglages, la puissance et les volumes du son.
+
 ## [2.11.20]
 ! Mise à jour obligatoire
 + Serveurs : « Qui peut entrer » vérifie chaque joueur en direct. L'hôte voit qui serait refusé, avec quelle voiture, et pourquoi : preset différent, autre version, fichier manquant.

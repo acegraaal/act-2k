@@ -241,7 +241,9 @@ pub fn set_ini_value(text: &str, section: &str, key: &str, value: &str) -> R<(St
         }
         if let Some(m) = key_re().captures(line) {
             if py_strip(&m[2]).to_uppercase() == k {
-                let nl = format!("{}{}{}{}{}{}{}", &m[1], &m[2], &m[3], value, &m[5], m.get(6).map_or("", |x| x.as_str()), &m[7]);
+                // cle sans valeur : les blancs apres « = » contiennent la fin de ligne, elle reste apres la valeur
+                let (eq, end) = m[3].split_at(m[3].find(['\r', '\n']).unwrap_or(m[3].len()));
+                let nl = format!("{}{}{}{}{}{}{}{end}", &m[1], &m[2], eq, value, &m[5], m.get(6).map_or("", |x| x.as_str()), &m[7]);
                 let mut out = String::with_capacity(text.len() + value.len());
                 for (j, l) in lines.iter().enumerate() {
                     out.push_str(if j == i { &nl } else { l });
@@ -961,6 +963,34 @@ fn awd_section(files: &Files) -> Option<&'static str> {
 }
 
 /// Les reglages ranges par partie de la voiture : (zone, titre, champs), dans l'ordre d'affichage.
+/// Niveaux de l'antipatinage (tc) ou de l'ABS (abs), reglables en roulant : CURVE nomme un fichier « niveau|glisse permise ».
+/// Sans fichier, la voiture n'a qu'un seuil : SLIP_RATIO_LIMIT.
+pub struct Levels {
+    pub sec: String,
+    pub file: String,
+    /// la voiture a deja ce fichier dans CURVE
+    pub used: bool,
+    pub rows: Vec<(f64, f64)>,
+}
+pub fn levels(files: &Files, tc: bool) -> Option<Levels> {
+    let s = if tc { "TRACTION_CONTROL" } else { "ABS" };
+    let e = resolve(files, "electronics.ini")?;
+    let sec = [format!("{s}_V2"), s.to_string()].into_iter().find(|x| get_value(files, &e, x, "PRESENT").is_some())?;
+    let curve = py_strip(&get_value(files, &e, &sec, "CURVE")?).to_string();
+    // une courbe ecrite dans la ligne elle-meme (CSP) n'est pas un fichier : on n'y touche pas
+    if !curve.is_empty() && !(safe_name(&curve) && curve.to_lowercase().ends_with(".lut")) {
+        return None;
+    }
+    let rows = |f: &str| resolve(files, f).and_then(|r| files.get(&r)).map(|b| parse_lut(&latin1_decode(b))).unwrap_or_default();
+    if curve.is_empty() {
+        return Some(Levels { sec, file: if tc { "traction_control.lut" } else { "abs_control.lut" }.into(), used: false, rows: vec![] });
+    }
+    let r = rows(&curve);
+    if r.len() > 40 || r.iter().any(|x| !(0.0..=2.0).contains(&x.1)) {
+        return None;
+    }
+    Some(Levels { sec, file: resolve(files, &curve).unwrap_or(curve), used: true, rows: r })
+}
 pub fn quick_schema(files: &Files) -> Vec<Group> {
     let engine = vec![
         q("Limiteur de régime", "engine.ini", "ENGINE_DATA", "LIMITER", "tr/min"),
@@ -1268,7 +1298,17 @@ pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
     for (f, factor) in &edits.ops {
         out.push(Change { label: format!("Puissance · courbe de couple ({f})"), before: "100 %".into(), after: format!("{} %", fmt0(factor * 100.0)) });
     }
-    for fname in edits.lut.keys() {
+    let lv: Vec<(String, &str)> = [(true, "Niveaux d'antipatinage"), (false, "Niveaux d'ABS")].into_iter().filter_map(|(t, n)| Some((levels(base, t)?.file.to_lowercase(), n))).collect();
+    for (fname, text) in &edits.lut {
+        if let Some((_, n)) = lv.iter().find(|x| x.0 == fname.to_lowercase()) {
+            let show = |r: &[(f64, f64)]| match r {
+                [] => "un seul".to_string(),
+                r => format!("{} : {} à {} %", r.len(), fmt0(r[0].1 * 100.0), fmt0(r[r.len() - 1].1 * 100.0)),
+            };
+            let was = levels(base, n.ends_with("age")).map(|l| l.rows).unwrap_or_default();
+            out.push(Change { label: n.to_string(), before: show(&was), after: show(&parse_lut(text)) });
+            continue;
+        }
         out.push(Change { label: format!("Fichier {fname}"), before: "origine".into(), after: "modifié à la main".into() });
     }
     Ok(out)
@@ -2161,6 +2201,10 @@ pub fn edits_to_ops(base: &Files, edits: &Edits, mode: &str) -> (Vec<Op>, Vec<St
                 let nb = b.as_deref().and_then(num);
                 let nv = num(v);
                 let (su, ku) = (sec.to_uppercase(), k.to_uppercase());
+                // nomme un fichier de niveaux qui ne part pas avec un preset adaptable
+                if mode != "exact" && ku == "CURVE" {
+                    continue;
+                }
                 let mut op = ini_op("set", &real, &su, &ku);
                 if mode == "exact" || nb.is_none() || nv.is_none() || SET_KEYS.contains(&ku.as_str()) {
                     if let Op::Ini { value, .. } = &mut op {
@@ -2815,5 +2859,31 @@ mod gear_boost_tests {
         let (ops, _) = edits_to_ops(&base, &r.edits, "relative");
         let p = apply_ops(&base, &Edits::default(), &ops, 1.0, false).unwrap();
         assert_eq!(build_files(&base, &p.edits).unwrap().0, build_files(&base, &r.edits).unwrap().0);
+    }
+
+    #[test]
+    fn niveaux_tc() {
+        let mut f = Files::new();
+        f.insert("electronics.ini".into(), b"[ABS]\r\nSLIP_RATIO_LIMIT=0.12\r\nCURVE=\r\nPRESENT=1\r\n\r\n[TRACTION_CONTROL]\r\nSLIP_RATIO_LIMIT=0.10\r\nCURVE=TC.lut ; niveaux\r\nPRESENT=1\r\n".to_vec());
+        let t: String = (0..12).map(|i| format!("{i}|{:.2}\r\n", 0.08 + i as f64 * 0.01)).collect();
+        f.insert("tc.lut".into(), t.into_bytes());
+        let l = levels(&f, true).unwrap();
+        assert_eq!((l.file.as_str(), l.rows.len(), l.used, l.sec.as_str()), ("tc.lut", 12, true, "TRACTION_CONTROL"));
+        // l'ABS n'en a pas : on lui en ajoute
+        let a = levels(&f, false).unwrap();
+        assert!(!a.used && a.rows.is_empty() && a.file == "abs_control.lut");
+        let e = sanitize_edits(&json!({"ini": {"electronics.ini": {"ABS": {"CURVE": "abs_control.lut"}}}, "lut": {"abs_control.lut": "0|0.07\r\n1|0.2\r\n", "tc.lut": "0|0.05\r\n1|0.3\r\n"}, "ops": []})).unwrap();
+        let (g, sk) = build_files(&f, &e).unwrap();
+        assert!(sk.is_empty(), "{sk:?}");
+        assert!(String::from_utf8_lossy(&g["electronics.ini"]).contains("CURVE=abs_control.lut\r\nPRESENT=1"));
+        let a = levels(&g, false).unwrap();
+        assert_eq!((a.used, a.rows), (true, vec![(0.0, 0.07), (1.0, 0.2)]));
+        assert_eq!(levels(&g, true).unwrap().rows.len(), 2);
+        let d = describe_changes(&f, &e).unwrap();
+        assert!(d.iter().any(|c| c.label == "Niveaux d'antipatinage" && c.before.starts_with("12") && c.after.starts_with("2 ")), "{:?}", changes_json(&d));
+        // un preset adaptable n'emporte pas un nom de fichier qui n'existerait pas ailleurs
+        assert!(!ops_json(&edits_to_ops(&f, &e, "relative").0).to_string().contains("CURVE") && ops_json(&edits_to_ops(&f, &e, "exact").0).to_string().contains("CURVE"));
+        f.insert("electronics.ini".into(), b"[TRACTION_CONTROL]\r\nCURVE=(|0=0.1|)\r\nPRESENT=1\r\n".to_vec());
+        assert!(levels(&f, true).is_none() && levels(&f, false).is_none());
     }
 }

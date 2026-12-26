@@ -443,7 +443,12 @@ impl Service {
         let groups: Vec<Value> = quick_schema(&base)
             .into_iter()
             .map(|g| {
-                json!({"name": g.name, "zone": g.zone, "help": g.help, "fields": g.fields.iter().map(|(f, v)| {
+                let lv = match g.name.as_str() {
+                    "Antipatinage" => crate::core::levels(&base, true),
+                    "ABS" => crate::core::levels(&base, false),
+                    _ => None,
+                }.map(|l| json!({"sec": l.sec, "file": l.file, "used": l.used, "base": l.rows, "one": get_value(&base, "electronics.ini", &l.sec, "SLIP_RATIO_LIMIT")}));
+                json!({"levels": lv, "name": g.name, "zone": g.zone, "help": g.help, "fields": g.fields.iter().map(|(f, v)| {
                     let cur = get_value(&files, &f.file, &f.sec, &f.key).filter(|x| !x.is_empty()).unwrap_or_else(|| v.clone());
                     let lim = crate::limits::field_limits(&base, &f.file, &f.sec, &f.key);
                     let mut j = json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur});

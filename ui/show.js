@@ -36,7 +36,7 @@ const curOf = (file, sec, key) => { const f = S.cur.files?.find(x => x.toLowerCa
 function zoneMods() { // nombre de reglages modifies par partie
   const m = {}, add = (z, n = 1) => { if (n) m[z] = (m[z] || 0) + n; }, changed = f => { const v = getIni(f.file, f.sec, f.key); return v !== undefined && v !== null && !sameVal(v, f.base); };
   const ts = turboState(), tb = ts && (ts.any !== ts.orig || Math.abs((ts.now || 0) - (ts.origMax || 0)) > .005);
-  for (const g of S.cur.groups || []) add(g.zone, g.fields.filter(changed).length);
+  for (const g of S.cur.groups || []) add(g.zone, g.fields.filter(changed).length + (g.levels && S.edits.lut[g.levels.file] !== undefined ? 1 : 0));
   if (S.cur.curve && S.edits.ops.some(o => o.file === S.cur.curve.file) || S.edits.lut[S.cur.curve?.file]) add("engine");
   if (tb && !m.engine) add("engine");
   if (S.cur.traction && driveNow() !== S.cur.traction.trim().toUpperCase().replace(/^AWD.*/, "AWD")) add("trans");
@@ -64,8 +64,9 @@ function showZone(root = document) {
   if (!ZONES.some(z => z[0] === S.zone)) S.zone = "engine";
   root.querySelectorAll(".atl .f").forEach(r => r.style.display = !q || r.dataset.l.includes(q) ? "" : "none");
   root.querySelectorAll(".atl .fp").forEach(r => r.style.display = [...r.querySelectorAll(".f")].some(f => f.style.display !== "none") ? "" : "none");
+  root.querySelectorAll(".atl .tclv").forEach(r => r.style.display = !q || r.dataset.l.includes(q) ? "" : "none");
   root.querySelectorAll(".atl .grid>.card").forEach(c => {
-    const ok = q ? c.dataset.g ? [...c.querySelectorAll(".f")].some(r => r.style.display !== "none") : (c.querySelector("h3")?.textContent || "").toLowerCase().includes(q) : S.zone === "all" || c.dataset.z === S.zone;
+    const ok = q ? c.dataset.g ? [...c.querySelectorAll(".f,.tclv")].some(r => r.style.display !== "none") : (c.querySelector("h3")?.textContent || "").toLowerCase().includes(q) : S.zone === "all" || c.dataset.z === S.zone;
     c.style.display = ok ? "" : "none";
   });
   drawZones(root); requestAnimationFrame(drawChart);
