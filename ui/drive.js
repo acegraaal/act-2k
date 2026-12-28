@@ -160,6 +160,19 @@ function srvNeeds(x) {
   });
 }
 const srvMap = x => x.track ? (trackOf(x.track)?.name || x.groups.flatMap(g => SV.items[g]?.L || []).find(i => i.kind === "track" && low(i.item) === low(x.track))?.name || x.track) + (x.layout ? " · " + x.layout : "") : "";
+/* « Mods » dans la barre de gauche : droit aux mods du dernier groupe ouvert, sinon celui qui a du nouveau, sinon le plus rempli */
+const modGroups = () => driveSee() && driveOk() && FR.st?.logged ? FR.groups.filter(g => g.status === "member") : [];
+const onMods = () => S.page === "friends" && FR.view === "drive" && !!FR.gsel;
+function modsBtn() {
+  const b = $("#modsBtn"); if (!b) return; const L = modGroups(); b.hidden = !L.length; b.classList.toggle("on", onMods()); b.querySelector(".dvn").hidden = !L.some(driveNew);
+  if (onMods()) FR.modG = FR.gsel;
+}
+async function goMods() {
+  if (onMods()) return; if (S.page !== "friends") { const v = FR.view, s = FR.sel, G = FR.gsel; await goFriends(); if (S.page !== "friends") { FR.view = v; FR.sel = s; FR.gsel = G; return; } }
+  const L = modGroups(); if (!L.length) return;
+  const g = L.find(x => x.id === FR.modG) || L.find(driveNew) || [...L].sort((a, b) => (b.mods || 0) - (a.mods || 0))[0];
+  FR.ltab = "msgs"; frSelectGroup(g.id, "drive");
+}
 function goSrv(key) { FR.ltab = "drive"; FR.sel = null; FR.gsel = null; FR.view = "srv"; if (key) SV.key = key; renderMain(); srvCfg(); liveCheck(); }
 async function liveShow(g, on) {
   const s = new Set(PREFS.liveShow || []); on ? s.add(g) : s.delete(g); PREFS.liveShow = [...s];
@@ -256,7 +269,7 @@ async function driveLoad(g) {
     /* mis en ligne avec une app plus ancienne : la mienne ajoute ce qu'il faut pour bien le reconnaître */
     for (const i of r.items) if (i.mine && i.set && !i.set.length && i.fp) { const o = i.kind === "car" ? (FR.local?.cars || []).find(c => low(c.id) === low(i.item)) : trackOf(i.item); if (o?.set?.length && o.sig === i.fp) { i.set = o.set; frCall("POST", "/v1/drive/set", { id: i.id, sha: i.sha, set: o.set }).catch(() => {}); } }
     DV.items = r.items; DV.space = r.space; DV.err = ""; const at = Math.max(0, ...r.items.map(i => i.updated)), G = FR.groups.find(x => x.id === g); if (G) { G.mods = r.items.length; G.mods_at = at; frListRefresh(true); }
-    if (S.page === "friends" && FR.gsel === g && FR.view === "drive" && at > (PREFS.driveSeen?.[g] || 0)) { PREFS.driveSeen = { ...(PREFS.driveSeen || {}), [g]: at }; savePrefs(); frListRefresh(true); }
+    if (S.page === "friends" && FR.gsel === g && FR.view === "drive" && at > (PREFS.driveSeen?.[g] || 0)) { PREFS.driveSeen = { ...(PREFS.driveSeen || {}), [g]: at }; savePrefs(); frListRefresh(true); modsBtn(); }
     driveDraw(); drivePics(g);
   } catch (e) { DV.err = e.message; driveDraw(); } finally { DV.busy = 0; }
 }

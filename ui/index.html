@@ -894,7 +894,7 @@ input[type=range]{height:20px;margin:2px 0;border-radius:0;background:linear-gra
 .svi{width:76px;height:44px;border-radius:8px;overflow:hidden;background:var(--panel2);flex:none}.svi img{width:100%;height:100%;object-fit:cover;display:block}.svs{color:var(--muted)}.svs .lvd{width:8px;height:8px;margin-right:6px;background:var(--line3)}.svs.on{color:var(--ok)}.svs.on .lvd{background:var(--ok)}
 .sv{display:grid;gap:16px}.svt{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.svt h3{margin:0;font-size:15px;display:flex;align-items:center;gap:6px}.svt small{color:var(--text2);font-size:12.5px;flex:1 1 160px}.svt small.lvw,.svr small.lvw,.svm small.lvw{color:var(--warn-t)}.svg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .svm{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;gap:6px;padding-bottom:11px;min-width:0}.svm .dvi{width:100%}.svm>b{padding:0 11px;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.svm>small,.svm>.prog{margin:0 11px;font-size:12px;color:var(--muted)}.svm>small.ok{color:var(--ok)}.svm>.btn{margin:0 11px;align-self:flex-start}
-.f[hidden]{display:none}.tclv{border-top:1px solid var(--line2);padding:9px 0 5px}.tclv .f{border:0;padding:4px 0}.tclv .f label{color:var(--muted)}.tclv .lsc{display:none}.tclv .fph select{font:inherit;font-size:12.5px;padding:6px 8px;background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:7px}
+.f[hidden]{display:none}.rb[hidden],.rb .dvn[hidden]{display:none}.rb .dvn{position:absolute;top:7px;right:14px}.tclv{border-top:1px solid var(--line2);padding:9px 0 5px}.tclv .f{border:0;padding:4px 0}.tclv .f label{color:var(--muted)}.tclv .lsc{display:none}.tclv .fph select{font:inherit;font-size:12.5px;padding:6px 8px;background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:7px}
 .dvj{display:grid;gap:4px;margin-top:10px;max-height:150px;overflow:auto;font-size:13px}.dvj .svr>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dvj select{max-width:60%}.dvb .dvpr{color:var(--accent)}
 .svw{display:grid;gap:4px}.svp{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding:2px 0 2px 18px}.svp>span{flex:1;min-width:220px}.svp b{color:var(--text)}.svr small.bad{color:var(--danger)}.svok{margin:0;font-size:13px;color:var(--ok)}
 .svr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;min-height:30px}.svr b{font-weight:600}.svr small{color:var(--muted)}.svr input[type=text]{width:230px;max-width:60vw}label.svr{cursor:pointer}.svr select{background:var(--panel3);border:0;border-radius:9px;padding:8px 12px;outline:none}.svr select{padding-top:7px;padding-bottom:7px;font-size:13px}
@@ -1031,6 +1031,7 @@ body.paddock #sideBtn{visibility:hidden}
   <div class="brand" id="homeBtn" title="AC Car Tuner"><img src="/icon.png" alt="AC Car Tuner"><svg class="hat" viewBox="0 0 50 42" aria-hidden="true"><path d="M6 32C8 14 20 3 34 6c7 2 10 8 11 15-5-4-8-5-10-4 3 5 5 10 5 15z" fill="#b8454d"/><rect x="2" y="29" width="41" height="10" rx="5" fill="#f3f5f8"/><circle cx="45" cy="22" r="5" fill="#f3f5f8"/></svg></div>
   <button class="rb" id="homeBtn2" title="Toutes tes voitures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V9l9-5 9 5v11"/><path d="M7 20v-7h10v7M7 16.5h10"/></svg>Voitures</button>
   <button class="rb fbtn" id="friendsBtn" title="Tes potes : comparer vos voitures, discuter, partager"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Social<span class="nb" style="display:none"></span></button>
+  <button class="rb fbtn" id="modsBtn" title="Les mods de tes groupes" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Mods<span class="dvn" hidden></span></button>
   <button class="rb" id="presBtn" title="Tous tes presets : charger, envoyer, renommer, supprimer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>Presets</button>
   <button class="rb" id="impBtn" title="Importer un preset (fichier ou code). Tu peux aussi glisser le fichier dans la fenêtre."><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0-3-3m3 3 3-3M3 12.5V14h10v-1.5"/></svg>Importer</button>
   <div class="spacer"></div>
@@ -1302,7 +1303,7 @@ function renderMain() {
   $("#main").classList.toggle("enter", !!S.enter); S.enter = false;
   $("#main").classList.toggle("stage", !!S.cur && !S.cur.unreadable && S.tab === "studio"); if (!S.cur || S.cur.unreadable || (S.tab !== "studio" && S.tab !== "tune") || no3d(S.cur)) closeStudio();
   document.body.classList.toggle("paddock", S.page === "friends" && !S.cur);
-  $("#homeBtn2").classList.toggle("on", !["friends", "presets"].includes(S.page)); $("#presBtn").classList.toggle("on", S.page === "presets"); $("#friendsBtn").classList.toggle("on", S.page === "friends");
+  $("#homeBtn2").classList.toggle("on", !["friends", "presets"].includes(S.page)); $("#presBtn").classList.toggle("on", S.page === "presets"); $("#friendsBtn").classList.toggle("on", S.page === "friends" && !onMods()); modsBtn();
   renderMain0();
   if (S.cur?.damaged) $("#main").prepend(h("div", { class: "alert" }, h("h3", null, "Fichier d'origine à restaurer"),
     h("p", null, "Le data.acd d'origine de cette voiture a été perdu : les valeurs « Origine » ne sont pas fiables."),
@@ -3087,7 +3088,7 @@ function frBadge() {
   const reqs = FR.friends.filter(f => f.state === "received").length;
   FR.counts = { msgs, reqs };
   const n = msgs + reqs + (FR.me?.admin && FR.st?.logged && FR.me.reports || 0);
-  const b = $("#friendsBtn .nb"); if (b) { b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "" : "none"; }
+  modsBtn(); const b = $("#friendsBtn .nb"); if (b) { b.textContent = n > 99 ? "99+" : n; b.style.display = n ? "" : "none"; }
 }
 async function goFriends() {
   if (S.page === "friends") { if (FR.view === "admin" || FR.view === "tx" || FR.view === "account" || FR.sel || FR.gsel) { FR.view = null; FR.sel = null; FR.gsel = null; renderMain(); } return; }
@@ -3273,7 +3274,7 @@ function convItem(x, isGroup) {
   const last = x.last;
   const who = last ? (last.mine ? "Toi : " : isGroup ? last.from + " : " : "") : "";
   const when = last ? (Date.now() / 1000 - last.time < 86400 ? new Date(last.time * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : new Date(last.time * 1000).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })) : "";
-  return h("div", { ...(isGroup ? { "data-g": x.id } : { "data-f": x.name }), class: "fi conv" + (on ? " on" : "") + (x.unread ? " unread" : ""), onclick: () => isGroup ? frSelectGroup(x.id) : frSelect(x.name, "chat") },
+  return h("div", { ...(isGroup ? { "data-g": x.id } : { "data-f": x.name }), class: "fi conv" + (on ? " on" : "") + (x.unread ? " unread" : ""), onclick: () => isGroup ? frSelectGroup(x.id, onMods() && !x.unread ? "drive" : null) : frSelect(x.name, "chat") },
     isGroup ? h("div", { class: "av sm grp" }, x.name[0].toUpperCase()) : avatar(x.name, x.online, true),
     h("div", { class: "t" }, h("div", { class: "tl" }, h("b", null, x.name), h("span", { class: "tm" }, when)),
       h("small", null, last ? who + last.text : isGroup ? (x.members.filter(m => m.status === "member").length) + " membre" + (x.members.filter(m => m.status === "member").length > 1 ? "s" : "") : "Dis bonjour !")),
@@ -4576,6 +4577,7 @@ async function init() {
   $("#homeBtn").addEventListener("click", goHome);
   $("#homeBtn2").addEventListener("click", goHome);
   $("#friendsBtn").addEventListener("click", goFriends);
+  $("#modsBtn").addEventListener("click", goMods);
   $("#txBtn").addEventListener("click", goTransfers);
   const side = off => { document.body.classList.toggle("side-off", off); setTimeout(() => { window.dispatchEvent(new Event("resize")); }, 300); };
   side(!!PREFS.sideOff);

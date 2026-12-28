@@ -4,6 +4,10 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.22]
+! Mise à jour obligatoire
++ « Mods » est dans la barre de gauche si tu as accès aux mods d'un groupe. Un clic et tu y es, avec un point quand il y a du nouveau.
+
 ## [2.11.21]
 ! Mise à jour obligatoire
 + Antipatinage et ABS : les niveaux que tu changes en roulant sont dans les réglages, jusqu'à 12 et plus. Règle chacun, change leur nombre, ou ajoutes-en à une voiture qui n'en a pas.
