@@ -722,6 +722,10 @@ pub fn info(root: &Path, ac: &Path, car: &Path) -> Value {
 pub fn check(root: &Path, car: &Path) {
     let _ = current(root, car);
 }
+/// Le mod est livre sans son : l'enlever la laisserait muette
+pub fn none_of_its_own(root: &Path, car: &Path) -> bool {
+    original(root, car).0.is_none()
+}
 /// Son ou cockpit change par l'app ?
 pub fn changed(root: &Path, id: &str) -> bool {
     keep(root, id).join("son.json").is_file()

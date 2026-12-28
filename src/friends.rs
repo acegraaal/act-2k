@@ -552,6 +552,20 @@ fn parts(kind: &str, dir: &Path) -> Vec<(String, String, bool)> {
     }
     l
 }
+/// Date du fichier important change en dernier (reglages compris) : dit si ma version est plus recente que celle du groupe
+pub fn mod_time(dir: &Path) -> i64 {
+    let mut m = 0;
+    for d in [dir.to_path_buf(), dir.join("data")] {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().to_lowercase();
+            if [".kn5", ".ini", ".acd", ".lua"].iter().any(|x| n.ends_with(x)) && n != "desktop.ini" {
+                let t = e.metadata().and_then(|x| x.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |t| t.as_secs() as i64);
+                m = m.max(t);
+            }
+        }
+    }
+    m
+}
 /// Une petite empreinte par fichier important. Si tous ceux du groupe sont chez moi, j'ai cette version,
 /// meme s'il reste dans mon dossier des fichiers d'une ancienne version (Content Manager installe par-dessus sans effacer).
 pub fn mod_set(kind: &str, code: &str, dir: &Path) -> Vec<String> {
@@ -610,7 +624,7 @@ pub fn tracks(ac: &Path) -> Vec<Value> {
         }
         let id = e.file_name().to_string_lossy().to_string();
         let name = track_name(&p, &id);
-        out.push(json!({"id": id, "name": name, "fp": "", "sig": track_sig(&p), "set": mod_set("track", "", &p), "kunos": kunos_track(&id)}));
+        out.push(json!({"id": id, "name": name, "fp": "", "sig": track_sig(&p), "set": mod_set("track", "", &p), "mt": mod_time(&p), "kunos": kunos_track(&id)}));
     }
     out.sort_by(|a, b| a["name"].as_str().unwrap_or("").to_lowercase().cmp(&b["name"].as_str().unwrap_or("").to_lowercase()));
     out
@@ -869,6 +883,20 @@ pub const SON_SEUL: &str = " · son";
 /// Zippe la voiture D'ORIGINE : si tes reglages sont appliques, on remet a leur place le data.acd
 /// et le dossier data d'origine (mis de cote par l'app), jamais la version tunee.
 fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path, avec: Son) -> Result<u64, String> {
+    let (files, _tmp) = car_files(dir, id, root, avec)?;
+    write_zip(files, id, out, key)
+}
+/// Fichiers effaces quand on n'en a plus besoin
+struct Temps(Vec<PathBuf>);
+impl Drop for Temps {
+    fn drop(&mut self) {
+        for t in &self.0 {
+            let _ = std::fs::remove_file(t);
+        }
+    }
+}
+type Files = Vec<(String, PathBuf)>;
+fn car_files(dir: &Path, id: &str, root: &Path, avec: Son) -> Result<(Files, Temps), String> {
     let backups = root.join("backups");
     let marked = dir.join("data").join(crate::car::MARKER).is_file();
     let parked = dir.join(crate::car::PARKED);
@@ -881,14 +909,6 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path, avec: Son) 
         let b = backups.join(id).join("original_data.acd");
         b.is_file().then_some(b)
     };
-    struct Temps(Vec<PathBuf>);
-    impl Drop for Temps {
-        fn drop(&mut self) {
-            for t in &self.0 {
-                let _ = std::fs::remove_file(t);
-            }
-        }
-    }
     let mut guard = Temps(vec![]);
     let temps = &mut guard.0;
     let mut files: Vec<(String, PathBuf)> = vec![];
@@ -972,7 +992,7 @@ fn zip_car(dir: &Path, id: &str, out: &Path, key: &str, root: &Path, avec: Son) 
     if avec != Son::Seul && !files.iter().any(|(r, _)| r == "data.acd" || r.starts_with("data/")) {
         return Err("données d'origine de la voiture introuvables : remets-la d'origine avant de l'envoyer".into());
     }
-    write_zip(files, id, out, key)
+    Ok((files, guard))
 }
 const PRESET: &str = "preset.json";
 /// Ajoute le preset choisi dans l'archive d'une voiture : <voiture>/actuner/preset.json
@@ -1052,6 +1072,9 @@ fn write_zip(mut files: Vec<(String, PathBuf)>, id: &str, out: &Path, key: &str)
 
 /// Zip d'une map : son dossier, sans les fichiers qui n'ont rien a y faire
 fn zip_track(dir: &Path, id: &str, out: &Path, key: &str) -> Result<u64, String> {
+    write_zip(track_files(dir)?, id, out, key)
+}
+fn track_files(dir: &Path) -> Result<Files, String> {
     let mut files = vec![];
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -1071,7 +1094,214 @@ fn zip_track(dir: &Path, id: &str, out: &Path, key: &str) -> Result<u64, String>
     if !files.iter().any(|(r, _)| !r.contains('/') && r.to_lowercase().ends_with(".kn5")) {
         return Err("cette map n'a pas de modèle 3D (.kn5)".into());
     }
-    write_zip(files, id, out, key)
+    Ok(files)
+}
+
+// --------------------------------------------------------------------------- //
+//  Mise a jour partielle
+// --------------------------------------------------------------------------- //
+/// Un morceau d'un mod du groupe. Reprend tout seul apres une coupure ; attend son tour si le serveur est occupe.
+fn pull_range(st: &Value, tok: &str, base: &mut String, id: i64, from: u64, to: u64, out: &mut dyn std::io::Write, key: &str, tick: &mut dyn FnMut(u64)) -> Result<(), String> {
+    let (mut at, mut tries) = (from, 0u64);
+    while at < to {
+        if is_cancelled(key) {
+            return Err(CANCEL.into());
+        }
+        let r = agent(30).get(&format!("{base}/v1/drive/download?id={id}&offset={at}&len={}", to - at)).set("Authorization", &format!("Bearer {tok}")).call();
+        match r {
+            Ok(resp) => {
+                let mut rd = resp.into_reader().take(to - at);
+                let mut buf = vec![0u8; 256 * 1024];
+                let had = at;
+                while let Ok(n) = rd.read(&mut buf) {
+                    if n == 0 || is_cancelled(key) {
+                        break;
+                    }
+                    out.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+                    at += n as u64;
+                    tick(n as u64);
+                }
+                tries = if at > had { 0 } else { tries + 1 };
+            }
+            Err(ureq::Error::Status(429, resp)) => {
+                if resp.into_json::<Value>().map_or(false, |v| v["queued"].as_bool() == Some(true)) {
+                    std::thread::sleep(Duration::from_secs(2));
+                    continue;
+                }
+                tries += 1;
+                std::thread::sleep(Duration::from_secs(3));
+            }
+            Err(ureq::Error::Status(c, resp)) if c == 403 || c == 404 => return Err(err_of(ureq::Error::Status(c, resp))),
+            Err(e) => {
+                tries += 1;
+                if tries > 5 {
+                    return Err(err_of(e));
+                }
+                *base = fallback(st, base);
+            }
+        }
+        if tries > 5 {
+            return Err("téléchargement interrompu".into());
+        }
+        if tries > 0 {
+            std::thread::sleep(Duration::from_secs(tries));
+        }
+    }
+    Ok(())
+}
+/// Table des matieres de l'archive du groupe : (fichiers, ou commence la table). Erreur : on prendra ou on enverra tout.
+fn group_files(st: &Value, tok: &str, base: &mut String, id: i64, size: u64, item: &str, key: &str) -> Result<(Vec<crate::part::Entry>, u64, Vec<u8>), String> {
+    let odd = || "comparaison impossible".to_string();
+    let mut from = size.saturating_sub(256 * 1024);
+    let mut tail = vec![];
+    pull_range(st, tok, base, id, from, size, &mut tail, key, &mut |_| {})?;
+    let (at, len) = match crate::part::table(&tail, from) {
+        Some(t) => t,
+        None => return Err(odd()),
+    };
+    if len > 32 << 20 {
+        return Err(odd());
+    }
+    if at < from {
+        let mut head = vec![];
+        pull_range(st, tok, base, id, at, from, &mut head, key, &mut |_| {})?;
+        head.extend(tail);
+        (tail, from) = (head, at);
+    }
+    let s = (at - from) as usize;
+    let e = crate::part::entries(&tail[s..s + len as usize], at, item).ok_or_else(odd)?;
+    Ok((e, at, tail.split_off(s)))
+}
+fn mod_files(kind: &str, dir: &Path, id: &str, root: &Path) -> Result<(Files, Temps), String> {
+    if kind == "track" { Ok((track_files(dir)?, Temps(vec![]))) } else { car_files(dir, id, root, Son::Sans) }
+}
+/// Ce qui change entre ce PC et le groupe : {files, bytes, total, names}
+pub fn drive_diff(root: &Path, ac: &Path, t: &Value, put: bool) -> Result<Value, String> {
+    let st = load(root);
+    let tok = st["token"].as_str().unwrap_or("").to_string();
+    let (id, size, kind, item) = (t["id"].as_i64().unwrap_or(0), t["size"].as_u64().unwrap_or(0), t["kind"].as_str().unwrap_or(""), t["item"].as_str().unwrap_or(""));
+    if tok.is_empty() || !safe_item(item) || !matches!(kind, "car" | "track") {
+        return Err("mod invalide".into());
+    }
+    let dir = ac.join("content").join(if kind == "track" { "tracks" } else { "cars" }).join(item);
+    if !dir.is_dir() {
+        return Err("mod absent de ce PC".into());
+    }
+    let mut base = base_url(&st);
+    let (g, _, _) = group_files(&st, &tok, &mut base, id, size, item, "drive_diff")?;
+    let no = || false;
+    let (names, bytes, lost): (Vec<String>, u64, usize) = if put {
+        let (mine, _tmp) = mod_files(kind, &dir, item, root)?;
+        let (new, gone) = crate::part::to_send(&g, &mine, &no);
+        let b = new.iter().filter_map(|f| f.1.metadata().ok()).map(|m| m.len()).sum();
+        let n = gone.len();
+        (new.into_iter().map(|f| f.0).chain(gone).collect(), b, n)
+    } else {
+        let l = crate::part::to_take(&g, &dir, accept(kind), &no);
+        let b = crate::part::ranges(&l).iter().map(|r| r.1 - r.0).sum();
+        (l.into_iter().map(|e| e.rel).collect(), b, 0)
+    };
+    Ok(json!({"files": names.len(), "bytes": bytes, "gone": lost, "total": size, "names": names.iter().take(12).collect::<Vec<_>>()}))
+}
+/// N'installe que ce qui change. Ok(false) : pas interessant ou pas possible, il faut prendre tout le mod.
+fn part_get(root: &Path, st: &Value, tok: &str, base: &mut String, to: &Path, item: &str, kind: &str, id: i64, size: u64, key: &str) -> Result<bool, String> {
+    let dir = to.join(item);
+    let cancel = || is_cancelled(key);
+    let (all, at, table) = match group_files(st, tok, base, id, size, item, key) {
+        Ok(x) => x,
+        Err(m) if m == CANCEL => return Err(m),
+        Err(_) => return Ok(false),
+    };
+    if all.iter().map(|e| e.size).sum::<u64>() > 4 * MAX_ZIP {
+        return Ok(false);
+    }
+    let need = crate::part::to_take(&all, &dir, accept(kind), &cancel);
+    if cancel() {
+        return Err(CANCEL.into());
+    }
+    let r = crate::part::ranges(&need);
+    let bytes: u64 = r.iter().map(|x| x.1 - x.0).sum();
+    if bytes * 10 > size * 8 {
+        return Ok(false);
+    }
+    job_set(key, json!({"phase": "download", "since": now_s(), "part": true, "total": bytes}));
+    let pf = tmp_file("part");
+    // a cote du jeu : meme disque, et ni le jeu ni Content Manager ne regardent la
+    let stage = to.parent().unwrap_or(to).join(format!(".actuner_maj_{}", now_ms()));
+    let res = (|| -> Result<(), String> {
+        let mut f = std::io::BufWriter::new(std::fs::File::create(&pf).map_err(|e| e.to_string())?);
+        let (mut map, mut pos, mut done) = (vec![], 0u64, 0u64);
+        for (a, b) in &r {
+            pull_range(st, tok, base, id, *a, *b, &mut f, key, &mut |n| { done += n; progress(key, done, bytes) })?;
+            map.push((*a, b - a, pos));
+            pos += b - a;
+        }
+        std::io::Write::write_all(&mut f, &table).map_err(|e| e.to_string())?;
+        map.push((at, table.len() as u64, pos));
+        std::io::Write::flush(&mut f).map_err(|e| e.to_string())?;
+        drop(f);
+        job_set(key, json!({"phase": "install", "since": now_s()}));
+        let mut z = crate::part::open(crate::part::Pieces { f: std::fs::File::open(&pf).map_err(|e| e.to_string())?, map, size, pos: 0 })?;
+        let names: HashMap<String, usize> = (0..z.len()).filter_map(|i| Some((z.name_for_index(i)?.ok()?.to_lowercase(), i))).collect();
+        for e in &need {
+            let i = *names.get(&format!("{}/{}", item, e.rel).to_lowercase()).ok_or("fichier absent de l'archive")?;
+            let mut src = z.by_index(i).map_err(|e| e.to_string())?;
+            let p = stage.join(&e.rel);
+            std::fs::create_dir_all(p.parent().unwrap_or(&stage)).map_err(|e| e.to_string())?;
+            // la somme de controle de chaque fichier est verifiee a la lecture
+            let n = std::io::copy(&mut (&mut src).take(e.size + 1), &mut std::fs::File::create(&p).map_err(|e| e.to_string())?).map_err(|_| "fichier abîmé pendant le téléchargement : réessaie".to_string())?;
+            if n != e.size {
+                return Err("fichier abîmé pendant le téléchargement : réessaie".into());
+            }
+        }
+        // la version du groupe a un data.acd et pas de dossier data : le mien, reste d'une ancienne version, n'a plus sa place
+        let has = |x: &str| all.iter().any(|e| e.rel.to_lowercase().starts_with(x));
+        // modeles 3D et reglages d'une ancienne version : mis de cote aussi, comme quand tout le mod est remplace
+        let theirs: std::collections::HashSet<String> = all.iter().map(|e| e.rel.to_lowercase()).collect();
+        let mut out: Vec<String> = parts(kind, &dir).into_iter().map(|p| p.0).filter(|r| !theirs.contains(r)).collect();
+        if kind == "car" && has("data.acd") && !has("data/") {
+            out.extend(std::fs::read_dir(dir.join("data")).into_iter().flatten().flatten().filter(|e| e.path().is_file()).map(|e| format!("data/{}", e.file_name().to_string_lossy())));
+        }
+        if kind == "car" && !has("data.acd") && has("data/") && dir.join("data.acd").is_file() {
+            out.push("data.acd".into());
+        }
+        let keep = root.join("backups").join("remplacees").join(format!("{item}-{}", now_s()));
+        crate::part::apply(&stage, &dir, &keep, &need.iter().map(|e| e.rel.clone()).collect::<Vec<_>>(), &out)?;
+        let _ = std::fs::remove_dir(dir.join("data")); // seulement s'il est vide
+        Ok(())
+    })();
+    let _ = std::fs::remove_file(&pf);
+    let _ = std::fs::remove_dir_all(&stage);
+    res.map(|_| true).map_err(|e| if e.contains("os error 112") || e.contains("os error 28)") { "plus assez de place sur le disque".into() } else { e })
+}
+/// N'envoie que ce qui change. Ok(None) : il vaut mieux tout envoyer.
+fn part_zip(root: &Path, st: &Value, tok: &str, base: &mut String, it: &DriveItem, zp: &Path, key: &str) -> Result<Option<(u64, Vec<String>)>, String> {
+    let (id, size) = (it.base["id"].as_i64().unwrap_or(0), it.base["size"].as_u64().unwrap_or(0));
+    let g = match group_files(st, tok, base, id, size, &it.id, key) {
+        Ok(x) => x.0,
+        Err(m) if m == CANCEL => return Err(m),
+        Err(_) => return Ok(None),
+    };
+    let own = if it.tmp { it.dir.join("_") } else { root.to_path_buf() };
+    let (mine, _tmp) = mod_files(&it.kind, &it.dir, &it.id, &own)?;
+    let (new, gone) = crate::part::to_send(&g, &mine, &|| is_cancelled(key));
+    if is_cancelled(key) {
+        return Err(CANCEL.into());
+    }
+    if new.is_empty() && gone.is_empty() && it.preset.is_none() {
+        return Err("rien n'a changé : le groupe a déjà cette version".into());
+    }
+    if gone.len() > 2000 {
+        return Ok(None);
+    }
+    let mut n = write_zip(new, &it.id, zp, key)?;
+    if let Some(p) = &it.preset {
+        n = join_preset(zp, &it.id, p)?;
+    }
+    if n * 10 > size * 8 {
+        return Ok(None);
+    }
+    Ok(Some((n, gone.into_iter().map(|r| format!("{}/{r}", it.id)).collect())))
 }
 
 fn agent(read_secs: u64) -> ureq::Agent {
@@ -1339,11 +1569,28 @@ fn push_file(st: &Value, tok: &str, base: &mut String, zp: &Path, size: u64, wha
     let stop = || if is_cancelled(key) { Err(CANCEL.to_string()) } else { Ok(()) };
     stop()?;
     job_set(key, json!({"phase": "verify", "since": now_s()}));
-    agent(180)
-        .post(&format!("{base}/v1/{what}/finish"))
-        .set("Authorization", &format!("Bearer {tok}"))
-        .send_json(json!({"id": id}))
-        .map_err(err_of)?;
+    let post = |p: &str| agent(180).post(&format!("{base}/v1/{what}/{p}")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": id}));
+    match post("finish") {
+        Ok(_) => {}
+        // reponse perdue pendant que le serveur assemble une mise a jour partielle : on lui redemande ou il en est
+        Err(e) if what == "drive" && matches!(&e, ureq::Error::Transport(_)) || matches!(&e, ureq::Error::Status(c, _) if *c >= 502 && what == "drive") => {
+            let mut last = err_of(e);
+            let mut done = false;
+            for _ in 0..120 {
+                std::thread::sleep(Duration::from_secs(5));
+                match post("state").map_err(err_of).and_then(|r| r.into_json::<Value>().map_err(|e| e.to_string())) {
+                    Ok(v) if v["status"] == "ready" => { done = true; break; }
+                    Ok(v) if v["status"] == "merging" => {}
+                    Ok(_) => { post("finish").map_err(err_of)?; done = true; break; }
+                    Err(m) => last = m,
+                }
+            }
+            if !done {
+                return Err(last);
+            }
+        }
+        Err(e) => return Err(err_of(e)),
+    }
     stop()
 }
 
@@ -1811,6 +2058,8 @@ pub struct DriveItem {
     pub note: Option<String>,
     /// voitures conseillees pour un son ou un preset : [{id, name}]
     pub tips: Value,
+    /// n'envoyer que ce qui change depuis cette version du groupe : {id, sha, size}
+    pub base: Value,
 }
 pub fn safe_item(id: &str) -> bool {
     !id.is_empty() && id.len() < 120 && !id.starts_with('.') && !id.ends_with(['.', ' ']) && id.chars().all(|c| c.is_ascii_alphanumeric() || "_-. '()+&".contains(c))
@@ -1884,7 +2133,8 @@ pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) 
                     return r.map(|_| ());
                 }
                 job_set(key, json!({"phase": "zip", "since": now_s()}));
-                let size = if it.kind == "preset" { zip_preset(&zp, &it.id, it.preset.as_deref().unwrap_or_default())? } else if it.kind == "sound" { write_zip(["son.bank", "GUIDs.txt"].map(|n| (n.to_string(), it.dir.join(n))).to_vec(), &it.id, &zp, key)? } else if it.kind == "track" { zip_track(&it.dir, &it.id, &zp, key)? } else { {
+                let part = if it.base.is_object() { part_zip(&root, &st, &tok, &mut base, it, &zp, key)? } else { None };
+                let size = if let Some(p) = &part { p.0 } else if it.kind == "preset" { zip_preset(&zp, &it.id, it.preset.as_deref().unwrap_or_default())? } else if it.kind == "sound" { write_zip(["son.bank", "GUIDs.txt"].map(|n| (n.to_string(), it.dir.join(n))).to_vec(), &it.id, &zp, key)? } else if it.kind == "track" { zip_track(&it.dir, &it.id, &zp, key)? } else { {
                     // un mod sorti d'un zip n'a rien a voir avec tes reglages de la voiture du meme nom
                     let own = if it.tmp { it.dir.join("_") } else { root.clone() };
                     let n = zip_car(&it.dir, &it.id, &zp, key, &own, Son::Sans)?;
@@ -1906,6 +2156,9 @@ pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) 
                         let mut b = json!({"id": group, "kind": it.kind, "item": it.id, "name": it.name, "info": it.info, "pic": it.pic, "fp": it.fp, "set": set, "size": size, "sha": sha});
                         if let Some(n) = &it.note {
                             b["note"] = json!(n);
+                        }
+                        if let Some(p) = &part {
+                            b["base"] = json!({"id": it.base["id"], "sha": it.base["sha"], "gone": p.1});
                         }
                         b
                     })
@@ -2005,6 +2258,19 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
                 }
                 if cur.join("data").join(crate::car::MARKER).is_file() {
                     return Err("tes réglages sont appliqués sur cette voiture : remets-la d'origine avant de la mettre à jour".into());
+                }
+                // deja la, dans une autre version : seulement ce qui change, sauf si on a demande tout le mod
+                if cur.is_dir() && t["full"].as_bool() != Some(true) {
+                    job_set(key, json!({"phase": "zip", "since": now_s()}));
+                    if part_get(&root, &st, &tok, &mut base, &to, &item, kind, id, size, key)? {
+                        if kind == "car" {
+                            crate::sound::check(&root, &cur);
+                            if let Some(n) = take_preset(&root, &cur, &item) {
+                                job_set(key, json!({"preset": n}));
+                            }
+                        }
+                        return Ok(cur.to_string_lossy().to_string());
+                    }
                 }
                 job_set(key, json!({"phase": "download", "since": now_s()}));
                 pull_file(&st, &tok, &mut base, "drive", id, size, &zp, key)?;

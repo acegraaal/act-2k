@@ -129,7 +129,7 @@ function soundCard(id) {
       h("div", { class: "scols" },
         h("div", null,
           h("div", { class: "snow" + (c ? " on" : "") }, h("div", null, h("b", null, c ? c.name || "Son ajouté" : I.bank ? "Son d'origine" : "Cette voiture n'a pas de son"), parts.length ? h("small", { class: "note" }, parts.join(", ")) : ""),
-            c || I.cabin || Object.keys(I.vol).length ? h("button", { class: "btn", title: "Remet le son livré avec la voiture et tous les volumes à 100 %", onclick: () => run(() => api("sound_set", { id, do: "restore" }), "Son d'origine remis") }, c ? "Enlever ce son" : "Son d'origine") : ""),
+            c || I.cabin || Object.keys(I.vol).length ? h("button", { class: "btn", title: "Remet le son livré avec la voiture et tous les volumes à 100 %", onclick: async () => { const c0 = S.cars.find(x => x.id === id); if (c && c0?.nosnd && !await sndLast(c0)) return; run(() => api("sound_set", { id, do: "restore" }), c && c0?.nosnd ? "Son enlevé" : "Son d'origine remis"); } }, c ? "Enlever ce son" : "Son d'origine") : ""),
           gap ? h("p", { class: "note" }, `Ce son vient d'un moteur qui monte à ${fmt(I.from_limiter)} tr/min, le tien coupe à ${fmt(I.limiter)}. Il peut sonner trop grave ou trop aigu.`) : "",
           drop, file,
           dl?.length ? h("div", { class: "sdl" }, h("small", { class: "note" }, "Trouvé dans tes téléchargements"), dl.map(n => h("div", { class: "slib" }, h("div", null, h("b", null, n)), h("button", { class: "btn primary", onclick: () => run(async () => { const a = (await api("sound_get", { name: n })).added, r = await putSound(a, id); if (r) { (S.dlSeen ||= []).push(n); dl = dl.filter(x => x !== n); } return r; }, OK) }, "Installer")))) : "",

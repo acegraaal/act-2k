@@ -1,6 +1,6 @@
 [package]
 name = "act-server"
-version = "1.22.0"
+version = "1.23.0"
 edition = "2021"
 description = "Serveur d'amis d'AC Car Tuner : comptes, amis, collections, messages."
 license = "MIT"
@@ -14,6 +14,7 @@ sha2 = "0.10"
 rand = "0.8"
 hex = "0.4"
 libc = "0.2"
+zip = { version = "9.10.1", default-features = false }
 
 [patch.crates-io]
 tiny_http = { path = "../vendor/tiny_http" }

@@ -4,6 +4,15 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.25]
+! Mise à jour obligatoire
++ Mettre à jour un mod : tu choisis d'envoyer, ou d'installer, seulement ce qui a changé. Quelques Ko au lieu de toute la map.
++ Mods d'un groupe : quand ta version d'une map ou d'une voiture a changé, par exemple dans Content Manager, l'app te propose de l'envoyer au groupe au lieu d'installer l'ancienne.
++ Voiture livrée sans son : c'est indiqué sur sa carte, avec « Mettre un son… ». L'app te propose d'abord ceux qui lui vont.
++ Partager une voiture livrée sans son : tu peux joindre celui que tu lui as mis.
++ Voiture mise en ligne sans son par erreur : « Mettre à jour… » accepte de la renvoyer complète, et tes potes peuvent la réinstaller.
+- Enlever le seul son d'une voiture ne la rend plus muette sans prévenir. L'app te propose d'en mettre un autre.
+
 ## [2.11.24]
 ! Mise à jour obligatoire
 + Mods d'un groupe : tu peux partager un preset, comme une voiture ou un son. Tu dis pour quelle voiture il est prévu, ou tu laisses chacun choisir.

@@ -83,7 +83,7 @@ fn pace(n: usize) {
 }
 /// Fichier envoye a un joueur : freine, compte, et coupe quand sa limite est atteinte (il reprendra au meme endroit)
 pub struct Metered<'a> {
-    pub f: std::fs::File,
+    pub f: std::io::Take<std::fs::File>,
     pub app: &'a App,
     pub user: i64,
     pub n: i64,

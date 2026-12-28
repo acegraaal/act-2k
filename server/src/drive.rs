@@ -53,6 +53,11 @@ pub fn init(c: &Connection) -> rusqlite::Result<()> {
     if have == 0 {
         c.execute_batch("BEGIN; ALTER TABLE drive ADD COLUMN tips TEXT NOT NULL DEFAULT '[]'; ALTER TABLE drive ADD COLUMN tip_by INTEGER REFERENCES users(id) ON DELETE SET NULL; COMMIT;")?;
     }
+    // 1.23 : mise a jour partielle : le mod complete `base`, dont les fichiers `gone` disparaissent
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('drive') WHERE name='base'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch("BEGIN; ALTER TABLE drive ADD COLUMN base INTEGER NOT NULL DEFAULT 0; ALTER TABLE drive ADD COLUMN gone TEXT NOT NULL DEFAULT '[]'; COMMIT;")?;
+    }
     // 1.20 : ce que le serveur de jeu d'un pote verifie (empreintes seulement), et ce qui bloque chez chacun
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS gchk(grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -354,12 +359,24 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                     return Ok(json!({"id": o, "offset": size, "ready": true, "same": true}));
                 }
             }
+            // seulement ce qui a change : le reste est repris de la version en ligne, qui doit etre celle que l'app a comparee
+            let base = b["base"]["id"].as_i64().unwrap_or(0);
+            let mut left = vec![];
+            let mut whole = 0;
+            if base > 0 {
+                let b0 = &b["base"];
+                if !matches!(kind, "car" | "track") || old.as_ref().map_or(true, |(o, osha)| *o != base || *osha != s(b0, "sha").to_lowercase()) {
+                    return bad(409, "ce mod vient d'être changé dans le groupe : recommence");
+                }
+                whole = row(c, base)?.2;
+                left = b0["gone"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter(|x| x.len() < 400).take(5000).map(|x| x.to_lowercase()).collect::<Vec<String>>();
+            }
             let n: i64 = c.query_row("SELECT COUNT(*) FROM drive WHERE grp=?1 AND status='ready'", [id], |r| r.get(0)).map_err(db_err)?;
             if n >= ITEMS_MAX && old.is_none() {
                 return bad(429, "ce drive est plein (1000 mods)");
             }
             // envoi coupe : on reprend ou il en etait
-            let up: Option<i64> = c.query_row("SELECT id FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND user=?4 AND sha=?5 AND size=?6 AND status='uploading'", params![id, kind, item, me, sha, size], |r| r.get(0)).optional().map_err(db_err)?;
+            let up: Option<i64> = c.query_row("SELECT id FROM drive WHERE grp=?1 AND kind=?2 AND item=?3 AND user=?4 AND sha=?5 AND size=?6 AND base=?7 AND status='uploading'", params![id, kind, item, me, sha, size, base], |r| r.get(0)).optional().map_err(db_err)?;
             if let Some(u) = up {
                 if let Ok(m) = std::fs::metadata(file(app, u)) {
                     if let Some(n) = &note {
@@ -376,12 +393,13 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                 .query_row("SELECT id FROM drive WHERE user=?1 AND sha=?2 AND size=?3 AND status='ready' LIMIT 1", params![me, sha, size], |r| r.get(0))
                 .optional()
                 .map_err(db_err)?
+                .filter(|_| base == 0)
                 .filter(|t| std::fs::metadata(file(app, *t)).map_or(false, |m| m.len() as i64 == size));
             if twin.is_none() {
                 // assez de place sur le disque et dans la limite, envois en cours compris
                 let full = |sp: &Value| -> Option<&'static str> {
                     let g = |k: &str| sp[k].as_i64().unwrap_or(0);
-                    let soon = coming(app, c) + size;
+                    let soon = coming(app, c) + size + whole;
                     if sp["low"] == json!(true) || g("free") - soon < g("min_free") {
                         Some("le disque du serveur est presque plein : impossible d'ajouter un mod pour le moment")
                     } else if g("used") + soon > g("quota") {
@@ -400,7 +418,7 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                         .map_err(db_err)?
                         .filter_map(|x| x.ok())
                         .collect();
-                    let soon = coming(app, c) + size;
+                    let soon = coming(app, c) + size + whole;
                     let miss = (g("used") + soon - g("quota")).max(soon + g("min_free") - g("free"));
                     if old.iter().map(|o| o.1).sum::<i64>() >= miss {
                         for (o, _) in old {
@@ -417,12 +435,12 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                 }
                 let mine: i64 = c.query_row("SELECT COALESCE(SUM(size),0) FROM (SELECT DISTINCT sha,size FROM drive WHERE user=?1)", [me], |r| r.get(0)).map_err(db_err)?;
                 let max = setting(c, "drive_user_gb", EACH);
-                if !is_boss(c, me)? && mine + size > max << 30 {
+                if !is_boss(c, me)? && mine + size.max(whole) > max << 30 {
                     return Err((507, format!("tu as atteint ta limite de {max} Go dans les drives : retire un de tes mods avant")));
                 }
             }
             let t = now();
-            c.execute("INSERT INTO drive(grp,user,author,kind,item,name,info,pic,fp,size,sha,status,created,updated,note,parts) VALUES(?1,?2,?2,?3,?4,?5,?6,?7,?8,?9,?10,'uploading',?11,?11,?12,?13)", params![id, me, kind, item, name, info.to_string(), pic, fp, size, sha, t, note.unwrap_or_else(|| old_note(c, old.as_ref().map_or(0, |o| o.0))), parts(b)])
+            c.execute("INSERT INTO drive(grp,user,author,kind,item,name,info,pic,fp,size,sha,status,created,updated,note,parts,base,gone) VALUES(?1,?2,?2,?3,?4,?5,?6,?7,?8,?9,?10,'uploading',?11,?11,?12,?13,?14,?15)", params![id, me, kind, item, name, info.to_string(), pic, fp, size, sha, t, note.unwrap_or_else(|| old_note(c, old.as_ref().map_or(0, |o| o.0))), parts(b), base, json!(left).to_string()])
                 .map_err(db_err)?;
             let new = c.last_insert_rowid();
             let _ = std::fs::create_dir_all(dir(app));
@@ -438,6 +456,13 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
                 return bad(500, "erreur interne du serveur");
             }
             Ok(json!({"id": new, "offset": 0, "ready": false, "upd": old.is_some()}))
+        }
+        // l'app redemande ou en est l'assemblage d'une mise a jour partielle, si sa reponse s'est perdue
+        "/v1/drive/state" => {
+            need(c, me, 1)?;
+            let r = row(c, id)?;
+            member(c, r.0, me)?;
+            Ok(json!({"status": if busy_set(id, None) { "merging" } else { &r.4 }}))
         }
         // mods mis en ligne avant la 1.19 : l'app de celui qui l'a envoye complete, sans rien renvoyer d'autre
         "/v1/drive/set" => {
@@ -663,6 +688,17 @@ pub fn finish(app: &App, token: Option<&str>, b: &Value) -> R<Value> {
     let mut h = Sha256::new();
     std::io::copy(&mut fh, &mut h).map_err(|_| (500, "erreur interne du serveur".to_string()))?;
     let good = hex::encode(h.finalize()) == r.3;
+    if good && app.db.lock().unwrap_or_else(|p| p.into_inner()).query_row("SELECT base FROM drive WHERE id=?1", [id], |x| x.get::<_, i64>(0)).unwrap_or(0) > 0 {
+        if busy_set(id, Some(true)) {
+            return bad(409, "assemblage déjà en cours");
+        }
+        let res = assemble(app, id);
+        busy_set(id, Some(false));
+        if let Err(e) = res {
+            drop_item(app, &app.db.lock().unwrap_or_else(|p| p.into_inner()), id);
+            return Err(e);
+        }
+    }
     let who = {
         let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
         if !good {
@@ -675,6 +711,84 @@ pub fn finish(app: &App, token: Option<&str>, b: &Value) -> R<Value> {
     app.slots.lock().unwrap_or_else(|p| p.into_inner()).release(slot(id, me));
     bump(app, &who);
     Ok(json!({"ok": true}))
+}
+/// Mises a jour partielles en cours d'assemblage. None : y est-elle ? Some(vrai) : l'ajouter (vrai si elle y etait deja)
+fn busy_set(id: i64, on: Option<bool>) -> bool {
+    static B: Mutex<Vec<i64>> = Mutex::new(vec![]);
+    let mut g = B.lock().unwrap_or_else(|p| p.into_inner());
+    let had = g.contains(&id);
+    match on {
+        Some(true) if !had => g.push(id),
+        Some(false) => g.retain(|x| *x != id),
+        _ => {}
+    }
+    had
+}
+/// Refait le fichier complet : la version en ligne, moins ce qui a disparu, plus ce qui a change. Rien n'est decompresse.
+/// La base n'est pas bloquee pendant ce temps.
+fn assemble(app: &App, id: i64) -> R<()> {
+    let ko = |m: &str| -> (u16, String) { (500, m.to_string()) };
+    let lost = || -> (u16, String) { (409, "ce mod vient d'être changé dans le groupe : recommence".into()) };
+    let (base, gone, item, bsha, old, new) = {
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        let (base, gone, item): (i64, String, String) = c.query_row("SELECT base,gone,item FROM drive WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(db_err)?;
+        let b = row(&c, base).map_err(|_| lost())?;
+        // ouverts tout de suite : meme retiree entre-temps, l'ancienne version reste lisible jusqu'au bout
+        (base, gone, item, b.3, std::fs::File::open(file(app, base)).map_err(|_| lost())?, std::fs::File::open(file(app, id)).map_err(|_| ko("envoi introuvable"))?)
+    };
+    let gone: std::collections::HashSet<String> = serde_json::from_str::<Vec<String>>(&gone).unwrap_or_default().into_iter().collect();
+    let tmp = dir(app).join(format!("{id}.new"));
+    let res = (|| -> R<(i64, String)> {
+        let bad_zip = |_| (422, "mise à jour illisible".to_string());
+        let (mut a, mut n) = (zip::ZipArchive::new(std::io::BufReader::new(old)).map_err(|_| ko("version en ligne illisible : envoie tout le fichier"))?, zip::ZipArchive::new(std::io::BufReader::new(new)).map_err(bad_zip)?);
+        if a.len() + n.len() > 20000 {
+            return bad(413, "trop de fichiers");
+        }
+        let top = item.to_lowercase() + "/";
+        let mut seen = std::collections::HashSet::new();
+        let mut w = zip::ZipWriter::new(std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp).map_err(|_| ko("erreur interne du serveur"))?));
+        for i in 0..n.len() {
+            let f = n.by_index_raw(i).map_err(bad_zip)?;
+            let k = f.name().map_err(|_| (422, "nom de fichier illisible".to_string()))?.to_lowercase();
+            if f.enclosed_name().is_none() || !k.starts_with(&top) {
+                return bad(422, "la mise à jour contient autre chose que ce mod");
+            }
+            if seen.insert(k) {
+                w.raw_copy_file(f).map_err(|_| ko("écriture impossible sur le serveur"))?;
+            }
+        }
+        for i in 0..a.len() {
+            let f = a.by_index_raw(i).map_err(|_| ko("version en ligne illisible : envoie tout le fichier"))?;
+            let k = f.name().map_err(|_| (422, "nom de fichier illisible".to_string()))?.to_lowercase();
+            if !gone.contains(&k) && seen.insert(k) {
+                w.raw_copy_file(f).map_err(|_| ko("écriture impossible sur le serveur"))?;
+            }
+        }
+        let mut f = w.finish().map_err(|_| ko("écriture impossible sur le serveur"))?;
+        std::io::Write::flush(&mut f).map_err(|_| ko("écriture impossible sur le serveur"))?;
+        drop(f);
+        let size = std::fs::metadata(&tmp).map(|m| m.len() as i64).unwrap_or(0);
+        if size > MAX_FILE {
+            return bad(413, "mod trop lourd (2 Go maximum une fois compressé)");
+        }
+        let mut h = Sha256::new();
+        std::io::copy(&mut std::fs::File::open(&tmp).map_err(|_| ko("erreur interne du serveur"))?, &mut h).map_err(|_| ko("erreur interne du serveur"))?;
+        Ok((size, hex::encode(h.finalize())))
+    })();
+    let done = res.and_then(|(size, sha)| {
+        let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+        if row(&c, base).map_or(true, |b| b.3 != bsha || b.4 != "ready") {
+            return Err(lost());
+        }
+        row(&c, id)?;
+        std::fs::rename(&tmp, file(app, id)).map_err(|_| ko("écriture impossible sur le serveur"))?;
+        c.execute("UPDATE drive SET size=?2, sha=?3, base=0, gone='[]' WHERE id=?1", params![id, size, sha]).map_err(db_err)?;
+        Ok(())
+    });
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done
 }
 /// Numero de file d'attente : negatif pour ne jamais tomber sur celui d'un envoi entre amis.
 fn slot(id: i64, me: i64) -> i64 {
@@ -766,6 +880,8 @@ pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&
             return fail(req, 404, "ce mod n'est plus dans le drive");
         }
         let off = offset.max(0).min(have);
+        // un morceau seulement, pour une app qui ne prend que ce qui a change
+        let end = query(&url, "len").filter(|l| *l > 0).map_or(have, |l| off.saturating_add(l).min(have));
         // sert a savoir quels mods ne servent plus ; une reprise ne compte pas deux fois
         let _ = app.db.lock().unwrap_or_else(|p| p.into_inner()).execute("UPDATE drive SET used=?2, dl=dl+?3 WHERE id=?1", [id, now(), (off == 0) as i64]);
         let Ok(mut fh) = std::fs::File::open(&f) else { return fail(req, 404, "fichier introuvable") };
@@ -773,8 +889,8 @@ pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&
         if fh.seek(SeekFrom::Start(off as u64)).is_err() {
             return fail(req, 500, "lecture impossible");
         }
-        net::live_set(sl, me, false, off, have);
-        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0, live: sl }, Some((have - off) as usize), None);
+        net::live_set(sl, me, false, off, end);
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: std::io::Read::take(fh, (end - off) as u64), app, user: me, n: 0, live: sl }, Some((end - off) as usize), None);
         resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
         if req.respond(resp).is_ok() {
             app.slots.lock().unwrap_or_else(|p| p.into_inner()).sent(sl);
@@ -808,6 +924,14 @@ pub fn cleanup(app: &App) {
     let Ok(live) = c.prepare("SELECT id FROM drive").and_then(|mut s| s.query_map([], |r| r.get::<_, i64>(0))?.collect::<rusqlite::Result<std::collections::HashSet<i64>>>()) else { return };
     for e in std::fs::read_dir(dir(app)).into_iter().flatten().flatten() {
         let p = e.path();
+        // assemblage interrompu par un arret du serveur
+        if p.extension().map_or(false, |x| x == "new") && p.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map_or(false, |d| d.as_secs() > 3600) {
+            let _ = std::fs::remove_file(&p);
+            continue;
+        }
+        if p.extension().map_or(true, |x| x != "zip") {
+            continue;
+        }
         if let Some(id) = p.file_stem().and_then(|x| x.to_str()).and_then(|x| x.parse::<i64>().ok()) {
             if !live.contains(&id) {
                 let _ = std::fs::remove_file(p);

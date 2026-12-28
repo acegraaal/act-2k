@@ -241,6 +241,11 @@ impl Service {
             let m: Map<String, Value> = m.iter().filter(|(k, v)| k.len() <= 130 && v.as_str().map_or(false, |x| x.len() <= 60)).take(500).map(|(k, v)| (k.clone(), v.clone())).collect();
             out.insert("modOk".into(), Value::Object(m));
         }
+        // version du groupe et la mienne la derniere fois qu'elles etaient pareilles : dit laquelle des deux a change depuis
+        if let Some(Value::Object(m)) = raw.get("modSync") {
+            let m: Map<String, Value> = m.iter().filter(|(k, v)| k.len() <= 150 && v.as_str().map_or(false, |x| x.len() <= 60)).take(2000).map(|(k, v)| (k.clone(), v.clone())).collect();
+            out.insert("modSync".into(), Value::Object(m));
+        }
         if let Some(Value::Array(l)) = raw.get("liveShow") {
             out.insert("liveShow".into(), Value::Array(l.iter().filter(|x| x.is_i64()).take(50).cloned().collect()));
         }
@@ -255,7 +260,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello", "driveSeen", "liveShow", "modOk"] {
+        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello", "driveSeen", "liveShow", "modOk", "modSync"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }
@@ -331,7 +336,7 @@ impl Service {
         let inf = self.info(i);
         let kunos = self.is_kunos(&self.cars[i].id, &inf.author);
         let c = &self.cars[i];
-        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "kunos": kunos, "status": c.status(), "extra": self.extras(i),
+        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "kunos": kunos, "status": c.status(), "extra": self.extras(i), "nosnd": crate::sound::none_of_its_own(&self.store.root, &c.path),
                "reason": if c.unreadable { c.unreadable_reason.clone() } else { String::new() },
                "badge": c.path.join("ui").join("badge.png").is_file()})
     }

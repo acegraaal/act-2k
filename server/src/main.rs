@@ -525,6 +525,7 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
     out["drive"] = json!(lv);
     out["features"]["drive_note"] = json!(true);
     out["features"]["drive_tips"] = json!(true);
+    out["features"]["drive_part"] = json!(true);
     out["features"]["drive_presets"] = json!(true);
     out["features"]["drive"] = json!(admin == 1 || (lv == 2 && setting(c, "drive_on", 1) == 1));
     if admin == 1 {
@@ -2524,7 +2525,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
         }
         let len = (have - off) as usize;
         net::live_set(id, me, false, off, have);
-        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0, live: id }, Some(len), None);
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: std::io::Read::take(fh, len as u64), app, user: me, n: 0, live: id }, Some(len), None);
         resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
         if req.respond(resp).is_ok() {
             app.slots.lock().unwrap_or_else(|p| p.into_inner()).sent(id);

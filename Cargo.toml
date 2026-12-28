@@ -1,6 +1,6 @@
 [package]
 name = "ac-car-tuner"
-version = "2.11.24"
+version = "2.11.25"
 edition = "2021"
 description = "Application companion d'Assetto Corsa : réglages des voitures, presets partageables, serveurs privés."
 license = "MIT"
@@ -19,6 +19,7 @@ md5 = "0.7"
 sha1_smol = "1"
 sha2 = "0.10"
 base64 = "0.22"
+crc32fast = "1"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 tiny_http = "0.12"
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }

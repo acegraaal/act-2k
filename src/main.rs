@@ -14,6 +14,7 @@ mod live;
 mod core;
 mod friends;
 mod modzip;
+mod part;
 mod platform;
 mod report;
 mod update;
@@ -402,30 +403,36 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip, share, here, note)| {
                 if !zip.is_empty() {
                     let m = modzip::take(&zip, &kind, &id)?;
-                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, preset: None, note, tips: Value::Null });
+                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, preset: None, note, tips: Value::Null, base: Value::Null });
                 }
                 if kind == "preset" {
                     let (name, info, raw) = alone.remove(&id)?;
                     let tip = tips.get(&id).cloned().unwrap_or(Value::Null);
-                    return Some(friends::DriveItem { name, fp: id.clone(), info, kind, id, dir: Default::default(), pic, tmp: false, share: true, here: false, preset: Some(raw), note, tips: tip });
+                    return Some(friends::DriveItem { name, fp: id.clone(), info, kind, id, dir: Default::default(), pic, tmp: false, share: true, here: false, preset: Some(raw), note, tips: tip, base: Value::Null });
                 }
                 if kind == "sound" {
                     let (name, from, dir) = sound::shared(&root, &id)?;
                     let tip = tips.get(&id).cloned().unwrap_or(Value::Null);
                     // « place » : la voiture prevue par le mod, pour conseiller les bonnes chez les potes
-                    return Some(friends::DriveItem { name, fp: id.clone(), info: if from.is_empty() { json!({}) } else { json!({"place": from}) }, kind, id, dir, pic: String::new(), tmp: false, share: true, here: false, preset: None, note, tips: tip });
+                    return Some(friends::DriveItem { name, fp: id.clone(), info: if from.is_empty() { json!({}) } else { json!({"place": from}) }, kind, id, dir, pic: String::new(), tmp: false, share: true, here: false, preset: None, note, tips: tip, base: Value::Null });
                 }
                 if kind == "track" {
                     let t = maps.iter().find(|t| t["id"].as_str() == Some(&id) && t["kunos"].as_bool() != Some(true))?;
                     let dir = ac.join("content").join("tracks").join(&id);
-                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false, preset: None, note, tips: Value::Null });
+                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false, preset: None, note, tips: Value::Null, base: Value::Null });
                 }
                 let (_, name, orig, dir, mut info) = cars.iter().find(|c| c.0 == id)?.clone();
                 info["version"] = json!(friends::car_version(&dir));
                 let fp = friends::car_sig(if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() }, &dir);
                 let preset = joined.get(&id).map(|(n, p)| { info["preset"] = json!(n); p.clone() });
-                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false, preset, note, tips: Value::Null })
+                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false, preset, note, tips: Value::Null, base: Value::Null })
             }).collect();
+            let mut items = items;
+            for t in b.get("items").and_then(|v| v.as_array()).into_iter().flatten().filter(|t| t["base"].is_object()) {
+                if let Some(i) = items.iter_mut().find(|i| t["kind"] == i.kind.as_str() && t["id"] == i.id.as_str()) {
+                    i.base = t["base"].clone();
+                }
+            }
             if items.is_empty() {
                 return Err(E("rien à ajouter".into()));
             }
@@ -436,6 +443,12 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 modzip::close(t);
             }
             return Ok(json!({"ok": true}));
+        }
+        // ce qui change entre ce PC et le groupe, sans rien telecharger : pour envoyer (« put ») ou pour installer
+        "drive_diff" => {
+            let (root, ac) = roots(sh);
+            let it = b.get("item").cloned().unwrap_or(Value::Null);
+            return friends::drive_diff(&root, &ac, &it, b.get("put").and_then(|v| v.as_bool()).unwrap_or(false)).map_err(E);
         }
         "drive_get" => {
             let (root, ac) = {
@@ -492,7 +505,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                     let (fp, lv) = (code(&orig), if live != orig { code(&live) } else { String::new() });
                     let sig = friends::car_sig(fp.clone(), &ac.join("content").join("cars").join(&id));
                     let set = friends::mod_set("car", &fp, &ac.join("content").join("cars").join(&id));
-                    let mut e = json!({"id": id, "name": name, "fp": fp, "sig": sig, "set": set});
+                    let mut e = json!({"id": id, "name": name, "fp": fp, "sig": sig, "set": set, "mt": friends::mod_time(&ac.join("content").join("cars").join(&id))});
                     if !lv.is_empty() && lv != fp {
                         e["lv"] = json!(lv);
                     }
@@ -507,6 +520,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                     for e in c[k].as_array_mut().into_iter().flatten() {
                         if let Some(o) = e.as_object_mut() {
                             o.remove("set");
+                            o.remove("mt");
                         }
                     }
                 }
