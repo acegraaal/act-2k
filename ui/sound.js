@@ -34,10 +34,35 @@ async function soundDrop(files) {
   toast("Installation du son…");
   try { const r = await putSound(await sendSounds(files), c.id); if (r) setExtra(c.id, r.extra); if (r && S.cur?.id === c.id) { S.tab = "fx"; renderMain(); toast("Son installé. Relance la session pour l'entendre."); } } catch (e) { toast(cap1(e.message), true); }
 }
+/* quelles voitures ressemblent à ce son ? Le modèle compte (i20, fiesta, 208), puis la marque ; « rally », « r5 » ou l'année ne suffisent pas */
+const SW_ALIAS = { vw: "volkswagen", merc: "mercedes", chevy: "chevrolet", lambo: "lamborghini", hyundaï: "hyundai", citroën: "citroen", mitsu: "mitsubishi", rallye: "rally", rally1: "rally", rally2: "rally", rally3: "rally", rally4: "rally", rally5: "rally" };
+const SW_WEAK = /^(rally|r[1-5]|rgt|wrc|cup|gt|gt[1-4]|gte|gtc|s[1-3]|s1600|s2000|n[1-5]|kit|kitcar|car|maxi|evo|sport|track|street|race|racing|drift|dtm|tcr|stage|tuned|tune|turbo|mk\d+|ph\d|v\d+|i\d|(19|20)\d\d|sound|sounds|son|sons|sfx|mod|mods|pack|new|the|by|and|of|for|ks|ac|assetto|corsa|edition|spec|public|final|real|hd|fmod|bank|zip)$/;
+const sWords = t => [...new Set(low(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(rally|mk|stage|group) (\d)\b/g, "$1$2").split(/[^a-z0-9]+/).filter(w => w.length > 1).map(w => SW_ALIAS[w] || w))];
+let sBrand = null, sBrandN = -1;
+const sBrands = () => { if (sBrandN !== S.cars.length) { sBrandN = S.cars.length; sBrand = new Set(S.cars.flatMap(c => sWords(c.brand || ""))); } return sBrand; };
+/* « i20 » et « i20n » : même modèle. « 208 » et « 2008 » : non */
+const sSame = (a, b) => a === b || a.length > 2 && b.startsWith(a) && /^[a-z]{1,2}$/.test(b.slice(a.length)) && /\d$/.test(a) || b.length > 2 && a.startsWith(b) && /^[a-z]{1,2}$/.test(a.slice(b.length)) && /\d$/.test(b);
+/* 3 : la voiture du son, 2 : même modèle, 1 : même marque, 0 : rien */
+function soundFit(name, from, car) {
+  if (from && low(from) === low(car.id)) return { lv: 3, n: 99 };
+  const B = sBrands(), A = sWords(name + " " + (from || "").replace(/_/g, " ")), C = sWords(car.name + " " + car.id.replace(/_/g, " ") + " " + (car.brand || "")); let model = 0, brand = 0, weak = 0;
+  for (const w of A) { if (!C.some(x => sSame(w, x))) continue; if (B.has(w)) brand++; else if (SW_WEAK.test(w)) weak++; else model++; }
+  // une autre marque connue dans le nom du son : ce n'est pas le même modèle
+  const other = A.some(w => B.has(w)) && !brand;
+  return { lv: model && !other ? 2 : brand ? 1 : 0, n: model * 10 + brand * 3 + weak };
+}
+/* voitures à proposer pour un son : celles du même modèle, à défaut celles de la marque, puis toutes */
+function soundCars(name, from, cars, tips, by) {
+  const T = new Set((tips || []).map(t => low(t.id))), said = cars.filter(c => T.has(low(c.id))), R = cars.filter(c => !T.has(low(c.id))).map(c => ({ c, f: soundFit(name, from, c) })), top = R.some(r => r.f.lv > 1) ? 2 : 1, fav = r => isFav(r.c.id) ? 1 : 0;
+  const best = R.filter(r => r.f.lv >= top).sort((a, b) => b.f.lv - a.f.lv || b.f.n - a.f.n || fav(b) - fav(a) || a.c.name.localeCompare(b.c.name)), on = new Set(best.map(r => r.c.id));
+  const rest = R.filter(r => !on.has(r.c.id)).sort((a, b) => fav(b) - fav(a) || a.c.name.localeCompare(b.c.name));
+  const row = g => r => ({ v: r.c, l: r.c.name, k: r.c.id + " " + (r.c.brand || ""), car: r.c.id, g });
+  return [...said.map(c => row(by ? `Conseillées par ${by}` : "Conseillées par l'auteur")({ c })), ...best.map(row(top > 1 ? "Conseillées pour ce son" : "De la même marque")), ...rest.map(row(best.length || said.length ? "Toutes les autres" : ""))];
+}
 function pickList(title, rows, search) {
   return new Promise(res => {
-    let got = null; const list = h("div", { class: "cpick" }), q = h("input", { type: "text", placeholder: "Rechercher…", oninput: () => draw() });
-    const draw = () => { const t = q.value.trim().toLowerCase(), L = rows.filter(r => !t || (r.l + " " + (r.s || "") + " " + (r.k || "")).toLowerCase().includes(t)); list.replaceChildren(...(L.length ? L.slice(0, 120).map(r => h("button", { class: "row", onclick: () => { got = r.v; list.closest(".ov").close(null); } }, r.car ? carThumb(r.car, r.l, "sm") : null, h("span", null, r.l, r.s ? h("small", { class: "note", style: "display:block" }, r.s) : null))) : [h("div", { class: "note" }, "Aucun résultat.")])); };
+    let got = null; const list = h("div", { class: "cpick" + (search ? " big" : "") }), q = h("input", { type: "text", placeholder: "Rechercher…", oninput: () => draw() });
+    const draw = () => { const t = q.value.trim().toLowerCase(), L = rows.filter(r => !t || (r.l + " " + (r.s || "") + " " + (r.k || "")).toLowerCase().includes(t)); let g = ""; list.replaceChildren(...(L.length ? L.slice(0, 200).flatMap(r => [r.g && r.g !== g ? h("div", { class: "cpg" }, g = r.g) : null, h("button", { class: "row", onclick: () => { got = r.v; list.closest(".ov").close(null); } }, r.car ? carThumb(r.car, r.l, "sm") : null, h("span", null, r.l, r.s ? h("small", { class: "note", style: "display:block" }, r.s) : null))]).filter(Boolean) : [h("div", { class: "note" }, "Aucun résultat.")])); };
     draw();
     modal({ title, scroll: true, body: [search ? h("div", { class: "fx" }, q) : null, list], actions: [{ label: "Annuler", kind: "ghost", value: null }] }).then(() => res(got));
     if (search) q.focus();
@@ -65,7 +90,9 @@ function soundCard(id) {
   };
   const myList = async () => {
     let done; const list = h("div", { class: "cpick" }), use = x => { done = x; list.closest(".ov").close(null); };
-    const dr = () => list.replaceChildren(...(I.lib.length ? I.lib.map(x => h("div", { class: "slib" }, h("div", null, h("b", null, x.name), h("small", { class: "note" }, [soundParts(x.events).join(", "), fmtSize(x.size)].filter(Boolean).join(" · "))),
+    // ceux qui vont à cette voiture d'abord
+    const me = S.cars.find(c => c.id === id), fit = x => me ? soundFit(x.name, x.from, me) : { lv: 0, n: 0 }, sorted = () => I.lib.map((x, i) => ({ x, i, f: fit(x) })).sort((a, b) => (b.f.lv > 1 ? b.f.lv * 100 + b.f.n : 0) - (a.f.lv > 1 ? a.f.lv * 100 + a.f.n : 0) || a.i - b.i);
+    const dr = () => list.replaceChildren(...(I.lib.length ? sorted().map(({ x, f }) => h("div", { class: "slib" }, h("div", null, h("b", null, x.name, f.lv > 1 ? h("span", { class: "tag", style: "margin-left:8px" }, "Conseillé") : null), h("small", { class: "note" }, [soundParts(x.events).join(", "), fmtSize(x.size)].filter(Boolean).join(" · "))),
       h("button", { class: "btn primary", onclick: () => use(x) }, "Mettre"), h("button", { class: "btn ghost", onclick: async () => {
         const inp = h("input", { type: "text", value: x.name, maxlength: 80, "data-auto": "1" }), p = modal({ title: "Renommer le son", body: [h("div", { class: "fx" }, inp)], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Renommer", kind: "primary", value: true }] });
         inp.focus(); inp.select(); if (!await p || !inp.value.trim()) return; try { I.lib = (await api("sound_rename", { key: x.key, name: inp.value })).lib; } catch (e) { toast(cap1(e.message), true); } dr();
@@ -102,7 +129,7 @@ function soundCard(id) {
       h("div", { class: "scols" },
         h("div", null,
           h("div", { class: "snow" + (c ? " on" : "") }, h("div", null, h("b", null, c ? c.name || "Son ajouté" : I.bank ? "Son d'origine" : "Cette voiture n'a pas de son"), parts.length ? h("small", { class: "note" }, parts.join(", ")) : ""),
-            c || I.cabin || Object.keys(I.vol).length ? h("button", { class: "btn", title: "Remet le son livré avec la voiture et tous les volumes à 100 %", onclick: () => run(() => api("sound_set", { id, do: "restore" }), "Son d'origine remis") }, "Son d'origine") : ""),
+            c || I.cabin || Object.keys(I.vol).length ? h("button", { class: "btn", title: "Remet le son livré avec la voiture et tous les volumes à 100 %", onclick: () => run(() => api("sound_set", { id, do: "restore" }), "Son d'origine remis") }, c ? "Enlever ce son" : "Son d'origine") : ""),
           gap ? h("p", { class: "note" }, `Ce son vient d'un moteur qui monte à ${fmt(I.from_limiter)} tr/min, le tien coupe à ${fmt(I.limiter)}. Il peut sonner trop grave ou trop aigu.`) : "",
           drop, file,
           dl?.length ? h("div", { class: "sdl" }, h("small", { class: "note" }, "Trouvé dans tes téléchargements"), dl.map(n => h("div", { class: "slib" }, h("div", null, h("b", null, n)), h("button", { class: "btn primary", onclick: () => run(async () => { const a = (await api("sound_get", { name: n })).added, r = await putSound(a, id); if (r) { (S.dlSeen ||= []).push(n); dl = dl.filter(x => x !== n); } return r; }, OK) }, "Installer")))) : "",

@@ -246,11 +246,35 @@ function driveListEl() {
 /* même version ? un code d'avant la 2.11.13 n'a pas la partie après le point */
 const sameV = (a, b) => { const [x, p] = (a || "").split("."), [y, q] = (b || "").split("."); return x === y && (!p || !q || p === q); };
 /* « Mes sons », sur ce PC : un son du groupe y est rangé, puis se met sur la voiture qu'on veut */
-async function sndLoad() { try { DV.snd = (await api("sound_lib")).lib; } catch (e) { DV.snd = []; } }
+async function sndLoad() { try { const r = await api("sound_lib"); DV.snd = r.lib; DV.sndOn = r.on || {}; } catch (e) { DV.snd = []; } }
 const sndOk = () => FR.groups.some(g => g.chk);
+/* voitures de ce PC qui ont ce son en ce moment */
+const sndOn = it => S.cars.filter(c => c.extra?.includes("son") && DV.sndOn?.[c.id] === it.item);
+const sndCars = () => S.cars.filter(c => c.status !== "arepare");
+async function sndRestore(c) {
+  try { const r = await api("sound_set", { id: c.id, do: "restore" }); setExtra(c.id, r.extra); toast(`Son d'origine remis sur ${c.name}. Relance la session pour l'entendre.`); await sndLoad(); driveDraw(); if (S.cur?.id === c.id && S.tab === "fx") renderMain(); } catch (e) { toast(cap1(e.message), true); }
+}
+async function sndOff(it) {
+  const L = sndOn(it); if (!L.length) return; const c = L.length > 1 ? await pickList("Enlever ce son de quelle voiture ?", L.map(c => ({ v: c, l: c.name, k: c.id, car: c.id })), L.length > 8) : L[0]; if (c) sndRestore(c);
+}
 async function sndPut(it) {
-  const c = await pickList(`Mettre « ${it.name} » sur quelle voiture ?`, S.cars.filter(c => c.status !== "arepare").sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => ({ v: c, l: c.name, k: c.id, car: c.id })), true); if (!c) return;
-  try { const r = await api("sound_set", { id: c.id, do: "install", key: it.item }); setExtra(c.id, r.extra); toast(`« ${it.name} » est sur ${c.name}. Relance la session pour l'entendre.`); } catch (e) { toast(cap1(e.message), true); }
+  const from = it.info?.place || (DV.snd || []).find(s => s.key === it.item && s.from !== "groupe")?.from, has = new Set(sndOn(it).map(c => c.id)), rows = soundCars(it.name, from, sndCars(), it.tips, it.tip_by);
+  for (const r of rows) if (has.has(r.v.id)) r.s = "A déjà ce son";
+  // conseillée, pas installée, mais dans les mods du groupe : on propose de l'installer
+  const miss = (it.tips || []).filter(t => !carOf(t.id)).map(t => (DV.items || []).find(x => x.kind === "car" && low(x.item) === low(t.id))).filter(Boolean).map(x => ({ v: { get: x }, l: x.name, k: x.item, s: "Pas installée. Clique pour l'installer depuis le groupe.", g: it.tip_by ? `Conseillées par ${it.tip_by}` : "Conseillées par l'auteur" }));
+  const c = await pickList(`Mettre « ${it.name} » sur quelle voiture ?`, [...miss, ...rows], true); if (!c) return; if (c.get) return driveGet([c.get]);
+  try { const r = await api("sound_set", { id: c.id, do: "install", key: it.item }); setExtra(c.id, r.extra); toast(`« ${it.name} » est sur ${c.name}. Relance la session pour l'entendre.`); await sndLoad(); driveDraw(); } catch (e) { toast(cap1(e.message), true); }
+}
+/* les voitures que je conseille pour un son : des pastilles à ajouter ou retirer */
+function tipsEdit(name, from, L) {
+  const el = h("div", { class: "tips" }), draw = () => el.replaceChildren(...L.map(t => h("button", { class: "chipb x", title: "Retirer", onclick: () => { L.splice(L.indexOf(t), 1); draw(); } }, t.name)),
+    L.length < 8 ? h("button", { class: "chipb", onclick: async () => { const on = new Set(L.map(t => low(t.id))), c = await pickList(`« ${name} » va avec quelle voiture ?`, soundCars(name, from, sndCars().filter(c => !on.has(low(c.id)))), true); if (c) { L.push({ id: c.id, name: c.name }); draw(); } } }, L.length ? "+ Une autre" : "+ Choisir une voiture") : "");
+  draw(); return el;
+}
+const TIPS_HELP = "Dis à tes potes avec quelles voitures ce son va bien. Elles seront en premier quand ils le mettent, avec ton pseudo.";
+async function driveTips(it) {
+  const L = (it.tips || []).map(t => ({ ...t })); if (await modal({ title: `Voitures conseillées pour « ${it.name} »`, body: [h("p", null, TIPS_HELP), tipsEdit(it.name, it.info?.place, L)], actions: [{ label: "Annuler", kind: "ghost", value: null }, { label: "Enregistrer", kind: "primary", value: "go" }] }) !== "go") return;
+  try { if (await frCall("POST", "/v1/drive/tips", { id: it.id, cars: L })) { toast(L.length ? "Conseil enregistré" : "Conseil retiré"); driveLoad(DV.g); } } catch (e) { toast(e.message, true); }
 }
 function driveState(it) {
   if (it.kind === "sound") return (DV.snd || []).some(s => s.key === it.item) ? "have" : "miss";
@@ -294,13 +318,13 @@ function dvCard(it) {
   const act = live ? h("div", { class: "dva" }, progressEl(job), h("button", { class: "btn ghost xs", onclick: () => api("fr_cancel", { key: job.key }).then(frJobsTick) }, "Annuler"))
     : h("div", { class: "dva" }, st === "miss" ? h("button", { class: "btn primary", disabled: FR.offline, onclick: () => driveGet([it]) }, job?.phase === "error" ? "Réessayer" : "Installer")
       : st === "diff" ? h("button", { class: "btn primary", disabled: FR.offline, title: "Tu as une autre version. Clique pour installer celle du groupe.", onclick: () => driveReplace(it) }, it.mine ? "Installer cette version" : "Mettre à jour")
-      : it.kind === "sound" ? h("button", { class: "btn", onclick: () => sndPut(it) }, "Mettre sur une voiture…") : h("span", { class: "dvok" }, "Installée"));
+      : it.kind === "sound" ? h("div", { class: "dvon" }, sndOn(it).length ? h("small", null, "✓ Sur " + sndOn(it).map(c => c.name).join(", ")) : null, h("button", { class: "btn", onclick: () => sndPut(it) }, sndOn(it).length ? "Autre voiture…" : "Mettre sur une voiture…"), sndOn(it).length ? h("button", { class: "btn ghost", title: "Remet le son d'origine de la voiture", onclick: () => sndOff(it) }, "Enlever") : null) : h("span", { class: "dvok" }, "Installée"));
   // va bientot partir : ceux qui le veulent ont le temps de l'installer
   const left = it.del ? it.del - Date.now() / 1000 : 0, bye = it.del && left < 14 * 86400 ? h("small", { class: "dvbye", title: "Il ne sera plus téléchargeable. Ceux qui l'ont installé le gardent." }, "Retiré du groupe " + inTime(it.del)) : null;
   return h("div", { class: "dvc", "data-id": it.id }, h("div", { class: "dvi" + (it.kind === "track" ? " tr" : "") }, DV.pics[it.id] ? h("img", { src: DV.pics[it.id], alt: "" }) : h("span", null, it.kind === "sound" ? "♪" : it.name[0]?.toUpperCase() || "?")),
     h("div", { class: "dvtags" }, h("span", { class: "tag" }, it.kind === "track" ? "Map" : it.kind === "sound" ? "Son" : "Voiture"), fresh ? h("span", { class: "tag new" }, "Nouveau") : null),
     h("button", { class: "dvx", title: "Plus d'actions", "aria-label": "Actions sur " + it.name, "aria-haspopup": "menu", onclick: e => { const r = e.currentTarget.getBoundingClientRect(); ctxOpen(ctxMod(it), r.right, r.bottom + 4, true); } }, "⋯"),
-    h("div", { class: "dvb" }, h("b", { title: it.item }, it.name), sub ? h("small", null, sub) : null, it.kind === "car" && I.preset ? h("small", { class: "dvpr", title: "Ce preset arrive dans ta liste avec la voiture. Il n'est pas appliqué tout seul." }, "Avec le preset « " + I.preset + " »") : null, h("small", null, [verOf(I.version), fmtSize(it.size)].filter(Boolean).join(" · ")),
+    h("div", { class: "dvb" }, h("b", { title: it.item }, it.name), sub ? h("small", null, sub) : null, it.kind === "car" && I.preset ? h("small", { class: "dvpr", title: "Ce preset arrive dans ta liste avec la voiture. Il n'est pas appliqué tout seul." }, "Avec le preset « " + I.preset + " »") : null, it.tips?.length ? h("small", { class: "dvpr", title: it.tips.map(t => t.name).join("\n") }, `Conseillé pour ${it.tips.slice(0, 2).map(t => t.name).join(", ")}${it.tips.length > 2 ? ` et ${it.tips.length - 2} autre${it.tips.length > 3 ? "s" : ""}` : ""}`) : null, h("small", null, [verOf(I.version), fmtSize(it.size)].filter(Boolean).join(" · ")),
       h("small", { class: "dvby", title: `Ajouté par ${it.first || it.by || "un ancien membre"} ${quand(it.created)}` + (upd ? `\nMis à jour par ${it.mine ? "toi" : it.by || "un ancien membre"} ${quand(it.updated)}` : "") }, `${upd ? "Mis à jour" : "Ajouté"} par ${it.mine ? "toi" : it.by || "un ancien membre"} ${quand(it.updated)}`),
       it.note ? h("div", { class: "dvnote", title: it.note }, it.note) : null, bye, act));
 }
@@ -456,7 +480,12 @@ async function driveAddBox(g, first) {
   /* où ça va : au groupe, et pour un zip dans mon jeu aussi */
   let share = true, here = true; const where = h("div", { class: "dvw", hidden: true });
   const joins = {}, jbox = h("div", { class: "dvj", hidden: true });
+  const tips = {}, drawTips = () => {
+    const L = [...sel.values()].filter(i => i.kind === "sound"); jbox.hidden = !L.length || !FR.me?.features?.drive_tips; if (jbox.hidden) return;
+    jbox.replaceChildren(h("b", null, "Voitures conseillées", helpIcon(TIPS_HELP + "\nTu peux laisser vide.")), ...L.map(i => h("div", { class: "tipr" }, h("span", null, i.name), tipsEdit(i.name, (DV.snd || []).find(s => s.key === i.id && s.from !== "groupe")?.from, tips[i.id] ||= []))));
+  };
   const drawJoin = () => {
+    if (kind === "sound") return drawTips();
     const L = [...sel.values()].filter(i => i.kind === "car" && !i.zip && myPresets(i.id).length); jbox.hidden = !L.length || kind !== "car"; if (jbox.contains(document.activeElement)) return;
     jbox.replaceChildren(h("b", null, "Presets", helpIcon("La voiture part toujours d'origine. Si tu joins un preset, il arrive dans la liste de tes potes avec la voiture, et ils choisissent de l'appliquer ou non.")), ...L.map(i => h("div", { class: "svr" }, h("span", null, i.name), joinSel(i.id, joins[i.id], v => { joins[i.id] = v; }))));
   };
@@ -481,7 +510,7 @@ async function driveAddBox(g, first) {
   grid.take = take; draw(); search.focus(); if (first?.length) take(first);
   const go = await p === "go" && plan().length; closed = true;
   const nt = nb.querySelector("textarea").value.trim();
-  if (go) await driveAdd(g.id, plan().map(({ i, share, here }) => ({ kind: i.kind, id: i.id, ...(nt ? { note: nt } : {}), ...(i.zip ? { zip: i.zip, img: i.img, share, here } : joins[i.id] && i.kind === "car" ? { preset: joins[i.id] } : {}) })));
+  if (go) await driveAdd(g.id, plan().map(({ i, share, here }) => ({ kind: i.kind, id: i.id, ...(nt ? { note: nt } : {}), ...(i.zip ? { zip: i.zip, img: i.img, share, here } : i.kind === "sound" && tips[i.id]?.length ? { tips: tips[i.id] } : joins[i.id] && i.kind === "car" ? { preset: joins[i.id] } : {}) })));
   if (toks.size) api("mod_zip_close", { zips: [...toks] }).catch(() => {});
 }
 /* fin d'un ajout ou d'une installation : un seul message pour tout un lot */

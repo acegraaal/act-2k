@@ -328,11 +328,11 @@ fn lib(root: &Path) -> PathBuf {
 fn key_ok(k: &str) -> bool {
     k.len() == 16 && k.chars().all(|c| c.is_ascii_hexdigit())
 }
-/// Un son de la bibliotheque a mettre dans un groupe : (nom, dossier)
-pub fn shared(root: &Path, key: &str) -> Option<(String, PathBuf)> {
+/// Un son de la bibliotheque a mettre dans un groupe : (nom, voiture prevue par le mod, dossier)
+pub fn shared(root: &Path, key: &str) -> Option<(String, String, PathBuf)> {
     let d = lib(root).join(key);
     let v: Value = key_ok(key).then(|| fs::read(d.join("info.json")).ok()).flatten().and_then(|b| serde_json::from_slice(&b).ok())?;
-    (d.join("son.bank").is_file() && d.join("GUIDs.txt").is_file()).then(|| (v["name"].as_str().unwrap_or("Son").to_string(), d))
+    (d.join("son.bank").is_file() && d.join("GUIDs.txt").is_file()).then(|| (v["name"].as_str().unwrap_or("Son").to_string(), v["from"].as_str().filter(|f| *f != "groupe").unwrap_or("").to_string(), d))
 }
 /// Une archive deposee dans un groupe qui n'est qu'un son : elle rejoint la bibliotheque. None : aucun son dedans.
 pub fn from_archive(root: &Path, ac: &Path, f: &Path, name: &str) -> Option<R<Vec<Value>>> {
@@ -357,6 +357,15 @@ pub fn from_group(root: &Path, zip: &Path, key: &str, name: &str) -> R<PathBuf> 
     Ok(lib(root).join(key))
 }
 
+/// Sons de la bibliotheque poses en ce moment : dossier de la voiture -> cle du son
+pub fn used(root: &Path) -> Value {
+    let l = fs::read_dir(root.join("backups")).into_iter().flatten().flatten().filter_map(|e| {
+        let id = e.file_name().to_string_lossy().to_string();
+        let k = state(root, &id)["info"]["key"].as_str()?.to_string();
+        Some((id, json!(k)))
+    });
+    Value::Object(l.collect())
+}
 pub fn library(root: &Path) -> Value {
     let mut o: Vec<Value> = fs::read_dir(lib(root)).into_iter().flatten().flatten().filter_map(|e| {
         let k = e.file_name().to_string_lossy().to_string();

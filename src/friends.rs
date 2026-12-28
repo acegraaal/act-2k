@@ -15,6 +15,7 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/drive/pics"),
     ("POST", "/v1/drive/delete"),
     ("POST", "/v1/drive/note"),
+    ("POST", "/v1/drive/tips"),
     ("POST", "/v1/drive/set"),
     ("POST", "/v1/drive/ready"),
     ("POST", "/v1/drive/chk"),
@@ -1757,6 +1758,8 @@ pub struct DriveItem {
     pub preset: Option<Vec<u8>>,
     /// mot pour le groupe ; rien : le serveur garde celui d'avant
     pub note: Option<String>,
+    /// voitures conseillees pour un son : [{id, name}]
+    pub tips: Value,
 }
 pub fn safe_item(id: &str) -> bool {
     !id.is_empty() && id.len() < 120 && !id.starts_with('.') && !id.ends_with(['.', ' ']) && id.chars().all(|c| c.is_ascii_alphanumeric() || "_-. '()+&".contains(c))
@@ -1860,6 +1863,10 @@ pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) 
                     .map_err(|e| e.to_string())?;
                 same = r["same"].as_bool() == Some(true);
                 job_set(key, json!({"gupd": r["upd"].as_bool() == Some(true)}));
+                // un serveur plus ancien ne connait pas les conseils : le son part quand meme
+                if it.tips.as_array().map_or(false, |t| !t.is_empty()) {
+                    let _ = agent(20).post(&format!("{base}/v1/drive/tips")).set("Authorization", &format!("Bearer {tok}")).send_json(json!({"id": r["id"], "cars": it.tips}));
+                }
                 if r["ready"].as_bool() == Some(true) {
                     progress(key, size, size);
                     return Ok(());

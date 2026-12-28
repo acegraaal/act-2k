@@ -239,7 +239,7 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         "/v1/admin/drive/act" => drive::members_of(c, &drive::ids(b)),
         "/v1/drive/start" | "/v1/drive/chk_set" => drive::members(c, gid),
         "/v1/drive/ready" => uid(s(b, "by")).into_iter().collect(),
-        "/v1/drive/delete" | "/v1/drive/note" => drive::members(c, drive::group_of(c, gid)),
+        "/v1/drive/delete" | "/v1/drive/note" | "/v1/drive/tips" => drive::members(c, drive::group_of(c, gid)),
         "/v1/transfer/start" => uid(s(b, "to")).into_iter().collect(),
         p if p.starts_with("/v1/transfer/") => c
             .query_row("SELECT sender, recipient FROM transfers WHERE id=?1", [gid], |r| Ok(vec![r.get::<_, i64>(0)?, r.get::<_, i64>(1)?]))
@@ -444,7 +444,7 @@ fn pair(x: i64, y: i64) -> (i64, i64) {
     if x < y { (x, y) } else { (y, x) }
 }
 fn clean_text(t: &str, max: usize) -> String {
-    t.chars().filter(|c| !c.is_control() || *c == '\n').take(max).collect::<String>().trim().to_string()
+    t.chars().filter(|c| (!c.is_control() || *c == '\n') && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).take(max).collect::<String>().trim().to_string()
 }
 
 fn user_id(c: &Connection, name: &str) -> R<i64> {
@@ -524,6 +524,7 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
     let lv = drive::level(c, id)?;
     out["drive"] = json!(lv);
     out["features"]["drive_note"] = json!(true);
+    out["features"]["drive_tips"] = json!(true);
     out["features"]["drive"] = json!(admin == 1 || (lv == 2 && setting(c, "drive_on", 1) == 1));
     if admin == 1 {
         out["boss"] = json!(is_boss(c, id)?);

@@ -48,6 +48,11 @@ pub fn init(c: &Connection) -> rusqlite::Result<()> {
     if have == 0 {
         c.execute_batch("ALTER TABLE drive ADD COLUMN parts TEXT NOT NULL DEFAULT '';")?;
     }
+    // 1.21 : voitures conseillees pour un son, par celui qui l'a mis
+    let have: i64 = c.query_row("SELECT COUNT(*) FROM pragma_table_info('drive') WHERE name='tips'", [], |r| r.get(0))?;
+    if have == 0 {
+        c.execute_batch("BEGIN; ALTER TABLE drive ADD COLUMN tips TEXT NOT NULL DEFAULT '[]'; ALTER TABLE drive ADD COLUMN tip_by INTEGER REFERENCES users(id) ON DELETE SET NULL; COMMIT;")?;
+    }
     // 1.20 : ce que le serveur de jeu d'un pote verifie (empreintes seulement), et ce qui bloque chez chacun
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS gchk(grp INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE, user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -275,13 +280,13 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             let boss = group_owner(c, id)? == me || is_admin(c, me)?;
             let put = level(c, me)? >= 2;
             let items: Vec<Value> = c
-                .prepare("SELECT d.id,d.kind,d.item,d.name,d.info,d.fp,d.size,d.sha,d.created,d.updated,u.name,d.user,d.pic<>'',d.del_at,d.keep,MAX(d.used,d.updated),d.author,a.name,d.note,d.parts FROM drive d LEFT JOIN users u ON u.id=d.user LEFT JOIN users a ON a.id=d.author WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC, d.id DESC")
+                .prepare("SELECT d.id,d.kind,d.item,d.name,d.info,d.fp,d.size,d.sha,d.created,d.updated,u.name,d.user,d.pic<>'',d.del_at,d.keep,MAX(d.used,d.updated),d.author,a.name,d.note,d.parts,d.tips,(SELECT name FROM users WHERE id=d.tip_by) FROM drive d LEFT JOIN users u ON u.id=d.user LEFT JOIN users a ON a.id=d.author WHERE d.grp=?1 AND d.status='ready' ORDER BY d.updated DESC, d.id DESC")
                 .map_err(db_err)?
                 .query_map([id], |r| {
                     let (who, author): (Option<i64>, Option<i64>) = (r.get(11)?, r.get(16)?);
                     Ok(json!({"id": r.get::<_, i64>(0)?, "kind": r.get::<_, String>(1)?, "item": r.get::<_, String>(2)?, "name": r.get::<_, String>(3)?,
                         "info": serde_json::from_str::<Value>(&r.get::<_, String>(4)?).unwrap_or(json!({})), "fp": r.get::<_, String>(5)?, "size": r.get::<_, i64>(6)?, "sha": r.get::<_, String>(7)?,
-                        "created": r.get::<_, i64>(8)?, "updated": r.get::<_, i64>(9)?, "by": r.get::<_, Option<String>>(10)?, "mine": who == Some(me), "can": boss || author == Some(me), "put": put, "edit": put && (boss || author == Some(me) || who == Some(me)), "first": r.get::<_, Option<String>>(17)?, "note": r.get::<_, String>(18)?, "set": r.get::<_, String>(19)?.split(',').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "pic": r.get::<_, bool>(12)?, "del": leaves(c, r.get(13)?, r.get(14)?, r.get(15)?)}))
+                        "created": r.get::<_, i64>(8)?, "updated": r.get::<_, i64>(9)?, "by": r.get::<_, Option<String>>(10)?, "mine": who == Some(me), "can": boss || author == Some(me), "put": put, "edit": put && (boss || author == Some(me) || who == Some(me)), "first": r.get::<_, Option<String>>(17)?, "note": r.get::<_, String>(18)?, "set": r.get::<_, String>(19)?.split(',').filter(|x| !x.is_empty()).collect::<Vec<_>>(), "tips": serde_json::from_str::<Value>(&r.get::<_, String>(20)?).unwrap_or(json!([])), "tip_by": r.get::<_, Option<String>>(21)?, "pic": r.get::<_, bool>(12)?, "del": leaves(c, r.get(13)?, r.get(14)?, r.get(15)?)}))
                 })
                 .map_err(db_err)?
                 .filter_map(|x| x.ok())
@@ -493,6 +498,30 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             }
             c.execute("UPDATE drive SET note=?2 WHERE id=?1", params![id, clean_text(s(b, "note"), NOTE_MAX)]).map_err(db_err)?;
             Ok(json!({"ok": true}))
+        }
+        // voitures qui vont avec ce son, d'apres celui qui l'a mis
+        "/v1/drive/tips" => {
+            let r = row(c, id)?;
+            need(c, me, 2)?;
+            member(c, r.0, me)?;
+            let kind: String = c.query_row("SELECT kind FROM drive WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)?;
+            if kind != "sound" {
+                return bad(400, "les conseils ne concernent que les sons");
+            }
+            if r.1 != Some(me) && (r.4 != "ready" || author(c, id)? != Some(me) && group_owner(c, r.0)? != me && !is_admin(c, me)?) {
+                return bad(403, "seul celui qui a ajouté ce son peut conseiller des voitures");
+            }
+            let mut l: Vec<Value> = vec![];
+            for x in b.get("cars").and_then(|v| v.as_array()).into_iter().flatten().take(40) {
+                let car = game_id(s(x, "id"));
+                if car.is_empty() || l.len() >= 8 || l.iter().any(|y| s(y, "id").eq_ignore_ascii_case(&car)) {
+                    continue;
+                }
+                let name = clean_text(s(x, "name"), 80);
+                l.push(json!({"id": car, "name": if name.is_empty() { car.clone() } else { name }}));
+            }
+            c.execute("UPDATE drive SET tips=?2, tip_by=?3 WHERE id=?1", params![id, json!(l).to_string(), (!l.is_empty()).then_some(me)]).map_err(db_err)?;
+            Ok(json!({"ok": true, "tips": l}))
         }
         "/v1/drive/delete" => {
             let r = row(c, id)?;

@@ -4,6 +4,14 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.23]
+! Mise à jour obligatoire
++ Mettre un son sur une voiture : l'app te conseille d'abord les voitures du même modèle, ou de la même marque. Les autres sont en dessous.
++ Sons d'un groupe : tu peux conseiller les voitures qui vont avec un son, à l'ajout ou plus tard. Tes potes les voient en premier, avec ton pseudo.
++ Sons : un bouton « Enlever » remet le son d'origine, sur le mod, dans la voiture ou avec un clic droit.
++ « Mes sons » : les sons qui vont à la voiture ouverte sont en haut.
+- Une voiture avec un son ajouté est toujours marquée « modifié », même avec un dossier data ouvert.
+
 ## [2.11.22]
 ! Mise à jour obligatoire
 + « Mods » est dans la barre de gauche si tu as accès aux mods d'un groupe. Un clic et tu y es, avec un point quand il y a du nouveau.

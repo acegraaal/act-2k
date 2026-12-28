@@ -4,7 +4,7 @@ const ctxHide = () => { ctxEl.hidden = true; ctxEl.replaceChildren(); };
 const modDir = (kind, id = "") => api("mod_dir", { kind, id }).catch(e => toast(e.message, true));
 function ctxCar(c) {
   const fav = isFav(c.id), me = S.cur?.id === c.id;
-  return [me ? null : ["Ouvrir", () => openCar(c.id)], ["Ouvrir le dossier", () => modDir("car", c.id)], ["Envoyer…", () => sendCarToFriend(c)], "-",
+  return [me ? null : ["Ouvrir", () => openCar(c.id)], ["Ouvrir le dossier", () => modDir("car", c.id)], ["Envoyer…", () => sendCarToFriend(c)], c.extra?.includes("son") ? ["Enlever le son", () => sndRestore(c)] : null, "-",
     [fav ? "Retirer des favorites" : "Ajouter aux favorites", () => toggleFav(c.id)], ["Copier le nom du dossier", () => copyText(c.id)]];
 }
 /* les boutons déjà affichés sur l'élément, tels quels */
@@ -12,8 +12,8 @@ const ctxBtns = (el, q) => [...el.querySelectorAll(q)].filter(b => !b.disabled).
 function ctxMod(it) {
   const st = driveState(it), job = FR.jobs.find(j => j.key === "dget:" + it.id), live = job && jobLive(job), car = it.kind === "car" && carOf(it.item), snd = it.kind === "sound", here = car || snd && st === "have" || it.kind === "track" && trackOf(it.item);
   return [live ? ["Annuler le téléchargement", () => api("fr_cancel", { key: job.key }).then(frJobsTick).catch(() => {})] : FR.offline ? null : !here ? ["Installer", () => driveGet([it])] : st === "diff" ? ["Installer la version du groupe…", () => driveReplace(it)] : null,
-    car ? ["Ouvrir", () => openCar(car.id)] : null, snd && here ? ["Mettre sur une voiture…", () => sndPut(it)] : null, here && !snd ? ["Ouvrir le dossier", () => modDir(it.kind, here.id)] : null, snd ? null : ["Copier le nom du dossier", () => copyText(it.item)],
-    ...(FR.offline ? [] : ["-", canPut(it) && !live && !snd && feat("drive") ? ["Mettre à jour…", () => drivePublish(it)] : null, it.edit ? [it.note ? "Modifier la note…" : "Ajouter une note…", () => driveNote(it)] : null, it.can ? ["Retirer du groupe…", () => driveDrop(it), true] : null])];
+    car ? ["Ouvrir", () => openCar(car.id)] : null, snd && here ? ["Mettre sur une voiture…", () => sndPut(it)] : null, snd && sndOn(it).length ? ["Enlever le son…", () => sndOff(it)] : null, here && !snd ? ["Ouvrir le dossier", () => modDir(it.kind, here.id)] : null, snd ? null : ["Copier le nom du dossier", () => copyText(it.item)],
+    ...(FR.offline ? [] : ["-", canPut(it) && !live && !snd && feat("drive") ? ["Mettre à jour…", () => drivePublish(it)] : null, it.edit ? [it.note ? "Modifier la note…" : "Ajouter une note…", () => driveNote(it)] : null, it.edit && snd && FR.me?.features?.drive_tips ? ["Conseiller des voitures…", () => driveTips(it)] : null, it.can ? ["Retirer du groupe…", () => driveDrop(it), true] : null])];
 }
 function ctxConv(d) {
   if (d.g) { const id = +d.g; return [["Ouvrir", () => frSelectGroup(id)], driveSee() ? ["Voir les mods", () => frSelectGroup(id, "drive")] : null, ["Voir les membres", () => frSelectGroup(id, "gmem")]]; }

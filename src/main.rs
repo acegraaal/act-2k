@@ -180,7 +180,10 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             let l: Vec<String> = sound::downloads(&platform::downloads_dir()).into_iter().map(|x| x.1).collect();
             return Ok(json!({"files": l}));
         }
-        "sound_lib" => return Ok(json!({"lib": sound::library(&roots(sh).0)})),
+        "sound_lib" => {
+            let r = roots(sh).0;
+            return Ok(json!({"lib": sound::library(&r), "on": sound::used(&r)}));
+        },
         "sound_get" => {
             let (root, ac) = roots(sh);
             return sound::import_download(&root, &ac, &platform::downloads_dir(), b.get("name").and_then(|v| v.as_str()).unwrap_or("")).map_err(E);
@@ -377,6 +380,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
                 (g("kind"), g("id"), g("pic"), g("zip"), t["share"].as_bool() != Some(false), t["here"].as_bool() == Some(true), t["note"].as_str().map(String::from))
             }).collect();
+            let tips: std::collections::HashMap<String, Value> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().filter(|t| t["kind"] == "sound").filter_map(|t| Some((t["id"].as_str()?.to_string(), t["tips"].clone()))).collect();
             let (root, ac, cars, joined) = {
                 let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
                 // presets choisis pour partir avec leur voiture
@@ -392,22 +396,24 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             let items: Vec<friends::DriveItem> = want.into_iter().filter_map(|(kind, id, pic, zip, share, here, note)| {
                 if !zip.is_empty() {
                     let m = modzip::take(&zip, &kind, &id)?;
-                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, preset: None, note });
+                    return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, preset: None, note, tips: Value::Null });
                 }
                 if kind == "sound" {
-                    let (name, dir) = sound::shared(&root, &id)?;
-                    return Some(friends::DriveItem { name, fp: id.clone(), info: json!({}), kind, id, dir, pic: String::new(), tmp: false, share: true, here: false, preset: None, note });
+                    let (name, from, dir) = sound::shared(&root, &id)?;
+                    let tip = tips.get(&id).cloned().unwrap_or(Value::Null);
+                    // « place » : la voiture prevue par le mod, pour conseiller les bonnes chez les potes
+                    return Some(friends::DriveItem { name, fp: id.clone(), info: if from.is_empty() { json!({}) } else { json!({"place": from}) }, kind, id, dir, pic: String::new(), tmp: false, share: true, here: false, preset: None, note, tips: tip });
                 }
                 if kind == "track" {
                     let t = maps.iter().find(|t| t["id"].as_str() == Some(&id) && t["kunos"].as_bool() != Some(true))?;
                     let dir = ac.join("content").join("tracks").join(&id);
-                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false, preset: None, note });
+                    return Some(friends::DriveItem { name: t["name"].as_str().unwrap_or(&id).into(), fp: t["sig"].as_str().unwrap_or("").into(), info: friends::track_info(&dir), kind, id, dir, pic, tmp: false, share: true, here: false, preset: None, note, tips: Value::Null });
                 }
                 let (_, name, orig, dir, mut info) = cars.iter().find(|c| c.0 == id)?.clone();
                 info["version"] = json!(friends::car_version(&dir));
                 let fp = friends::car_sig(if orig.is_file() { util::code_of_md5(&util::file_md5(&orig)) } else { String::new() }, &dir);
                 let preset = joined.get(&id).map(|(n, p)| { info["preset"] = json!(n); p.clone() });
-                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false, preset, note })
+                Some(friends::DriveItem { kind: "car".into(), id, name, dir, fp, info, pic, tmp: false, share: true, here: false, preset, note, tips: Value::Null })
             }).collect();
             if items.is_empty() {
                 return Err(E("rien à ajouter".into()));
