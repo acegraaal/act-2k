@@ -902,7 +902,7 @@ impl Service {
         for n in self.store.list_presets() {
             match self.store.load_preset_data(&n) {
                 Ok(d) => out.push(json!({"name": n, "created": d["created"], "source": d["source_car"], "count": d["ops"].as_array().map(|a| a.len()).unwrap_or(0),
-                    "mode": d["mode"], "description": d["description"], "source_name": d["source_name"], "fp": d["fingerprint"], "same": preset_key(&d), "back": self.store.has_back(&n), "auto": d["auto"].as_bool().unwrap_or(false), "result_md5": d["result_md5"],
+                    "mode": d["mode"], "description": d["description"], "source_name": d["source_name"], "fp": d["fingerprint"], "same": preset_key(&d), "skey": preset_skey(&d), "back": self.store.has_back(&n), "auto": d["auto"].as_bool().unwrap_or(false), "result_md5": d["result_md5"],
                     "exact": !d["exact"].is_null(), "acd": d["acd"].as_str().map(|a| !a.is_empty()).unwrap_or(false)})),
                 Err(_) => out.push(json!({"name": n, "created": "", "source": "", "count": 0, "mode": "relative", "description": "(fichier illisible)"})),
             }
@@ -1212,6 +1212,47 @@ fn preset_key(d: &Value) -> String {
         }
     }
     sha1_smol::Sha1::from(serde_json::to_vec(&d).unwrap_or_default()).digest().to_string()
+}
+
+/// La meme empreinte sans le fichier de l'auteur, qui peut etre retire a l'envoi : identique chez celui qui envoie et celui qui recoit
+pub fn preset_skey(d: &Value) -> String {
+    let mut d = d.clone();
+    if let Some(o) = d.as_object_mut() {
+        for k in ["acd", "acdz", "acd_md5"] {
+            o.remove(k);
+        }
+    }
+    preset_key(&d)
+}
+/// Preset a mettre seul dans les mods d'un groupe : (nom, fiche, contenu)
+pub fn preset_alone(store: &Store, name: &str, key: &str) -> Result<(String, Value, Vec<u8>), String> {
+    let mut p = store.load_preset_data(name).map_err(|_| "ce preset n'existe plus".to_string())?;
+    if preset_skey(&p) != key {
+        return Err("ce preset a changé entre-temps : recommence".into());
+    }
+    p["auto"] = json!(false);
+    shrink_for_share(&mut p);
+    // « telle quelle » : sans le fichier de la voiture, il ne reste rien a charger
+    if p["ops"].as_array().map_or(true, |o| o.is_empty()) && p["acdz"].as_str().unwrap_or("").is_empty() {
+        return Err("ce preset est trop gros pour être partagé".into());
+    }
+    let info = json!({"place": p["source_car"], "car": p["source_name"]});
+    Ok((p["name"].as_str().unwrap_or("Preset").to_string(), info, serde_json::to_vec(&p).map_err(|e| e.to_string())?))
+}
+/// Preset recu des mods d'un groupe : reverifie, puis range dans la liste. Rien n'est applique.
+pub fn preset_from_group(root: &std::path::Path, raw: &[u8], key: &str) -> Result<String, String> {
+    let it = parse_shared(&String::from_utf8_lossy(raw))?.into_iter().next().ok_or("preset illisible")?;
+    let mut it = clean_preset(&it)?;
+    if preset_skey(&it) != key {
+        return Err("ce preset ne correspond pas à celui du groupe".into());
+    }
+    it["auto"] = json!(false);
+    let store = Store::new(Some(root.to_path_buf()));
+    // deja la, meme sous un autre nom : pas de copie
+    if let Some(n) = store.list_presets().into_iter().find(|n| store.load_preset_data(n).map_or(false, |d| preset_skey(&d) == key)) {
+        return Ok(n);
+    }
+    keep_preset(&store, &it).map(|x| x.0)
 }
 
 fn truthy_v(v: &Value) -> bool {

@@ -3,7 +3,7 @@ use super::*;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 
 /// Vitesse d'envoi max, en Mbit/s, pour tous les telechargements reunis (0 = sans limite)
-pub const MBIT: i64 = 80;
+pub const MBIT: i64 = 120;
 /// Volume max sur 24 h, en Go : par joueur, et tous ensemble (0 = sans limite)
 pub const USER_GB: i64 = 10;
 pub const ALL_GB: i64 = 100;
@@ -71,9 +71,11 @@ fn pace(n: usize) {
     let wait = {
         let mut g = NEXT.lock().unwrap_or_else(|p| p.into_inner());
         let t = Instant::now();
-        let at = g.filter(|x| *x > t).unwrap_or(t);
+        // un petit retard se rattrape : sans ca, chaque reveil un peu tardif du systeme ferait perdre du debit
+        let low = t.checked_sub(Duration::from_millis(50)).unwrap_or(t);
+        let at = g.filter(|x| *x > low).unwrap_or(low);
         *g = Some(at + Duration::from_secs_f64(n as f64 * 8.0 / (mbit as f64 * 1e6)));
-        at - t
+        at.saturating_duration_since(t)
     };
     if !wait.is_zero() {
         std::thread::sleep(wait);
@@ -85,6 +87,8 @@ pub struct Metered<'a> {
     pub app: &'a App,
     pub user: i64,
     pub n: i64,
+    /// sa ligne dans les transferts en cours
+    pub live: i64,
 }
 impl Metered<'_> {
     fn flush(&mut self) -> bool {
@@ -106,13 +110,63 @@ impl Read for Metered<'_> {
         let k = self.f.read(&mut b[..m])?;
         pace(k);
         self.n += k as i64;
+        live_add(self.live, k as i64);
         Ok(k)
     }
 }
 impl Drop for Metered<'_> {
     fn drop(&mut self) {
         self.flush();
+        live_end(self.live);
     }
+}
+
+/// Transferts en cours, pour l'admin : en memoire seulement
+pub struct Live {
+    pub user: i64,
+    pub up: bool,
+    pub done: i64,
+    pub size: i64,
+    pub bps: i64,
+    at: Instant,
+    from: (Instant, i64),
+}
+static LIVE: Mutex<Option<HashMap<i64, Live>>> = Mutex::new(None);
+pub fn live_set(id: i64, user: i64, up: bool, done: i64, size: i64) {
+    let mut g = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+    let t = Instant::now();
+    let l = g.get_or_insert_with(HashMap::new).entry(id).or_insert(Live { user, up, done, size, bps: 0, at: t, from: (t, done) });
+    if l.done > done {
+        l.from = (t, done);
+    }
+    (l.user, l.up, l.done, l.size, l.at) = (user, up, done, size, t);
+}
+pub fn live_add(id: i64, n: i64) {
+    let mut g = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(l) = g.as_mut().and_then(|m| m.get_mut(&id)) {
+        l.done += n;
+        l.at = Instant::now();
+        let s = l.from.0.elapsed().as_secs_f64();
+        if s >= 2.0 {
+            l.bps = ((l.done - l.from.1) as f64 / s) as i64;
+            l.from = (l.at, l.done);
+        }
+    }
+}
+pub fn live_end(id: i64) {
+    if let Some(m) = LIVE.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+        m.remove(&id);
+    }
+}
+/// (transfert, joueur, envoi ?, fait, taille, octets par seconde)
+pub fn live_list() -> Vec<(i64, i64, bool, i64, i64, i64)> {
+    let mut g = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+    let m = g.get_or_insert_with(HashMap::new);
+    // entre deux morceaux d'un envoi, rien ne passe : la ligne reste un moment
+    m.retain(|_, l| l.at.elapsed() < Duration::from_secs(30));
+    let mut o: Vec<_> = m.iter().map(|(k, l)| (*k, l.user, l.up, l.done.min(l.size), l.size, l.bps)).collect();
+    o.sort_by_key(|x| x.0);
+    o
 }
 
 /// Requetes en cours, par cle (adresse, ou joueur en attente). Se libere tout seul.
@@ -157,17 +211,26 @@ mod tests {
     #[test]
     fn places_par_joueur() {
         let mut s = Slots::default();
-        // un joueur ne prend que 2 places, meme avec 6 telechargements ; les autres passent devant lui
-        for i in 1..=2 { assert!(s.take(i, 7, 4).is_ok()); }
-        for i in 3..=6 { assert!(s.take(i, 7, 4).is_err()); }
-        assert!(s.take(10, 8, 4).is_ok() && s.take(11, 9, 4).is_ok());
-        assert_eq!(s.take(12, 10, 4), Err(5));
+        // un joueur ne prend que 3 places, meme avec 6 telechargements ; les autres passent devant lui
+        for i in 1..=3 { assert!(s.take(i, 7, 5).is_ok()); }
+        for i in 4..=6 { assert!(s.take(i, 7, 5).is_err()); }
+        assert!(s.take(10, 8, 5).is_ok() && s.take(11, 9, 5).is_ok());
+        assert_eq!(s.take(12, 10, 5), Err(4));
         s.release(10);
-        assert!(s.take(3, 7, 4).is_err(), "toujours limite");
-        assert!(s.take(12, 10, 4).is_ok(), "le suivant qui a le droit passe");
+        assert!(s.take(4, 7, 5).is_err(), "toujours limite");
+        assert!(s.take(12, 10, 5).is_ok(), "le suivant qui a le droit passe");
         // pas plus de 2 connexions sur le meme fichier
-        assert!(s.take(1, 7, 4).is_ok());
-        assert!(s.take(1, 7, 4).is_err());
+        assert!(s.take(1, 7, 5).is_ok());
+        assert!(s.take(1, 7, 5).is_err());
+    }
+    #[test]
+    fn debit_respecte() {
+        // 3 Mo a 120 Mbit/s : 0,2 s, avec tres peu de perte
+        RATE.store(120, Relaxed);
+        let t = Instant::now();
+        for _ in 0..(3 << 20) / 8192 { pace(8192); }
+        let s = t.elapsed().as_secs_f64();
+        assert!(s > 0.14 && s < 0.4, "{s}");
     }
     #[test]
     fn connexions_par_adresse() {

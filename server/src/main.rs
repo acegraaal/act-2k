@@ -60,7 +60,7 @@ impl Limiter {
 }
 
 /// Envois et telechargements simultanes par defaut ; les suivants attendent leur tour.
-const TX_SLOTS: i64 = 4;
+const TX_SLOTS: i64 = 6;
 #[derive(Default)]
 struct Slots {
     /// transfert -> (derniere activite, requetes en cours, joueur)
@@ -69,7 +69,7 @@ struct Slots {
     waiting: Vec<(i64, Instant, i64)>,
 }
 /// Places qu'un meme joueur peut prendre en meme temps
-const SLOTS_USER: usize = 2;
+const SLOTS_USER: usize = 3;
 impl Slots {
     fn clean(&mut self) {
         self.active.retain(|_, (t, busy, _)| *busy > 0 || t.elapsed() < Duration::from_secs(25));
@@ -525,6 +525,7 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
     out["drive"] = json!(lv);
     out["features"]["drive_note"] = json!(true);
     out["features"]["drive_tips"] = json!(true);
+    out["features"]["drive_presets"] = json!(true);
     out["features"]["drive"] = json!(admin == 1 || (lv == 2 && setting(c, "drive_on", 1) == 1));
     if admin == 1 {
         out["boss"] = json!(is_boss(c, id)?);
@@ -1271,6 +1272,37 @@ fn storage(app: &App, c: &Connection) -> Value {
         ""
     };
     json!({"free": free, "total": total, "used": used, "quota": quota, "min_free": min_free, "enabled": enabled, "available": reason.is_empty(), "reason": reason})
+}
+/// Ce qui passe en ce moment par le serveur, et ce qui attend son tour : voitures envoyees a un ami et mods des groupes
+fn live_json(app: &App, c: &Connection) -> (Vec<Value>, Vec<Value>) {
+    let info = |slot: i64, user: i64| -> Value {
+        let mut o = json!({"id": slot.to_string(), "user": user_name(c, user).unwrap_or_default()});
+        let got: rusqlite::Result<(String, String, String)> = if slot < 0 {
+            c.query_row("SELECT d.name,d.kind,g.name FROM drive d JOIN groups g ON g.id=d.grp WHERE d.id=?1", [drive::slot_id(slot)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        } else {
+            c.query_row("SELECT t.car_name,'car',COALESCE(u.name,'') FROM transfers t LEFT JOIN users u ON u.id=CASE WHEN t.sender=?2 THEN t.recipient ELSE t.sender END WHERE t.id=?1", [slot, user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        };
+        if let Ok((name, kind, with)) = got {
+            o["name"] = json!(name);
+            o["kind"] = json!(kind);
+            o[if slot < 0 { "group" } else { "with" }] = json!(with);
+        }
+        o
+    };
+    let live: Vec<Value> = net::live_list().into_iter().map(|(id, user, up, done, size, bps)| {
+        let mut o = info(id, user);
+        o["up"] = json!(up);
+        o["done"] = json!(done);
+        o["size"] = json!(size);
+        o["bps"] = json!(bps);
+        o
+    }).collect();
+    let wait: Vec<(i64, i64)> = {
+        let mut s = app.slots.lock().unwrap_or_else(|p| p.into_inner());
+        s.clean();
+        s.waiting.iter().map(|w| (w.0, w.2)).collect()
+    };
+    (live, wait.into_iter().map(|(id, u)| info(id, u)).collect())
 }
 fn transfer_json(c: &Connection, me: i64, row: (i64, i64, i64, String, String, i64, String, String, i64, i64), app: &App) -> R<Value> {
     let (id, snd, rcp, car_id, car_name, size, sha, status, created, expires) = row;
@@ -2136,7 +2168,8 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             for r in rows {
                 out.push(transfer_json(c, me, r, app)?);
             }
-            Ok(json!({"transfers": out}))
+            let (live, queue) = live_json(app, c);
+            Ok(json!({"transfers": out, "live": live, "queue": queue}))
         }
         "/v1/admin/transfer/delete" => {
             let id = b.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -2454,6 +2487,7 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
         if offset != have {
             return fail(req, 409, &format!("position attendue : {have}"));
         }
+        net::live_set(id, me, true, have, r.5);
         let mut buf = Vec::new();
         let n = req.as_reader().take(CHUNK_MAX as u64 + 1).read_to_end(&mut buf).unwrap_or(usize::MAX);
         if n > CHUNK_MAX || have + n as i64 > r.5 {
@@ -2468,6 +2502,10 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
             let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
             let _ = c.execute("UPDATE transfers SET updated=?2 WHERE id=?1", params![id, now()]);
             net::add(&c, me, 0, n as i64);
+        }
+        net::live_add(id, n as i64);
+        if have + n as i64 >= r.5 {
+            net::live_end(id);
         }
         let _ = req.respond(json_resp(200, json!({"offset": have + n as i64})));
         // le destinataire suit la progression (tous les 5 %)
@@ -2485,7 +2523,8 @@ fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>
             return fail(req, 500, "lecture impossible");
         }
         let len = (have - off) as usize;
-        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0 }, Some(len), None);
+        net::live_set(id, me, false, off, have);
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0, live: id }, Some(len), None);
         resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
         if req.respond(resp).is_ok() {
             app.slots.lock().unwrap_or_else(|p| p.into_inner()).sent(id);

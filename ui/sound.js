@@ -36,7 +36,7 @@ async function soundDrop(files) {
 }
 /* quelles voitures ressemblent à ce son ? Le modèle compte (i20, fiesta, 208), puis la marque ; « rally », « r5 » ou l'année ne suffisent pas */
 const SW_ALIAS = { vw: "volkswagen", merc: "mercedes", chevy: "chevrolet", lambo: "lamborghini", hyundaï: "hyundai", citroën: "citroen", mitsu: "mitsubishi", rallye: "rally", rally1: "rally", rally2: "rally", rally3: "rally", rally4: "rally", rally5: "rally" };
-const SW_WEAK = /^(rally|r[1-5]|rgt|wrc|cup|gt|gt[1-4]|gte|gtc|s[1-3]|s1600|s2000|n[1-5]|kit|kitcar|car|maxi|evo|sport|track|street|race|racing|drift|dtm|tcr|stage|tuned|tune|turbo|mk\d+|ph\d|v\d+|i\d|(19|20)\d\d|sound|sounds|son|sons|sfx|mod|mods|pack|new|the|by|and|of|for|ks|ac|assetto|corsa|edition|spec|public|final|real|hd|fmod|bank|zip)$/;
+const SW_WEAK = /^(rally|gti|gtd|rs|amg|r[1-5]|rgt|wrc|cup|gt|gt[1-4]|gte|gtc|s[1-3]|s1600|s2000|n[1-5]|kit|kitcar|car|maxi|evo|sport|track|street|race|racing|drift|dtm|tcr|stage|tuned|tune|turbo|mk\d+|ph\d|v\d+|i\d|(19|20)\d\d|sound|sounds|son|sons|sfx|mod|mods|pack|new|the|by|and|of|for|ks|ac|assetto|corsa|edition|spec|public|final|real|hd|fmod|bank|zip)$/;
 const sWords = t => [...new Set(low(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(rally|mk|stage|group) (\d)\b/g, "$1$2").split(/[^a-z0-9]+/).filter(w => w.length > 1).map(w => SW_ALIAS[w] || w))];
 let sBrand = null, sBrandN = -1;
 const sBrands = () => { if (sBrandN !== S.cars.length) { sBrandN = S.cars.length; sBrand = new Set(S.cars.flatMap(c => sWords(c.brand || ""))); } return sBrand; };
@@ -52,12 +52,12 @@ function soundFit(name, from, car) {
   return { lv: model && !other ? 2 : brand ? 1 : 0, n: model * 10 + brand * 3 + weak };
 }
 /* voitures à proposer pour un son : celles du même modèle, à défaut celles de la marque, puis toutes */
-function soundCars(name, from, cars, tips, by) {
+function soundCars(name, from, cars, tips, by, best3) {
   const T = new Set((tips || []).map(t => low(t.id))), said = cars.filter(c => T.has(low(c.id))), R = cars.filter(c => !T.has(low(c.id))).map(c => ({ c, f: soundFit(name, from, c) })), top = R.some(r => r.f.lv > 1) ? 2 : 1, fav = r => isFav(r.c.id) ? 1 : 0;
   const best = R.filter(r => r.f.lv >= top).sort((a, b) => b.f.lv - a.f.lv || b.f.n - a.f.n || fav(b) - fav(a) || a.c.name.localeCompare(b.c.name)), on = new Set(best.map(r => r.c.id));
   const rest = R.filter(r => !on.has(r.c.id)).sort((a, b) => fav(b) - fav(a) || a.c.name.localeCompare(b.c.name));
   const row = g => r => ({ v: r.c, l: r.c.name, k: r.c.id + " " + (r.c.brand || ""), car: r.c.id, g });
-  return [...said.map(c => row(by ? `Conseillées par ${by}` : "Conseillées par l'auteur")({ c })), ...best.map(row(top > 1 ? "Conseillées pour ce son" : "De la même marque")), ...rest.map(row(best.length || said.length ? "Toutes les autres" : ""))];
+  return [...said.map(c => row(by ? `Conseillées par ${by}` : "Conseillées par l'auteur")({ c })), ...best.map(row(top > 1 ? best3 || "Conseillées pour ce son" : "De la même marque")), ...rest.map(row(best.length || said.length ? "Toutes les autres" : ""))];
 }
 function pickList(title, rows, search) {
   return new Promise(res => {

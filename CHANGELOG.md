@@ -4,6 +4,15 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.24]
+! Mise à jour obligatoire
++ Mods d'un groupe : tu peux partager un preset, comme une voiture ou un son. Tu dis pour quelle voiture il est prévu, ou tu laisses chacun choisir.
++ Voiture déjà dans le groupe : « Ajouter un preset… » dans ses actions, sans renvoyer la voiture. Sa carte montre les presets faits pour elle.
++ « Mettre sur une voiture… » télécharge le preset, ouvre la voiture et montre ce qui va changer. Rien ne s'applique tout seul.
++ Envois et téléchargements des mods plus rapides, et jusqu'à 3 en même temps par joueur.
++ Ton serveur : l'app prévient quand il a plus de voitures que la map n'a de places de départ, et lesquelles seront mal placées.
+- Envoyer un preset ou une voiture : ton son n'est plus joint d'office. Il part seulement si tu coches la case.
+
 ## [2.11.23]
 ! Mise à jour obligatoire
 + Mettre un son sur une voiture : l'app te conseille d'abord les voitures du même modèle, ou de la même marque. Les autres sont en dessous.

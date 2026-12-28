@@ -315,11 +315,15 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             let item = s(b, "item").to_string();
             let ok = !item.is_empty() && item.len() < 120 && !item.starts_with('.') && item.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '\'' | '(' | ')' | '+' | '&'));
             let (size, sha) = (b.get("size").and_then(|v| v.as_i64()).unwrap_or(0), s(b, "sha").to_lowercase());
-            if !ok || !["car", "track", "sound"].contains(&kind) || !valid_sha(&sha) || size <= 0 {
+            if !ok || !["car", "track", "sound", "preset"].contains(&kind) || !valid_sha(&sha) || size <= 0 {
                 return bad(400, "mod invalide");
             }
             if size > MAX_FILE {
                 return bad(413, "mod trop lourd (2 Go maximum une fois compressé)");
+            }
+            // un preset ne contient que des reglages : quelques centaines de Ko au plus
+            if kind == "preset" && size > 4 << 20 {
+                return bad(413, "preset trop lourd");
             }
             let mut name = clean_text(s(b, "name"), 120);
             if name.is_empty() {
@@ -327,7 +331,7 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             }
             // fiche : quelques textes courts, rien d'autre
             let mut info = json!({});
-            for k in ["brand", "author", "year", "version", "place", "length", "preset"] {
+            for k in ["brand", "author", "year", "version", "place", "length", "preset", "car"] {
                 let v = clean_text(s(&b["info"], k), 60);
                 if !v.is_empty() {
                     info[k] = json!(v);
@@ -499,17 +503,17 @@ pub fn route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<Val
             c.execute("UPDATE drive SET note=?2 WHERE id=?1", params![id, clean_text(s(b, "note"), NOTE_MAX)]).map_err(db_err)?;
             Ok(json!({"ok": true}))
         }
-        // voitures qui vont avec ce son, d'apres celui qui l'a mis
+        // voitures qui vont avec ce son ou ce preset, d'apres celui qui l'a mis
         "/v1/drive/tips" => {
             let r = row(c, id)?;
             need(c, me, 2)?;
             member(c, r.0, me)?;
             let kind: String = c.query_row("SELECT kind FROM drive WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)?;
-            if kind != "sound" {
-                return bad(400, "les conseils ne concernent que les sons");
+            if !matches!(kind.as_str(), "sound" | "preset") {
+                return bad(400, "les conseils ne concernent que les sons et les presets");
             }
             if r.1 != Some(me) && (r.4 != "ready" || author(c, id)? != Some(me) && group_owner(c, r.0)? != me && !is_admin(c, me)?) {
-                return bad(403, "seul celui qui a ajouté ce son peut conseiller des voitures");
+                return bad(403, "seul celui qui l'a ajouté peut conseiller des voitures");
             }
             let mut l: Vec<Value> = vec![];
             for x in b.get("cars").and_then(|v| v.as_array()).into_iter().flatten().take(40) {
@@ -676,6 +680,10 @@ pub fn finish(app: &App, token: Option<&str>, b: &Value) -> R<Value> {
 fn slot(id: i64, me: i64) -> i64 {
     -(id.wrapping_mul(1_000_000).wrapping_add(me))
 }
+/// Le mod derriere ce numero
+pub fn slot_id(slot: i64) -> i64 {
+    -slot / 1_000_000
+}
 /// Morceaux envoyes (reprise possible) et telechargement a partir d'une position.
 pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&str>) {
     let url = req.url().to_string();
@@ -731,6 +739,7 @@ pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&
         if offset != have {
             return fail(req, 409, &format!("position attendue : {have}"));
         }
+        net::live_set(sl, me, true, have, r.2);
         let mut buf = Vec::new();
         let n = req.as_reader().take(CHUNK_MAX as u64 + 1).read_to_end(&mut buf).unwrap_or(usize::MAX);
         if n > CHUNK_MAX || have + n as i64 > r.2 {
@@ -747,6 +756,10 @@ pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&
             let _ = c.execute("UPDATE drive SET updated=?2 WHERE id=?1", [id, now()]);
             net::add(&c, me, 0, n as i64);
         }
+        net::live_add(sl, n as i64);
+        if have + n as i64 >= r.2 {
+            net::live_end(sl);
+        }
         let _ = req.respond(json_resp(200, json!({"offset": have + n as i64})));
     } else {
         if *req.method() != Method::Get || have != r.2 {
@@ -760,7 +773,8 @@ pub fn binary(app: &App, mut req: Request, ip: &str, path: &str, token: Option<&
         if fh.seek(SeekFrom::Start(off as u64)).is_err() {
             return fail(req, 500, "lecture impossible");
         }
-        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0 }, Some((have - off) as usize), None);
+        net::live_set(sl, me, false, off, have);
+        let mut resp = Response::new(tiny_http::StatusCode(200), vec![Header::from_bytes("Content-Type", "application/zip").unwrap(), Header::from_bytes("Cache-Control", "no-store").unwrap()], net::Metered { f: fh, app, user: me, n: 0, live: sl }, Some((have - off) as usize), None);
         resp.add_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap());
         if req.respond(resp).is_ok() {
             app.slots.lock().unwrap_or_else(|p| p.into_inner()).sent(sl);

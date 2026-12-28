@@ -380,7 +380,8 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
                 (g("kind"), g("id"), g("pic"), g("zip"), t["share"].as_bool() != Some(false), t["here"].as_bool() == Some(true), t["note"].as_str().map(String::from))
             }).collect();
-            let tips: std::collections::HashMap<String, Value> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().filter(|t| t["kind"] == "sound").filter_map(|t| Some((t["id"].as_str()?.to_string(), t["tips"].clone()))).collect();
+            let tips: std::collections::HashMap<String, Value> = b.get("items").and_then(|v| v.as_array()).into_iter().flatten().filter(|t| t["kind"] == "sound" || t["kind"] == "preset").filter_map(|t| Some((t["id"].as_str()?.to_string(), t["tips"].clone()))).collect();
+            let mut alone = std::collections::HashMap::new();
             let (root, ac, cars, joined) = {
                 let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
                 // presets choisis pour partir avec leur voiture
@@ -390,6 +391,11 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                         j.insert(id.to_string(), api::preset_to_join(&s.store, p, id).map_err(E)?);
                     }
                 }
+                for t in b.get("items").and_then(|v| v.as_array()).into_iter().flatten().filter(|t| t["kind"] == "preset") {
+                    if let (Some(k), Some(n)) = (t["id"].as_str(), t["preset"].as_str()) {
+                        alone.insert(k.to_string(), api::preset_alone(&s.store, n, k).map_err(E)?);
+                    }
+                }
                 (s.store.root.clone(), s.ac_path.clone(), s.drive_cars(), j)
             };
             let maps = if want.iter().any(|w| w.0 == "track" && w.3.is_empty()) { friends::tracks(&ac) } else { vec![] };
@@ -397,6 +403,11 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 if !zip.is_empty() {
                     let m = modzip::take(&zip, &kind, &id)?;
                     return Some(friends::DriveItem { kind, id, name: m.name, dir: m.dir, fp: m.fp, info: m.info, pic, tmp: true, share, here: here || !share, preset: None, note, tips: Value::Null });
+                }
+                if kind == "preset" {
+                    let (name, info, raw) = alone.remove(&id)?;
+                    let tip = tips.get(&id).cloned().unwrap_or(Value::Null);
+                    return Some(friends::DriveItem { name, fp: id.clone(), info, kind, id, dir: Default::default(), pic, tmp: false, share: true, here: false, preset: Some(raw), note, tips: tip });
                 }
                 if kind == "sound" {
                     let (name, from, dir) = sound::shared(&root, &id)?;
