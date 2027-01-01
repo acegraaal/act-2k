@@ -796,8 +796,6 @@ body{padding-left:var(--rail)}
 main{height:calc(100% - var(--nh,0px));grid-template-columns:292px 1fr}
 .brand{margin:0 0 8px;padding:6px;font-size:0;gap:0;position:relative}
 .brand img{width:34px;height:34px}
-.brand .hat{position:absolute;left:21px;top:-5px;width:25px;height:21px;transform:rotate(18deg);display:none}
-body.xmas .brand .hat{display:block}
 .rb{width:64px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;background:none;border:0;border-radius:11px;color:var(--muted);font-size:10.5px;font-weight:550;cursor:pointer;position:relative;transition:background .15s,color .15s}
 .rb svg{width:19px;height:19px;flex:none}
 .rb:hover{background:var(--hover);color:var(--text)}
@@ -864,6 +862,7 @@ aside{background:var(--bar)}
 .ltabs button{border-color:transparent;border-radius:9px}.ltabs button.on{background:var(--panel3);color:var(--text)}
 .mtools .icobtn{border-color:transparent}.mtools .icobtn.adm .ic{color:var(--muted);font-weight:700}
 .nbar{background:var(--panel2)}
+.pch{display:grid;gap:6px;margin:0 0 14px}.pch h5{margin:0 0 2px;font-size:13px;font-weight:600}.pcr{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;background:var(--inset);border:1px solid transparent;cursor:pointer}.pcr:hover{background:var(--hover)}.pcr.on{border-color:var(--accent)}.pcr>input[type=radio]{accent-color:var(--accent);flex:none;margin:0}.pcr>span{flex:1;min-width:0}.pcr b{display:block;font-weight:550}.pcr small{display:block;color:var(--muted);font-size:11.5px}.pcr select,.pcr input[type=text]{flex:0 1 290px;min-width:0;width:290px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none}.pcr input[type=text]:focus{border-color:var(--accent)}
 #notifs{top:16px}
 .md{border-color:var(--line);border-radius:16px}.md .ma{background:none}
 .pulse,.gear{animation:none}
@@ -953,8 +952,14 @@ input[type=range]{height:20px;margin:2px 0;border-radius:0;background:linear-gra
 .rs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rs select{background:var(--panel3);border:0;border-radius:9px;padding:8px 12px;outline:none;max-width:300px}
 .run .dl.good{color:var(--ok)}.run .dl.bad{color:var(--warn-t)}
 /* le curseur prend toute la largeur, quelle que soit la taille de la fenêtre */
-.atl .f{grid-template-columns:minmax(0,1fr) 88px 40px 74px;gap:4px 8px}.atl .f>input,.atl .f>.swc{grid-column:2}.atl .f>.u{grid-column:3}.atl .f>.o{grid-column:4}.atl .f .lim input{grid-column:1/-1;grid-row:2;margin:-3px 0 -5px}.atl .f .lsc{grid-column:1/-1;grid-row:3;margin-top:0}.atl .f .lim:not(.spl) .limt{left:var(--c,50%);transform:translateX(-50%);max-width:var(--mw,70%)}
+.atl .f{grid-template-columns:minmax(0,1fr) 92px 48px 90px;gap:4px 8px}.atl .f>input,.atl .f>.swc{grid-column:2}.atl .f>.u{grid-column:3}.atl .f>.o{grid-column:4}.atl .f .lim input{grid-column:1/-1;grid-row:2;margin:-3px 0 -5px}.atl .f .lsc{grid-column:1/-1;grid-row:3;margin-top:0}.atl .f .lim:not(.spl) .limt{left:var(--c,50%);transform:translateX(-50%);max-width:var(--mw,70%)}
 .f>input[hidden]{display:none}
+/* ▲ ▼ colles au chiffre */
+.f>input[type=text]{padding-left:28px}
+.stp{grid-column:3;grid-row:1;justify-self:start;align-self:stretch;z-index:1;display:grid;grid-template-rows:1fr 1fr;width:24px;margin:1px 0 1px 1px;border-right:1px solid var(--line);overflow:hidden;border-radius:6px 0 0 6px}
+.stp button{border:0;background:none;color:var(--muted);font-size:8px;line-height:1;padding:0;cursor:pointer;display:grid;place-items:center;touch-action:none;user-select:none}.stp button:hover{background:var(--hover);color:var(--text)}.stp button:active{background:var(--accent);color:var(--on-accent)}
+.f .u{white-space:nowrap}.f .u[title]:not([title=""]){cursor:help}.f .u small{display:block;font-size:10.5px;line-height:12px;color:var(--muted);white-space:nowrap}.f .u small:empty{display:none}
+.atl .f>.stp,.s3p .f>.stp{grid-column:2}
 .f>.o em{font-style:normal;margin-left:7px;color:var(--accent-t);font-weight:600}
 .fp{border-top:1px solid var(--line2);padding:9px 0 5px}.card .body>.fp:first-child{border-top:0}.fp:not(:has(>.f:not([style*="none"]))){display:none}.fph{display:flex;align-items:center;gap:7px;color:var(--text);font-weight:550;margin-bottom:1px}.fp .f{border:0;padding:4px 0}.fp .f label{color:var(--muted)}
 .f .spl{display:block;grid-column:1/-1;grid-row:2;margin:2px 0 8px}.spb{position:relative;height:34px;border-radius:9px;background:var(--panel3);overflow:hidden}
@@ -1029,7 +1034,7 @@ body.paddock #sideBtn{visibility:hidden}
 </head>
 <body>
 <header>
-  <div class="brand" id="homeBtn" title="AC Car Tuner"><img src="/icon.png" alt="AC Car Tuner"><svg class="hat" viewBox="0 0 50 42" aria-hidden="true"><path d="M6 32C8 14 20 3 34 6c7 2 10 8 11 15-5-4-8-5-10-4 3 5 5 10 5 15z" fill="#b8454d"/><rect x="2" y="29" width="41" height="10" rx="5" fill="#f3f5f8"/><circle cx="45" cy="22" r="5" fill="#f3f5f8"/></svg></div>
+  <div class="brand" id="homeBtn" title="AC Car Tuner"><img src="/icon.png" alt="AC Car Tuner"></div>
   <button class="rb" id="homeBtn2" title="Toutes tes voitures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20V9l9-5 9 5v11"/><path d="M7 20v-7h10v7M7 16.5h10"/></svg>Voitures</button>
   <button class="rb fbtn" id="friendsBtn" title="Tes potes : comparer vos voitures, discuter, partager"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Social<span class="nb" style="display:none"></span></button>
   <button class="rb fbtn" id="modsBtn" title="Les mods de tes groupes" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Mods<span class="dvn" hidden></span></button>
@@ -1084,9 +1089,10 @@ async function api(name, body = {}) {
 }
 function toast(msg, err) {
   if (err) noteErr(msg);
-  const t = h("div", { class: "toast" + (err ? " err" : "") }, msg);
-  $("#toasts").append(t);
-  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 260); }, err ? 6500 : 3800);
+  const bye = () => { t.classList.add("out"); setTimeout(() => t.remove(), 260); }, t = h("div", { class: "toast" + (err ? " err" : ""), title: "Cliquer pour fermer", onclick: bye }, msg), box = $("#toasts");
+  for (const o of box.children) if (o.textContent === t.textContent) o.remove();
+  while (box.children.length >= 4) box.firstChild.remove();
+  box.append(t); setTimeout(bye, err ? 6500 : 3800);
 }
 function modal({ title, body, actions, wide, scroll }) {
   return new Promise(res => {
@@ -1463,7 +1469,7 @@ function stepFor(v) { const x = Math.abs(v) || 1; return Math.max(Math.pow(10, M
 function decimals(step) { return Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)); }
 
 /* carrossage : la plage reglable dans le jeu (setup.ini) suit le carrossage de base, gauche = droite */
-const fieldInputs = new Map();
+const fieldInputs = new Map(), camAuto = new Map();
 const CAMBER_PAIR = { CAMBER_LF: "CAMBER_RF", CAMBER_LR: "CAMBER_RR" };
 function setupFile() { return (S.cur.files || []).find(n => n.toLowerCase() === "setup.ini"); }
 function setField(file, sec, key, v) {
@@ -1481,9 +1487,12 @@ function camberLinks(f, v) {
   }
   if (key !== "STATIC_CAMBER") return;
   const x = numOf(v); if (x === null) return;
+  // retour à l'origine : la plage du menu élargie pour ce carrossage redevient celle du mod
+  const undo = ["MIN", "MAX"].map(k => [sec === "FRONT" ? "CAMBER_LF" : "CAMBER_LR", k]);
+  if (sameVal(v, f.base)) { for (const [s, k] of undo) { const a = camAuto.get(key3(S.cur.id, s, k)); if (a !== undefined && sameVal(getIni(sf, s, k) ?? "", a)) { setField(sf, s, k, baseOf.get(key3(sf, s, k)) ?? ""); delIni(sf, CAMBER_PAIR[s], k); } camAuto.delete(key3(S.cur.id, s, k)); } return; }
   const left = sec === "FRONT" ? "CAMBER_LF" : "CAMBER_LR";
   const mn = numOf(curField(sf, left, "MIN")), mx = numOf(curField(sf, left, "MAX"));
-  const put = (k, val) => { const s = String(Math.round(val * 10) / 10); setField(sf, left, k, s); camberLinks({ file: sf, sec: left, key: k, base: baseOf.get(key3(sf, left, k)) }, s); };
+  const put = (k, val) => { const s = String(Math.round(val * 10) / 10); camAuto.set(key3(S.cur.id, left, k), s); setField(sf, left, k, s); camberLinks({ file: sf, sec: left, key: k, base: baseOf.get(key3(sf, left, k)) }, s); };
   if (mn !== null && x < mn) put("MIN", Math.floor(x * 10) / 10);
   if (mx !== null && x > mx) put("MAX", Math.ceil(x * 10) / 10);
 }
@@ -1610,22 +1619,41 @@ function menuCard() {
   load();
   return h("div", { class: "card", id: "menuCard" }, h("h3", null, "Menu de réglages du jeu", helpIcon("Dans le jeu, au stand, chaque réglage a un minimum et un maximum choisis par l'auteur du mod. Certains vont beaucoup trop loin et rendent la voiture inconduisible.\n« Adapter à la voiture » resserre ce qui dépasse, à partir des vraies valeurs de cette voiture.\nConseil : ensuite, dans le jeu, repars du réglage par défaut. Un ancien réglage enregistré peut être décalé."), secBtn("menu")), box);
 }
-const unitK = f => f.unit === "ratio" ? 100 : f.unit === "m" ? 1000 : 1, unitOf = f => f.unit === "ratio" ? "%" : f.unit === "m" ? "mm" : f.unit;
+/* unité du fichier du jeu -> chiffre court et unité affichée (même table dans core.rs : unit_show) */
+const UNITS = { ratio: [100, "%"], m: [1000, "mm"], "N/m": [1e-3, "N/mm"], "N/m²": [1e-5, "N/mm/cm"], "Ns/m": [1e-3, "kN·s/m"], "Nm/k": [1e-3, "kNm"] };
+const unitK = f => UNITS[f.unit]?.[0] || 1, unitOf = f => UNITS[f.unit]?.[1] || f.unit;
+const UNIT_HELP = { "N/mm": "Force en newtons pour écraser de 1 mm.\n10 N, c'est environ 1 kg posé dessus.", "N/mm/cm": "Ce que le ressort gagne en dureté à chaque centimètre écrasé.", "kN·s/m": "Force de freinage de l'amortisseur : 1 kN (environ 100 kg) quand il bouge à 1 mètre par seconde.", kNm: "Couple qui retient la caisse. 1 kNm = 1000 Nm.", Nm: "Couple : une force de 1 newton au bout d'un levier de 1 mètre.", "kg·m²": "Plus le chiffre est petit, plus le moteur prend ses tours vite.", ":1": "Nombre de tours d'un côté pour 1 tour de l'autre.", g: "1 g = le pneu tient une force égale au poids de la voiture.", psi: "Pression. 14,5 psi = 1 bar.", bar: "Pression. 1 bar = 14,5 psi.", "tr/min": "Tours du moteur par minute.", ms: "Millièmes de seconde. 1000 ms = 1 seconde.", "°": "Degrés.", Hz: "Nombre de fois par seconde." };
+/* la même valeur, dite autrement */
+const unitAlso = (f, v) => v === null ? "" : f.unit === "psi" ? showNum(+(v / 14.5038).toFixed(2)) + " bar" : f.key?.toUpperCase() === "STEER_LOCK" ? showNum(Math.round(v * 2)) + "° en tout" : "";
+const tidy = x => +x.toPrecision(7);
+/* un clic sur ▲ ou ▼ : environ 1 % de la valeur d'origine, arrondi à 1, 2 ou 5 */
+function fineStep(f, base) {
+  if (f.unit === "ratio" || f.unit === "%") return .5;
+  const x = Math.abs(base) || (f.lim ? (f.lim[3] - f.lim[0]) * unitK(f) : { Nm: 500, kNm: 100, "tr/min": 5000, "N/mm": 100, "N/mm/cm": 100, kg: 100, "°": 1, mm: 100, L: 50 }[unitOf(f)]) || 1; if (f.unit === "°" && x < 20) return .1; if (f.unit === "m") return x < 5 ? .1 : 1;
+  const r = x / 100, p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return tidy((m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p);
+}
+/* ▲ ▼ à côté d'un chiffre ; garder appuyé pour aller plus vite, Maj = ×10 */
+function stepper(go, label) {
+  let t = 0; const stop = () => { clearTimeout(t); t = 0; };
+  const b = (d, c, w) => h("button", { type: "button", tabindex: "-1", "aria-label": `${w} : ${label}`, title: w + " (garde appuyé, ou Maj pour ×10)", onpointerdown: e => { if (e.button) return; e.preventDefault(); stop(); const n = e.shiftKey ? 10 : 1, el = e.currentTarget, run = w => { if (!el.isConnected) return stop(); go(d * n); t = setTimeout(run, w, Math.max(45, w * .9)); }; go(d * n); t = setTimeout(run, 380, 110); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop, onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(d); } } }, c);
+  addEventListener("blur", stop, { once: true }); return h("span", { class: "stp" }, b(1, "▲", "Augmenter"), b(-1, "▼", "Baisser"));
+}
 function fieldRow(f) {
   const row = h("div", { class: "f" }), inp = h("input", { type: "text", value: getIni(f.file, f.sec, f.key) ?? f.base, spellcheck: "false", inputmode: "decimal" });
   fieldInputs.set(key3(f.file, f.sec.toUpperCase(), f.key.toUpperCase()), inp);
   // une part (0,62) se lit en %, une longueur (0,315 m) en mm ; le fichier du jeu garde son ecriture
-  const pct = f.unit === "ratio", mm = f.unit === "m", K = unitK(f), ed = K !== 1, share = SHARES.includes(f.key.toUpperCase()), un = unitOf(f), vis = ed ? h("input", { type: "text", spellcheck: "false", inputmode: "decimal", "aria-label": f.label + " en " + un }) : null, P = v => showNum(+(v * K).toFixed(ed ? 2 : 4));
-  const orig = h("button", { class: "o", title: "Revenir à la valeur d'origine" });
+  const pct = f.unit === "ratio", K = unitK(f), ed = K !== 1, share = SHARES.includes(f.key.toUpperCase()), un = unitOf(f), vis = ed ? h("input", { type: "text", spellcheck: "false", inputmode: "decimal", "aria-label": f.label + " en " + un }) : null, P = v => showNum(+(v * K).toFixed(4));
+  const orig = h("button", { class: "o", title: "Revenir à la valeur d'origine" }), also = h("small");
   const bool = f.unit === "bool", lim = bool ? null : share ? splitBar(f, inp) : limitBar(f, inp, P, un);
   // un reglage oui / non : un interrupteur, la valeur du fichier reste 0 ou 1
-  const box = bool ? h("input", { type: "checkbox", "aria-label": f.label, onchange: () => { inp.value = sameVal(f.base, box.checked ? 1 : 0) ? f.base : box.checked ? "1" : "0"; inp.dispatchEvent(new Event("input")); } }) : null;
+  const box = bool ? h("input", { type: "checkbox", "aria-label": f.label, onchange: () => { inp.value = box.checked === !!nm(f.base) ? f.base : box.checked ? "1" : "0"; inp.dispatchEvent(new Event("input")); } }) : null;
   if (bool || ed) inp.hidden = true;
   const refresh = () => { const v = nm(inp.value), o = nm(f.base); row.classList.toggle("mod", !sameVal(inp.value, f.base));
-    if (vis && document.activeElement !== vis) vis.value = v === null ? inp.value : String(+(v * K).toFixed(2));
+    if (vis && document.activeElement !== vis) vis.value = v === null ? inp.value : String(+(v * K).toFixed(4));
+    also.textContent = unitAlso(f, v);
     // l'ecart avec l'origine en %, quand il veut dire quelque chose
     const d = !bool && !pct && f.unit !== "%" && f.unit !== "°" && v !== null && o > 0 && v > 0 ? Math.round((v / o - 1) * 100) : 0;
-    orig.replaceChildren(bool ? "↺ Origine" : "↺ " + (ed && o !== null ? P(o) + (pct ? " %" : "") : f.base), d ? h("em", null, (d > 0 ? "+" : "−") + Math.abs(d) + " %") : ""); lim?.draw(); if (box) box.checked = (nm(inp.value) || 0) !== 0; };
+    orig.replaceChildren(bool ? "↺ Origine" : "↺ " + (o !== null ? P(o) + (pct ? " %" : "") : f.base), d ? h("em", null, (d > 0 ? "+" : "−") + Math.abs(d) + " %") : ""); lim?.draw(); if (box) box.checked = (nm(inp.value) || 0) !== 0; };
   const commit = () => {
     const v = inp.value.trim();
     if (v === "" || sameVal(v, f.base)) delIniAny(f); else setIniAny(f, v);
@@ -1635,17 +1663,21 @@ function fieldRow(f) {
   inp.addEventListener("refresh", refresh);
   inp.addEventListener("input", commit);
   inp.addEventListener("blur", () => { if (inp.value.trim() === "") { inp.value = f.base; commit(); } });
-  vis?.addEventListener("input", () => { const v = nm(vis.value); inp.value = v === null ? "" : sameVal(+(v / K).toFixed(7), f.base) ? f.base : String(+(v / K).toFixed(7)); commit(); });
+  const back = x => tidy(x / K), put = x => { const r = back(x), o = nm(f.base); inp.value = o !== null && Math.abs(r - o) <= Math.abs(o) * 1e-6 ? f.base : String(r); };
+  vis?.addEventListener("input", () => { const v = nm(vis.value); if (v === null) inp.value = ""; else put(v); commit(); });
   vis?.addEventListener("blur", refresh);
-  vis?.addEventListener("keydown", e => { if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return; const v = nm(vis.value); if (v === null) return; e.preventDefault(); const st = mm ? Math.abs((nm(f.base) || 1) * K) < 5 ? .1 : 1 : 1; vis.value = String(+(v + (e.shiftKey ? mm ? 10 : 5 : 1) * st * (e.key === "ArrowUp" ? 1 : -1)).toFixed(2)); vis.dispatchEvent(new Event("input")); });
-  inp.addEventListener("keydown", e => {
-    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-    const v = nm(inp.value); if (v === null) return; e.preventDefault();
-    const st = stepFor(f.base !== "" && nm(f.base) ? nm(f.base) : v) * (e.shiftKey ? 10 : 1) * (e.key === "ArrowUp" ? 1 : -1);
-    const d = decimals(Math.abs(st)); inp.value = (v + st).toFixed(Math.max(d, (String(inp.value).split(".")[1] || "").length)).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""); commit();
-  });
+  // ▲ ▼ et les flèches du clavier : le même pas, sans dépasser ce que la voiture accepte
+  const bump = n => {
+    const v = nm(inp.value); if (v === null) return;
+    const st = fineStep(f, (nm(f.base) || 0) * K), x0 = v * K; let x = tidy((n > 0 ? Math.floor(x0 / st + 1e-6) : Math.ceil(x0 / st - 1e-6)) * st + n * st);
+    if (f.lim) { const [a, b] = [f.lim[0] * K, f.lim[3] * K]; x = n > 0 ? Math.min(x, Math.max(b, x0)) : Math.max(x, Math.min(a, x0)); }
+    else if (nm(f.base) >= 0 && f.unit !== "°") x = Math.max(0, x);
+    const o = nm(f.base); if (o !== null && (x0 - o * K) * (x - o * K) < 0) x = o * K; // on s'arrête sur l'origine en passant
+    put(tidy(x)); if (vis) vis.value = String(+x.toFixed(4)); commit();
+  };
+  for (const e_ of [inp, vis]) e_?.addEventListener("keydown", e => { if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return; e.preventDefault(); bump((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)); });
   orig.addEventListener("click", () => { inp.value = f.base; commit(); });
-  row.append(h("div", { class: "fcell" }, h("label", { title: `${f.file} [${f.sec}] ${f.key}` }, f.label), helpIcon(f.help, () => { const u = un ? " " + un : "", o = nm(f.base); if (bool) return [["Origine", o ? "Oui" : "Non"]]; return [["Origine", (o === null ? f.base : P(o)) + u], ...(f.lim ? [["Conseillé", `${P(f.lim[1])} à ${P(f.lim[2])}${u}`], ["Limites", `${P(f.lim[0])} à ${P(f.lim[3])}${u}`]] : [])]; })), inp, vis || "", box ? h("label", { class: "sw swc" }, box, h("span")) : "", h("span", { class: "u" }, bool ? "" : un || ""), orig);
+  row.append(h("div", { class: "fcell" }, h("label", { title: `${f.file} [${f.sec}] ${f.key}` }, f.label), helpIcon(f.help, () => { const u = un ? " " + un : "", o = nm(f.base); if (bool) return [["Origine", o ? "Oui" : "Non"]]; return [["Origine", (o === null ? f.base : P(o)) + u], ...(f.lim ? [["Conseillé", `${P(f.lim[1])} à ${P(f.lim[2])}${u}`], ["Limites", `${P(f.lim[0])} à ${P(f.lim[3])}${u}`]] : [])]; })), inp, vis || "", box ? h("label", { class: "sw swc" }, box, h("span")) : "", bool ? "" : stepper(n => bump(n), f.label), h("span", { class: "u", title: UNIT_HELP[un] || "" }, bool ? "" : un || "", also), orig);
   if (lim) row.append(lim.el);
   row.dataset.l = (f.label + " " + f.key + " " + f.sec).toLowerCase();
   refresh(); return row;
@@ -1679,7 +1711,7 @@ function levelBox(g) {
       ...(n > 1 ? A.map((x, i) => {
         const b = L.base.length === n ? L.base[i][1] : null, f = { label: `Niveau ${i + 1}`, base: String(b ?? x[1]), lim: lims, low: "il agit presque tout le temps", high: "il ne sert presque plus à rien" };
         const inp = h("input", { type: "text", value: String(x[1]), hidden: true }), vis = h("input", { type: "text", inputmode: "decimal", spellcheck: "false", "aria-label": f.label + " en %" }), bar = limitBar(f, inp, v => showNum(+(v * 100).toFixed(1)), "%"), o = h("button", { class: "o", title: "Revenir à la valeur d'origine", onclick: () => { inp.value = f.base; go(); } }, b === null ? "" : "↺ " + showNum(+(b * 100).toFixed(1)) + " %");
-        const row = h("div", { class: "f", "data-l": words }, h("div", { class: "fcell" }, h("label", null, f.label, i === 0 || i === n - 1 ? h("small", { class: "note", style: "margin-left:8px" }, (i === 0) === low ? "le plus fort" : "le plus léger") : null)), inp, vis, h("span", { class: "u" }, "%"), o, bar.el);
+        const row = h("div", { class: "f", "data-l": words }, h("div", { class: "fcell" }, h("label", null, f.label, i === 0 || i === n - 1 ? h("small", { class: "note", style: "margin-left:8px" }, (i === 0) === low ? "le plus fort" : "le plus léger") : null)), inp, vis, stepper(d => { const v = nm(inp.value); if (v === null) return; inp.value = String(r3(Math.max(.005, Math.min(1, v + d * .005)))); go(); vis.value = String(+(nm(inp.value) * 100).toFixed(1)); }, f.label), h("span", { class: "u" }, "%"), o, bar.el);
         const show = () => { const v = nm(inp.value); if (document.activeElement !== vis) vis.value = String(+(v * 100).toFixed(1)); row.classList.toggle("mod", b !== null && Math.abs(v - b) > 1e-6); bar.draw(); };
         const go = () => { const v = nm(inp.value); if (v === null || v < 0) return; const c = cur().map(y => y.slice()); c[i][1] = Math.min(1, v); put(c); show(); };
         inp.addEventListener("input", go); vis.addEventListener("input", () => { const v = nm(vis.value); if (v !== null && v >= 0 && v <= 100) { inp.value = String(r3(v / 100)); go(); } }); vis.addEventListener("blur", show);
@@ -1696,7 +1728,7 @@ function fieldRows(list) {
     const f = list[i], g = list[i + 1];
     if (g && / avant$/.test(f.label) && / arrière$/.test(g.label) && cut(f.label) === cut(g.label)) {
       const two = [[f, "Avant"], [g, "Arrière"]].map(([x, l]) => { const r = fieldRow({ ...x, label: l }); r.dataset.l += " " + x.label.toLowerCase(); r.querySelector(".q")?.remove(); return r; });
-      const u = f.unit === "bool" || !f.unit ? "" : " " + unitOf(f), n = v => showNum(+(v * unitK(f)).toFixed(unitK(f) === 1 ? 4 : 2)), line = x => [["Origine " + (x === f ? "avant" : "arrière"), nm(x.base) === null ? x.base : n(nm(x.base)) + u], ...(x.lim ? [["Conseillé " + (x === f ? "avant" : "arrière"), `${n(x.lim[1])} à ${n(x.lim[2])}${u}`]] : [])];
+      const u = f.unit === "bool" || !f.unit ? "" : " " + unitOf(f), n = v => showNum(+(v * unitK(f)).toFixed(4)), line = x => [["Origine " + (x === f ? "avant" : "arrière"), nm(x.base) === null ? x.base : n(nm(x.base)) + u], ...(x.lim ? [["Conseillé " + (x === f ? "avant" : "arrière"), `${n(x.lim[1])} à ${n(x.lim[2])}${u}`]] : [])];
       out.push(h("div", { class: "fp" }, h("div", { class: "fph" }, cut(f.label), helpIcon(f.help, () => [...line(f), ...line(g)])), ...two)); i++;
     } else out.push(fieldRow(f));
   }
@@ -1707,7 +1739,7 @@ function renderTabsDot() { drawZones(); document.querySelectorAll(".spl").forEac
 function buildTune(pane) {
   const d = S.cur;
   fieldInputs.clear();
-  const tools = h("div", { class: "tools" }, h("input", { type: "text", placeholder: "Rechercher un réglage", title: "Astuce : ↑ ↓ dans un champ ajuste la valeur, Maj = ×10", value: S.tq,
+  const tools = h("div", { class: "tools" }, h("input", { type: "text", placeholder: "Rechercher un réglage", title: "Astuce : ▲ ▼ à côté d'un chiffre, ou les flèches du clavier. Maj = ×10", value: S.tq,
     oninput: e => { S.tq = e.target.value; showZone(); } }),
     null);
   const grid = h("div", { class: "grid" }), cards = [], put = (z, e) => { if (e) { e.dataset.z = z; cards.push(e); } };
@@ -2218,9 +2250,9 @@ function buildPresets(pane) {
     const p = await pickList("Prendre un preset de quelle voiture ?", rows, true); if (p) loadPreset(p);
   }, hasOther = S.presets.some(p => !mine.includes(p) && p.mode !== "exact");
   pane.append(h("div", { class: "ppane" },
-    h("div", { class: "card" }, h("h3", null, "Presets de cette voiture", helpIcon("Un preset garde tes réglages pour les remettre plus tard ou les partager.\n• « mes réglages » se crée tout seul quand tu appliques, et suit tes derniers réglages.\n• Mettre à jour : le preset prend tes réglages actuels.\n• Version d'avant : annule la dernière mise à jour du preset. Clique encore pour revenir.\n• Charger ne touche pas au jeu tant que tu n'as pas appliqué.")),
+    h("div", { class: "card" }, h("h3", null, "Presets de cette voiture", helpIcon("Un preset garde tes réglages pour les remettre plus tard ou les partager.\n• Quand tu appliques, l'app te demande lequel mettre à jour, ou si tu veux en créer un autre.\n• Mettre à jour : le preset prend tes réglages actuels.\n• Version d'avant : annule la dernière mise à jour du preset. Clique encore pour revenir.\n• Charger ne touche pas au jeu tant que tu n'as pas appliqué.")),
       h("div", { class: "body", style: "padding:6px 14px 14px" },
-        mine.length ? mine.map(p => presetRow(p)) : h("p", { class: "note", style: "margin:8px 0" }, "Aucun pour l'instant. Règle la voiture puis applique : un preset se crée tout seul."),
+        mine.length ? mine.map(p => presetRow(p)) : h("p", { class: "note", style: "margin:8px 0" }, "Aucun pour l'instant. Règle la voiture puis applique : l'app te propose d'en créer un."),
         h("div", { class: "psave" }, h("b", null, "Enregistrer sous un nouveau nom"), n ? h("div", { class: "saveform", style: "margin:0;flex-wrap:wrap" }, nameIn, modeSel, helpIcon("• Adaptable : enregistre des pourcentages. Il marche aussi sur d'autres voitures.\n• Valeurs exactes : garde les vrais chiffres. Seulement pour cette voiture."), h("button", { class: "btn", onclick: save }, "Enregistrer")) : canWhole() ? [h("div", { class: "saveform", style: "margin:0;flex-wrap:wrap" }, nameIn, h("button", { class: "btn", onclick: save }, "Enregistrer")), h("p", { class: "note", style: "margin:6px 0 0" }, "Aucun réglage en cours : le preset garde la voiture telle qu'elle est dans ton jeu. " + (S.cars.find(c => c.id === S.cur.id).status === "data ouvert" ? "L'app crée aussi son data.acd, comme « Pack data » dans Content Manager. " : "") + "Le son n'est pas dedans : il s'envoie avec la voiture.")] : h("p", { class: "note", style: "margin:0" }, "Change d'abord un réglage.")))),
     h("div", { class: "rowtools" }, h("button", { class: "btn", onclick: importBox }, "Importer…"), hasOther ? h("button", { class: "btn", onclick: other }, "Prendre un preset d'une autre voiture…") : "", h("button", { class: "btn ghost", onclick: goPresets }, "Tous mes presets"))));
 }
@@ -2232,7 +2264,7 @@ async function backPreset(p, after) {
   } catch (e) { toast(e.message, true); }
 }
 async function renamePreset(p) {
-  const inp = h("input", { type: "text", value: p.name, maxlength: 60, "data-auto": "1" }), ok = modal({ title: "Renommer le preset", body: [h("div", { class: "fx" }, inp), p.auto ? h("p", { class: "note" }, "Ce preset ne suivra plus tes réglages. Un nouveau se créera à la prochaine application.") : null], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Renommer", kind: "primary", value: true }] });
+  const inp = h("input", { type: "text", value: p.name, maxlength: 60, "data-auto": "1" }), ok = modal({ title: "Renommer le preset", body: [h("div", { class: "fx" }, inp)], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Renommer", kind: "primary", value: true }] });
   inp.addEventListener("keydown", e => { if (e.key === "Enter") document.querySelector(".ov .ma .btn.primary")?.click(); }); inp.focus(); inp.select();
   if (!await ok || !inp.value.trim() || inp.value.trim() === p.name) return null;
   try { const r = await api("preset_rename", { name: p.name, to: inp.value.trim() }); S.presets = r.presets; for (const k in PREFS.lastPreset || {}) if (PREFS.lastPreset[k] === p.name) { PREFS.lastPreset = { ...PREFS.lastPreset, [k]: r.saved }; savePrefs(); } toast(`Renommé en « ${r.saved} »`); return r.saved; } catch (e) { toast(e.message, true); return null; }
@@ -2241,7 +2273,7 @@ function presetRow(p) {
   const own = isMineCar(p), used = curPreset()?.name === p.name, near = nearPreset(p), n = nEdits();
   return h("div", { class: "pmr", "data-p": p.name }, h("div", { style: "flex:1;min-width:0" }, h("span", null, p.name, used ? h("em", { class: "ptag on" }, "utilisé") : null, p.auto ? h("em", { class: "ptag" }, "automatique") : null),
       h("small", { class: "note" }, [near ? { 3: "Même voiture, même version", 2: "Même voiture", 1: "Voiture proche" }[near] + " : " + (p.source_name || p.source) : "", p.description, (p.count || !p.acd ? p.count + " réglage" + (p.count > 1 ? "s" : "") : "voiture telle quelle"), p.mode === "exact" ? "valeurs exactes" : "", p.created].filter(Boolean).join(" · "))),
-    h("div", { class: "pma" }, h("button", { class: "btn primary", onclick: () => loadPreset(p) }, "Charger"), own && !p.auto ? h("button", { class: "btn", disabled: !n, title: "Le preset prend tes réglages actuels. La version d'avant est gardée.", onclick: () => updatePreset(p) }, "Mettre à jour") : null,
+    h("div", { class: "pma" }, h("button", { class: "btn primary", onclick: () => loadPreset(p) }, "Charger"), own ? h("button", { class: "btn", disabled: !n, title: "Le preset prend tes réglages actuels. La version d'avant est gardée.", onclick: () => updatePreset(p) }, "Mettre à jour") : null,
       p.back ? h("button", { class: "btn", title: "Annule la dernière mise à jour de ce preset", onclick: () => backPreset(p) }, "Version d'avant") : null,
       h("button", { class: "btn ghost", onclick: () => exportBox([p.name]) }, "Envoyer"), h("button", { class: "btn ghost", onclick: async () => { if (await renamePreset(p)) renderMain(); } }, "Renommer"),
       h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer le preset", `Supprimer « ${p.name} » ? La voiture ne change pas.`, "Supprimer")) { try { S.presets = (await api("preset_delete", { name: p.name })).presets; renderMain(); } catch (e) { toast(e.message, true); } } } }, "Supprimer")));
@@ -2504,23 +2536,45 @@ async function importBox() {
 }
 
 /* ---------- actions ---------- */
+/* en appliquant, tu choisis le preset qui garde ces réglages : un existant, un nouveau, ou aucun */
+function presetChoice() {
+  const L = S.presets.filter(isMineCar).sort((a, b) => a.name.localeCompare(b.name)), cp = curPreset(); let k = cp ? "up" : "new";
+  const sel = h("select", { "aria-label": "Preset à mettre à jour", onchange: () => pick("up") }, L.map(p => h("option", { value: p.name, selected: p.name === cp?.name }, p.name)));
+  const name = h("input", { type: "text", maxlength: 60, placeholder: "Nom du preset", "aria-label": "Nom du nouveau preset", value: L.length ? "" : S.cur.name.slice(0, 42) + " - mes réglages", oninput: () => pick("new", 1), onfocus: () => pick("new", 1), onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); e.target.closest(".ov").querySelector(".ma .btn.primary").click(); } } });
+  const row = (v, t, s, x) => h("label", { class: "pcr", "data-k": v }, h("input", { type: "radio", name: "pchoice", value: v, onchange: () => pick(v) }), h("span", null, h("b", null, t), s ? h("small", null, s) : null), x || "");
+  const el = h("div", { class: "pch" }, h("h5", null, "Garder ces réglages dans"), L.length ? row("up", "Un preset existant", "Il prend ces réglages. Sa version d'avant est gardée.", sel) : null, row("new", "Un nouveau preset", "Les autres ne changent pas.", name), row("none", "Aucun preset", "La voiture est réglée, rien d'autre."));
+  function pick(v, stay) { k = v; for (const r of el.querySelectorAll(".pcr")) { const on = r.dataset.k === v; r.classList.toggle("on", on); r.querySelector("input[type=radio]").checked = on; } if (v === "new" && !stay) name.focus(); }
+  pick(k, 1);
+  const free = () => { const has = n => S.presets.some(p => p.name.toLowerCase() === n.toLowerCase()); const b = S.cur.name.slice(0, 42) + " - réglage "; let i = L.length + 1; while (has(b + i)) i++; return b + i; };
+  return { el, save: async () => {
+    if (k === "none") { setCurPreset(""); return ""; }
+    const p = k === "up" ? L.find(x => x.name === sel.value) : null, n = p ? p.name : name.value.trim() || free();
+    const r = await api("preset_save", { name: n, description: p?.description || "", mode: p?.mode || "relative", overwrite: !!p, edits: S.edits, id: S.cur.id });
+    S.presets = r.presets; setCurPreset(r.saved); return ` · preset « ${r.saved} » ${p ? "mis à jour" : "créé"}`;
+  } };
+}
 async function doApply(skipConfirm) {
   if (S.online) return toast("Tes tunes sont coupés : réactive-les à gauche pour modifier une voiture.", true);
   // tout a ete remis d'origine section par section : le vrai fichier d'origine revient
   if (!nEdits()) return S.cars.find(c => c.id === S.cur.id)?.status === "modifiee" ? resetNow() : toast("Aucune modification à appliquer.", true);
   const sep = S.ac_path.includes("\\") ? "\\" : "/", path = [S.ac_path.replace(/[\\/]+$/, ""), "content", "cars", S.cur.id, "data"].join(sep);
-  let ch = [], wn = []; try { const d = await api("diff", { id: S.cur.id, edits: S.edits }); ch = d.changes; wn = d.warnings; } catch (e) { }
-  const ok = skipConfirm === true || !PREFS.confirmApply || await modal({ title: "Appliquer à la voiture", wide: true, scroll: true,
-    body: [ch.length ? [h("p", null, `${ch.length} réglage${ch.length > 1 ? "s" : ""} modifié${ch.length > 1 ? "s" : ""} sur ${S.cur.name} :`), changesTable(ch)] : null, warnBox(wn),
+  // le jeu raboterait une valeur hors de son propre menu : le menu suit
+  let wide = 0; try { const m = await api("menu_fit", { id: S.cur.id, edits: S.edits, auto: true }), e = normEdits(m.edits); if (JSON.stringify(e) !== JSON.stringify(normEdits(S.edits))) { wide = m.n; S.edits = e; renderFooter(); } } catch (e) { }
+  let ch = [], wn = [], same = []; try { const d = await api("diff", { id: S.cur.id, edits: S.edits, find: true }); ch = d.changes; wn = d.warnings; same = d.same || []; } catch (e) { }
+  const car = S.cur.id, inPre = same.length ? (same.includes(curPreset()?.name) ? curPreset().name : same[0]) : "", pre = skipConfirm === true || inPre ? null : presetChoice();
+  const ok = skipConfirm === true || (!PREFS.confirmApply && !pre) || await modal(!PREFS.confirmApply ? { title: "Appliquer à la voiture", body: [pre.el, warnBox(wn)], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Appliquer", kind: "primary", value: true }] } : { title: "Appliquer à la voiture", wide: true, scroll: true,
+    body: [pre?.el, inPre ? h("p", { class: "note", style: "margin-top:0" }, `Ces réglages sont déjà dans le preset « ${inPre} ».`) : null, ch.length ? [h("p", null, `${ch.length} réglage${ch.length > 1 ? "s" : ""} modifié${ch.length > 1 ? "s" : ""} sur ${S.cur.name} :`), changesTable(ch)] : null, wide ? h("p", { class: "note" }, `Le menu de réglages du jeu est élargi pour ${wide > 1 ? wide + " valeurs" : "une valeur"}, sinon le jeu les ramènerait à sa limite.`) : null, warnBox(wn),
       h("p", { style: "margin-top:12px" }, "Écrit dans :"), h("div", { class: "path-hint" }, path),
       h("p", { class: "note", style: "margin-top:10px" }, "Ferme le jeu et Content Manager avant.")],
     actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Appliquer", kind: "primary", value: true }] });
   if (!ok) return;
   try {
     const r = await api("apply", { id: S.cur.id, edits: S.edits });
-    S.cur.code = r.code || ""; S.saved = JSON.stringify(S.edits); if (r.presets) S.presets = r.presets; applyRow(r.row); renderFooter(); if (S.tab === "presets") renderMain();
+    S.cur.code = r.code || ""; S.saved = JSON.stringify(S.edits); if (r.presets) S.presets = r.presets; applyRow(r.row); renderFooter(); if (inPre && skipConfirm !== true) setCurPreset(inPre);
+    let told = ""; try { told = pre && S.cur?.id === car ? await pre.save() : ""; } catch (e) { toast("Appliqué, mais le preset n'a pas pu être enregistré : " + e.message, true); }
+    if (S.tab === "presets") renderMain();
     frResync();
-    toast("Appliqué sur " + S.cur.name + (r.sync ? " · " + r.sync : ""));
+    toast("Appliqué sur " + S.cur.name + told + (r.sync ? " · " + r.sync : ""));
     if (r.skipped.length) await modal({ title: "Réglages ignorés", body: [h("p", null, "Absents de cette voiture, non écrits :"), h("ul", null, r.skipped.slice(0, 30).map(s => h("li", null, s)))], actions: [{ label: "OK", kind: "primary", value: true }] });
     return r.md5 || "";
   } catch (e) { toast(e.message, true); }
@@ -2730,7 +2784,6 @@ function applyPrefs() {
   const root = document.documentElement;
   root.dataset.theme = resolvedTheme();
   root.style.zoom = String(Math.min(130, Math.max(80, +PREFS.zoom || 100)) / 100);
-  document.body.classList.toggle("xmas", isXmas());
   if (OLD_ACCENTS.includes(PREFS.accent)) PREFS.accent = ACCENTS[0]; // couleurs de la 2.11 : retour a celle d'origine
   const c = /^#[0-9a-f]{6}$/i.test(PREFS.accent) ? PREFS.accent : ACCENTS[0], mine = c;
   root.style.setProperty("--accent", c);
@@ -2893,7 +2946,6 @@ async function showSettings() {
     h("div", { class: "rw" }, h("span", null, "Thème"), seg([["auto", "Auto"], ["dark", "Sombre"], ["light", "Clair"]], PREFS.theme, v => { PREFS.theme = v; savePrefs(); })),
     h("div", { class: "rw" }, h("span", null, "Couleur"), sw),
     h("div", { class: "rw" }, h("span", null, "Taille"), seg([[90, "Petite"], [100, "Normale"], [115, "Grande"]], PREFS.zoom, v => { PREFS.zoom = v; savePrefs(); })),
-    xmasSeason() ? h("label", { class: "ck", title: "Le petit bonnet sur le logo" }, h("input", { type: "checkbox", checked: PREFS.xmas !== false, onchange: e => { PREFS.xmas = e.target.checked; savePrefs(); if (!S.cur || !nEdits()) renderMain(); } }), "Ambiance de Noël (couleurs, neige)") : null,
     h("h5", null, "Social"),
     h("label", { class: "ck" }, h("input", { type: "checkbox", checked: PREFS.notifs !== false, onchange: e => { PREFS.notifs = e.target.checked; savePrefs(); } }), "Notifications"),
     h("h5", null, "Voitures reçues d'un ami"),
@@ -3052,15 +3104,16 @@ function notify(title, text, onopen, group) {
   // une seule notif par personne : la plus recente remplace l'ancienne
   box.querySelector(`[data-t="${CSS.escape(title)}"]`)?.remove();
   while (box.children.length >= 3) box.firstChild.remove();
-  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 200); };
+  const close = () => { clearInterval(t); el.classList.add("out"); setTimeout(() => el.remove(), 200); };
   const el = h("div", { class: "notif", "data-t": title, role: "status", onclick: e => { if (e.target.closest(".nx")) return; close(); onopen && onopen(); } },
     group ? h("div", { class: "av sm grp" }, title[0].toUpperCase()) : avatar(title, undefined, true),
     h("div", { class: "nt" }, h("b", null, title), h("span", null, String(text || "").slice(0, 160))),
     h("button", { class: "nx", title: "Fermer", onclick: close }, "✕"));
   box.append(el);
-  let t = setTimeout(close, 6000);
-  el.addEventListener("mouseenter", () => clearTimeout(t));
-  el.addEventListener("mouseleave", () => { t = setTimeout(close, 2500); });
+  // elle attend seulement si la souris bouge dessus : un curseur posé là (ou caché par le jeu) ne la bloque plus. 20 s au plus
+  const born = Date.now(); let end = born + 6000;
+  el.addEventListener("pointermove", e => { if (e.movementX || e.movementY) end = Math.min(born + 20000, Math.max(end, Date.now() + 2500)); });
+  const t = setInterval(() => { if (Date.now() >= end || !el.isConnected) close(); }, 250);
 }
 /* ---------- annonce de l'admin et maintenance programmee (bandeau en haut) ---------- */
 let noticeT = 0;

@@ -84,9 +84,7 @@ function bugGithub(d) {
 /* ---------- petit mot au premier lancement de cette version ---------- */
 async function helloBox() {
   if (PREFS.hello) return;
-  const fete = xmasSeason();
-  const v = await modal({ title: fete ? "Bonnes fêtes de fin d'année !" : "Une app encore en bêta", body: h("div", { class: "hello" },
-    fete ? h("p", null, "Profite bien de tes proches, et de belles sessions sur Assetto Corsa.") : null,
+  const v = await modal({ title: "Une app encore en bêta", body: h("div", { class: "hello" },
     h("p", null, "AC Car Tuner est encore en ", h("b", null, "bêta"), " : il peut rester des bugs. Le fichier d'origine de chaque voiture est toujours gardé."),
     h("p", null, "Un souci, un avis, une idée ? Clique sur ", h("b", null, "Signaler"), ", en bas à gauche.")),
     actions: [{ label: "Signaler un bug", kind: "ghost", value: "bug" }, { label: "C'est parti", kind: "primary", value: true }] });

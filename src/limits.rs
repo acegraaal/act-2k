@@ -271,23 +271,23 @@ pub fn effect(key: &str, high: bool) -> &'static str {
 }
 
 const WATCH: [(&str, &str, &str, &str); 21] = [
-    ("ARB", "FRONT", "Barre antiroulis avant", ""),
-    ("ARB", "REAR", "Barre antiroulis arrière", ""),
-    ("BASIC", "CG_LOCATION", "Répartition de masse", ""),
+    ("ARB", "FRONT", "Barre antiroulis avant", "Nm/k"),
+    ("ARB", "REAR", "Barre antiroulis arrière", "Nm/k"),
+    ("BASIC", "CG_LOCATION", "Répartition de masse", "ratio"),
     ("FRONT", "SPRING_RATE", "Ressorts avant", "N/m"),
     ("REAR", "SPRING_RATE", "Ressorts arrière", "N/m"),
-    ("FRONT", "DAMP_BUMP", "Compression lente avant", ""),
-    ("REAR", "DAMP_BUMP", "Compression lente arrière", ""),
-    ("FRONT", "DAMP_FAST_BUMP", "Compression rapide avant", ""),
-    ("REAR", "DAMP_FAST_BUMP", "Compression rapide arrière", ""),
-    ("FRONT", "DAMP_REBOUND", "Détente lente avant", ""),
-    ("REAR", "DAMP_REBOUND", "Détente lente arrière", ""),
-    ("FRONT", "DAMP_FAST_REBOUND", "Détente rapide avant", ""),
-    ("REAR", "DAMP_FAST_REBOUND", "Détente rapide arrière", ""),
+    ("FRONT", "DAMP_BUMP", "Compression lente avant", "Ns/m"),
+    ("REAR", "DAMP_BUMP", "Compression lente arrière", "Ns/m"),
+    ("FRONT", "DAMP_FAST_BUMP", "Compression rapide avant", "Ns/m"),
+    ("REAR", "DAMP_FAST_BUMP", "Compression rapide arrière", "Ns/m"),
+    ("FRONT", "DAMP_REBOUND", "Détente lente avant", "Ns/m"),
+    ("REAR", "DAMP_REBOUND", "Détente lente arrière", "Ns/m"),
+    ("FRONT", "DAMP_FAST_REBOUND", "Détente rapide avant", "Ns/m"),
+    ("REAR", "DAMP_FAST_REBOUND", "Détente rapide arrière", "Ns/m"),
     ("FRONT", "ROD_LENGTH", "Hauteur avant", "m"),
     ("REAR", "ROD_LENGTH", "Hauteur arrière", "m"),
-    ("FRONT", "BUMP_STOP_RATE", "Butée avant", ""),
-    ("REAR", "BUMP_STOP_RATE", "Butée arrière", ""),
+    ("FRONT", "BUMP_STOP_RATE", "Butée avant", "N/m"),
+    ("REAR", "BUMP_STOP_RATE", "Butée arrière", "N/m"),
     ("FRONT", "STATIC_CAMBER", "Carrossage avant", "°"),
     ("REAR", "STATIC_CAMBER", "Carrossage arrière", "°"),
     ("FRONT", "TOE_OUT", "Pincement avant", "m"),
@@ -306,7 +306,8 @@ pub fn warnings(base: &Files, files: &Files) -> Vec<String> {
         let tol = (l.max - l.min) * 2e-3; // l'arrondi d'ecriture n'est pas un depassement
         let high = a > l.max + tol;
         if high || a < l.min - tol {
-            out.push(format!("{name} {} : {}. Conseillé pour cette voiture : {} à {}.", if high { "trop haut" } else { "trop bas" }, effect(k, high), if unit == "m" { fr(l.lo * 1000.0, "") } else { fr(l.lo, "") }, if unit == "m" { fr(l.hi * 1000.0, "mm") } else { fr(l.hi, unit) }));
+            let val = |x: f64| crate::core::unit_show(unit).map_or_else(|| fr(x, ""), |(k, _)| crate::core::short(x * k));
+            out.push(format!("{name} {} : {}. Conseillé pour cette voiture : {} à {}.", if high { "trop haut" } else { "trop bas" }, effect(k, high), val(l.lo), { let u = crate::core::unit_show(unit).map_or(unit, |x| x.1); format!("{}{}{u}", val(l.hi), if u.is_empty() { "" } else { " " }) }));
         }
     }
     // ressorts et amortisseurs doivent aller ensemble : amortissement relatif compare a l'origine
@@ -461,7 +462,11 @@ fn blocked(r: &Value) -> bool {
     r["state"] == "out" && (v < f(0) - eps || v > f(1) + eps)
 }
 pub fn menu_warnings(base: &Files, files: &Files, _e: &Edits) -> Vec<String> {
-    menu(base, files).iter().filter(|r| blocked(r)).map(|r| format!("{} : ta valeur dépasse ce que permet le menu de réglages du jeu. Utilise « Adapter à la voiture » dans la carte « Menu de réglages du jeu ».", r["name"].as_str().unwrap_or(""))).collect()
+    let l: Vec<String> = menu(base, files).iter().filter(|r| blocked(r)).map(|r| r["name"].as_str().unwrap_or("").to_lowercase()).collect();
+    if l.is_empty() {
+        return vec![];
+    }
+    vec![format!("Plus loin que le menu de réglages du jeu : {}. L'app élargit ce menu toute seule quand tu appliques.", l.join(", "))]
 }
 
 #[cfg(test)]
@@ -533,7 +538,7 @@ mod tests {
         assert!(warnings(&f, &set(&f, "REAR", "SPRING_RATE", "44000")).is_empty());
         let w = warnings(&f, &set(&f, "FRONT", "SPRING_RATE", "120000"));
         assert_eq!(w.len(), 2, "{w:?}");
-        assert!(w[0].contains("trop haut") && w[0].contains("37500 à 70000 N/m"), "{w:?}");
+        assert!(w[0].contains("trop haut") && w[0].contains("37,5 à 70 N/mm"), "{w:?}");
         assert!(warnings(&f, &set(&f, "FRONT", "ROD_LENGTH", "0.005"))[0].contains("touche le sol"));
     }
 }

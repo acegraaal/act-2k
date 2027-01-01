@@ -670,7 +670,7 @@ fn help(key: &str) -> &'static str {
         "LIMITER" => "Régime où le moteur coupe (la zone rouge).\n↑ Plus haut : tu gardes chaque vitesse plus longtemps.\n↓ Plus bas : tu dois passer les vitesses plus tôt.\nConseil : regarde la courbe de puissance. Si elle redescend avant le limiteur, le monter ne sert à rien.",
         "MINIMUM" => "Régime du moteur au ralenti, sans toucher l'accélérateur.\n↑ Plus haut : le moteur cale moins et repart plus vite.\n↓ Plus bas : ralenti plus calme.\nConseil : ça ne change presque rien en course.",
         "INERTIA@engine.ini" => "Le poids des pièces qui tournent dans le moteur (volant moteur, vilebrequin).\n↑ Plus haut : le moteur monte et descend lentement en régime, la voiture est plus douce.\n↓ Plus bas : il prend ses tours très vite, comme avec un volant moteur allégé.\nConseil : baisse un peu pour une voiture plus nerveuse, sans aller trop loin.",
-        "DEFAULT_TURBO_ADJUSTMENT" => "Position de départ de la molette de turbo, sur les voitures qui en ont une dans l'habitacle.\n↑ 1 = pleine pression.\n↓ 0 = pression mini.\nConseil : laisse à 1 pour avoir toute la puissance dès le départ.",
+        "DEFAULT_TURBO_ADJUSTMENT" => "Position de départ de la molette de turbo, sur les voitures qui en ont une dans l'habitacle.\n↑ 100 % = pleine pression.\n↓ 0 % = pression mini.\nConseil : laisse à 100 % pour avoir toute la puissance dès le départ.",
         "MAX_BOOST" => "Pression maximale que le turbo peut donner, en bar. À 1 bar, le moteur a environ deux fois plus de couple que sans turbo.\n↑ Plus haut : plus de puissance, mais les pneus et la boîte souffrent plus.\n↓ Plus bas : moins de puissance, plus facile à conduire.\nConseil : la wastegate limite cette pression. Monte les deux ensemble, ou utilise la carte « Turbo » qui le fait pour toi.",
         "WASTEGATE" => "La soupape qui s'ouvre pour empêcher le turbo de dépasser une pression, en bar.\n↑ Plus haut : le turbo peut souffler plus fort.\n↓ Plus bas : la pression est coupée plus tôt.\nConseil : si elle est plus basse que la pression max, c'est elle qui décide.",
         "CG_LOCATION" => "Part du poids posée sur les roues avant : 50 % = moitié devant, moitié derrière.\n↑ Plus haut (poids devant) : stable, mais la voiture va plus tout droit en virage.\n↓ Plus bas (poids derrière) : elle tourne mieux, mais l'arrière part plus facilement.\nConseil : 1 % se sent déjà. Bouge doucement.",
@@ -995,7 +995,7 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     let engine = vec![
         q("Limiteur de régime", "engine.ini", "ENGINE_DATA", "LIMITER", "tr/min"),
         q("Ralenti", "engine.ini", "ENGINE_DATA", "MINIMUM", "tr/min"),
-        q("Inertie moteur", "engine.ini", "ENGINE_DATA", "INERTIA", ""),
+        q("Inertie moteur", "engine.ini", "ENGINE_DATA", "INERTIA", "kg·m²"),
         q("Frein moteur", "engine.ini", "COAST_REF", "TORQUE", "Nm"),
     ];
     let solid = vec![q("Régime de casse", "engine.ini", "DAMAGE", "RPM_THRESHOLD", "tr/min"), q("Pression de casse", "engine.ini", "DAMAGE", "TURBO_BOOST_THRESHOLD", "bar")];
@@ -1011,10 +1011,10 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         turbo.push(q(&l("temps de montée"), "engine.ini", &t, "LAG_UP", ""));
         turbo.push(q(&l("temps de descente"), "engine.ini", &t, "LAG_DN", ""));
     }
-    turbo.push(q("Molette de turbo au départ", "engine.ini", "ENGINE_DATA", "DEFAULT_TURBO_ADJUSTMENT", ""));
-    let mut gears = vec![q("Rapport final", "drivetrain.ini", "GEARS", "FINAL", "")];
+    turbo.push(q("Molette de turbo au départ", "engine.ini", "ENGINE_DATA", "DEFAULT_TURBO_ADJUSTMENT", "ratio"));
+    let mut gears = vec![q("Rapport final", "drivetrain.ini", "GEARS", "FINAL", ":1")];
     for i in 1..9 {
-        gears.push(q(&format!("Vitesse {i}"), "drivetrain.ini", "GEARS", &format!("GEAR_{i}"), ""));
+        gears.push(q(&format!("Vitesse {i}"), "drivetrain.ini", "GEARS", &format!("GEAR_{i}"), ":1"));
     }
     let awd_sec = awd_section(files);
     let diff = if awd_sec.is_some() { vec![] } else { vec![
@@ -1039,7 +1039,7 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         .filter(|_| awd_sec.is_some())
         .map(|k| q(drive_label("AWD", k).unwrap_or(k), "drivetrain.ini", awd_sec.unwrap_or("AWD"), k, if *k == "FRONT_SHARE" { "%" } else if k.ends_with("PRELOAD") { "Nm" } else { "ratio" }))
         .collect();
-    let mut arb = vec![q("Raideur avant", "suspensions.ini", "ARB", "FRONT", "Nm"), q("Raideur arrière", "suspensions.ini", "ARB", "REAR", "Nm")];
+    let mut arb = vec![q("Raideur avant", "suspensions.ini", "ARB", "FRONT", "Nm/k"), q("Raideur arrière", "suspensions.ini", "ARB", "REAR", "Nm/k")];
     for f in arb.iter_mut() {
         f.help = help("ARB").into();
     }
@@ -1088,10 +1088,10 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         tyres.push(p);
         // une courbe de grip remplace le chiffre : le regler ici ne ferait rien dans le jeu
         if grip_curve(files, axle, true).is_none() {
-            tyres.push(q("Grip en virage", "tyres.ini", axle, grip_key(files, axle, true), ""));
+            tyres.push(q("Grip en virage", "tyres.ini", axle, grip_key(files, axle, true), "g"));
         }
         if grip_curve(files, axle, false).is_none() {
-            tyres.push(q("Grip en ligne droite", "tyres.ini", axle, grip_key(files, axle, false), ""));
+            tyres.push(q("Grip en ligne droite", "tyres.ini", axle, grip_key(files, axle, false), "g"));
         }
         tyres.push(q("Pression idéale à chaud", "tyres.ini", axle, "PRESSURE_IDEAL", "psi"));
         tyres.push(q("Largeur", "tyres.ini", axle, "WIDTH", "m"));
@@ -1146,8 +1146,8 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
     ].concat()));
     groups.push(("steer", "Volant", vec![
         q("Angle du volant", "car.ini", "CONTROLS", "STEER_LOCK", "°"),
-        q("Démultiplication", "car.ini", "CONTROLS", "STEER_RATIO", ""),
-        q("Retour de force", "car.ini", "CONTROLS", "FFMULT", ""),
+        q("Démultiplication", "car.ini", "CONTROLS", "STEER_RATIO", ":1"),
+        q("Retour de force", "car.ini", "CONTROLS", "FFMULT", "ratio"),
     ]));
     let mut air: Vec<Field> = vec![];
     for i in 0..10 {
@@ -1266,11 +1266,30 @@ fn drive_label(sec: &str, key: &str) -> Option<&'static str> {
     })
 }
 
+/// Unite du fichier du jeu -> facteur et unite affichee, pour des chiffres courts. La meme table est dans index.html (UNITS)
+pub fn unit_show(u: &str) -> Option<(f64, &'static str)> {
+    Some(match u {
+        "ratio" => (100.0, "%"),
+        "m" => (1000.0, "mm"),
+        "N/m" => (1e-3, "N/mm"),
+        "N/m²" => (1e-5, "N/mm/cm"),
+        "Ns/m" => (1e-3, "kN·s/m"),
+        "Nm/k" => (1e-3, "kNm"),
+        _ => return None,
+    })
+}
+/// 4 chiffres utiles, sans zeros en trop
+pub fn short(x: f64) -> String {
+    let d = if x == 0.0 { 0 } else { (3 - x.abs().log10().floor() as i32).clamp(0, 6) };
+    let p = 10f64.powi(d);
+    ((x * p).round() / p).to_string().replace('.', ",")
+}
+
 pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
     let labels = friendly_labels(base);
-    // parts en %, longueurs en mm : comme dans l'interface
-    let shown: std::collections::HashMap<(String, String, String), _> = quick_schema(base).into_iter().flat_map(|g| g.fields).filter(|(f, _)| f.unit == "ratio" || f.unit == "m").map(|(f, _)| ((f.file, f.sec.to_uppercase(), f.key.to_uppercase()), f.unit)).collect();
-    let show = |v: String, mm: bool| num(&v).map(|x| if mm { format!("{} mm", ((x * 1e5).round() / 100.0).to_string().replace('.', ",")) } else { format!("{} %", ((x * 1000.0).round() / 10.0).to_string().replace('.', ",")) }).unwrap_or(v);
+    // memes unites que dans l'interface
+    let shown: std::collections::HashMap<(String, String, String), _> = quick_schema(base).into_iter().flat_map(|g| g.fields).filter(|(f, _)| !f.unit.is_empty() && f.unit != "bool").map(|(f, _)| ((f.file, f.sec.to_uppercase(), f.key.to_uppercase()), f.unit)).collect();
+    let show = |v: String, u: &str| num(&v).map(|x| match unit_show(u) { Some((k, l)) => format!("{} {l}", short(x * k)), None => format!("{} {u}", v.trim().replace('.', ",")) }).unwrap_or(v);
     let mut out = vec![];
     let only_ini = Edits { ini: edits.ini.clone(), ..Default::default() };
     let (files, _) = build_files(base, &only_ini)?;
@@ -1288,7 +1307,7 @@ pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
                     .or_else(|| pop_label(sec, k).filter(|_| real.eq_ignore_ascii_case("sounds.ini")))
                     .unwrap_or_else(|| format!("{real} · [{sec}] {k}"));
                 let (before, after) = match shown.get(&(real.clone(), sec.to_uppercase(), k.to_uppercase())) {
-                    Some(u) => (show(before, *u == "m"), show(after, *u == "m")),
+                    Some(u) => (show(before, u), show(after, u)),
                     None => (before, after),
                 };
                 out.push(Change { label, before, after });

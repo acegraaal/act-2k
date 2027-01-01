@@ -453,7 +453,7 @@ impl Service {
                     "ABS" => crate::core::levels(&base, false),
                     _ => None,
                 }.map(|l| json!({"sec": l.sec, "file": l.file, "used": l.used, "base": l.rows, "one": get_value(&base, "electronics.ini", &l.sec, "SLIP_RATIO_LIMIT")}));
-                json!({"levels": lv, "name": g.name, "zone": g.zone, "help": g.help, "fields": g.fields.iter().map(|(f, v)| {
+                json!({"levels": lv, "name": g.name, "zone": g.zone, "help": g.help, "fields": g.fields.iter().filter(|(f, v)| f.unit == "bool" || num(v).is_some()).map(|(f, v)| { // valeur vide ou illisible dans le mod : on n'y touche pas
                     let cur = get_value(&files, &f.file, &f.sec, &f.key).filter(|x| !x.is_empty()).unwrap_or_else(|| v.clone());
                     let lim = crate::limits::field_limits(&base, &f.file, &f.sec, &f.key);
                     let mut j = json!({"label": f.label, "file": f.file, "sec": f.sec, "key": f.key, "unit": f.unit, "help": f.help, "base": v, "value": cur});
@@ -578,8 +578,8 @@ impl Service {
         self.invalidate();
         let live = self.cars[i].live();
         let md5 = if live.is_file() { file_md5(&live) } else { String::new() };
-        // un preset se cree (ou se met a jour) tout seul a chaque enregistrement
-        let _ = self.auto_preset(i, &e, false);
+        // le preset a creer ou a mettre a jour est choisi dans la fenetre : ici, on note juste que ces reglages ont ete vus
+        self.auto_seen(i, &e);
         let row = self.car_row(i);
         let presets = self.presets_detail();
         let c = &self.cars[i];
@@ -757,6 +757,12 @@ impl Service {
         let base = self.base(i)?;
         let e = sanitize_edits(&b["edits"])?;
         let (files, _) = build_files(&base, &e)?;
+        // « auto » : en appliquant, le menu du jeu s'elargit juste assez pour tes valeurs (et revient quand ce n'est plus utile)
+        if b.get("auto").map_or(false, truthy_v) {
+            let mut e2 = e.clone();
+            let n = crate::limits::fit_out(&base, &files, &mut e2).len();
+            return Ok(json!({"n": n, "edits": e2.to_json()}));
+        }
         Ok(json!({"rows": crate::limits::menu(&base, &files)}))
     }
     pub fn api_fx_info(&mut self, b: &Value) -> AR {
@@ -899,7 +905,9 @@ impl Service {
         let e = Service::edits_arg(b, "edits")?;
         let base = self.base(i)?;
         let (files, _) = build_files(&base, &e)?;
-        Ok(json!({"changes": changes_json(&describe_changes(&base, &e)?), "warnings": warnings(&base, &e)?, "curve": self.curve(&base, &files)}))
+        // « preset » : celui qui contient deja exactement ces reglages
+        let same = if b.get("find").map_or(false, truthy_v) { self.car_presets(i, &e).into_iter().filter(|x| x.1).map(|x| x.0).collect() } else { vec![] };
+        Ok(json!({"changes": changes_json(&describe_changes(&base, &e)?), "warnings": warnings(&base, &e)?, "curve": self.curve(&base, &files), "same": same}))
     }
 
     pub fn presets_detail(&self) -> Value {
@@ -928,43 +936,39 @@ impl Service {
         data["orig_md5"] = json!(original_acd_md5(&self.cars[i]));
         Ok((data, notes))
     }
-    /// Un seul preset automatique par voiture, toujours a jour. Rien si ces reglages sont deja dans un preset a toi.
-    /// `again` : au demarrage, un preset automatique supprime expres ne revient pas.
-    fn auto_preset(&mut self, i: usize, e: &Edits, again: bool) -> Result<bool, ApiError> {
-        if e.is_empty() {
-            return Ok(false);
-        }
-        let id = self.cars[i].id.clone();
-        let ex = e.to_json();
-        let sum = sha1_smol::Sha1::from(serde_json::to_vec(&ex).unwrap_or_default()).digest().to_string();
+    fn auto_sum(e: &Edits) -> String {
+        sha1_smol::Sha1::from(serde_json::to_vec(&e.to_json()).unwrap_or_default()).digest().to_string()
+    }
+    fn auto_seen(&mut self, i: usize, e: &Edits) {
         let mut cfg = self.store.load_config();
         let mut seen = cfg.get("auto_presets").and_then(|v| v.as_object()).cloned().unwrap_or_default();
-        if again && seen.get(&id).and_then(|v| v.as_str()) == Some(&sum) {
-            return Ok(false);
-        }
-        let mut old = None;
-        let mut has = false;
-        for n in self.store.list_presets() {
-            let Ok(d) = self.store.load_preset_data(&n) else { continue };
-            if !d["source_car"].as_str().unwrap_or("").eq_ignore_ascii_case(&id) {
-                continue;
-            }
-            if d["auto"].as_bool() == Some(true) {
-                old = Some(n);
-            } else if d["exact"] == ex {
-                has = true;
-            }
-        }
-        if !has {
-            let name = old.clone().unwrap_or_else(|| format!("{} - mes réglages", cut(&self.info(i).name, 42)));
-            let (mut d, _) = self.preset_data(i, e, &name, "", "relative")?;
-            d["auto"] = json!(true);
-            self.store.save_preset_data(&clean_preset(&d)?, old.is_some())?;
-        }
-        seen.insert(id, json!(sum));
+        seen.insert(self.cars[i].id.clone(), json!(Service::auto_sum(e)));
         cfg.insert("auto_presets".into(), Value::Object(seen));
         let _ = self.store.save_config(&cfg);
-        Ok(!has)
+    }
+    /// Presets de cette voiture : (nom, memes reglages que `e`)
+    fn car_presets(&self, i: usize, e: &Edits) -> Vec<(String, bool)> {
+        let (id, ex) = (&self.cars[i].id, e.to_json());
+        self.store.list_presets().into_iter().filter_map(|n| {
+            let d = self.store.load_preset_data(&n).ok()?;
+            d["source_car"].as_str().unwrap_or("").eq_ignore_ascii_case(id).then(|| (n, d["exact"] == ex))
+        }).collect()
+    }
+    /// Voiture reglee sans aucun preset : on en cree un, une seule fois. Un preset existant n'est jamais modifie ici.
+    fn auto_preset(&mut self, i: usize, e: &Edits) -> Result<bool, ApiError> {
+        let id = self.cars[i].id.clone();
+        if e.is_empty() || self.store.load_config().get("auto_presets").and_then(|v| v.get(&id)).and_then(|v| v.as_str()) == Some(Service::auto_sum(e).as_str()) {
+            return Ok(false);
+        }
+        let none = self.car_presets(i, e).is_empty();
+        if none {
+            let name = format!("{} - mes réglages", cut(&self.info(i).name, 42));
+            let (mut d, _) = self.preset_data(i, e, &name, "", "relative")?;
+            d["auto"] = json!(true);
+            self.store.save_preset_data(&clean_preset(&d)?, false)?;
+        }
+        self.auto_seen(i, e);
+        Ok(none)
     }
     /// Au demarrage : les voitures deja reglees avant cette version ont aussi leur preset
     pub fn api_presets_auto(&mut self, _b: &Value) -> AR {
@@ -973,7 +977,7 @@ impl Service {
                 continue;
             }
             if let Some(e) = self.saved_edits(i).0.and_then(|v| sanitize_edits(&v).ok()) {
-                let _ = self.auto_preset(i, &e, true);
+                let _ = self.auto_preset(i, &e);
             }
         }
         Ok(json!({"presets": self.presets_detail()}))

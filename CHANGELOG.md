@@ -4,6 +4,17 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.26]
+! Mise à jour obligatoire
++ Appliquer des réglages : l'app te demande quel preset mettre à jour, ou si tu veux en créer un autre. Un preset ne change plus tout seul.
++ Réglages : des flèches ▲ ▼ à côté de chaque chiffre pour changer la valeur au plus précis. Garde appuyé pour aller plus vite, Maj pour ×10.
++ Réglages : des chiffres plus courts et plus clairs, par exemple 85 N/mm au lieu de 85000 N/m. Laisse la souris sur une unité pour savoir ce qu'elle veut dire. La pression est aussi donnée en bar.
+- Voiture très modifiée : le menu de réglages du jeu s'élargit tout seul quand tu appliques. Plus de liste d'avertissements à régler à la main, et le jeu garde bien tes valeurs.
+- Les notifications ne restent plus bloquées à l'écran.
+- Carrossage remis d'origine : la plage du menu du jeu revient aussi à celle du mod.
+- Valeurs vides ou illisibles dans certains mods : ces réglages ne s'affichent plus, au lieu d'écrire n'importe quoi.
+- Le bonnet de Noël est rangé jusqu'à l'année prochaine.
+
 ## [2.11.25]
 ! Mise à jour obligatoire
 + Mettre à jour un mod : tu choisis d'envoyer, ou d'installer, seulement ce qui a changé. Quelques Ko au lieu de toute la map.

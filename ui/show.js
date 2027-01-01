@@ -1,6 +1,4 @@
-/* ---------- saison : seulement le bonnet sur le logo ---------- */
-const xmasSeason = () => { const d = new Date(); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6); };
-const isXmas = () => xmasSeason() && PREFS.xmas !== false;
+/* ---------- outils d'animation ---------- */
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const secs = v => v.toFixed(1).replace(".", ",") + " s";
 
