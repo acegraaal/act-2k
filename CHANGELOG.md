@@ -3,6 +3,10 @@
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 
+## [2.11.31]
++ Toutes les voitures se modifient à nouveau, même celles dont le modèle 3D est protégé.
++ Son et effets : un bouton « Ma voiture est cassée » la répare si elle est bleue ou invisible en jeu. Tes réglages sont gardés dans un preset.
+
 ## [2.11.30]
 + Réglages : toutes les parties s'affichent d'un coup à l'ouverture d'une voiture, avec un titre pour chacune.
 + Crée ton propre thème : toutes les couleurs de l'app, avec un aperçu. Enregistre-les, et partage-les avec un code.

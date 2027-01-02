@@ -377,7 +377,7 @@ impl Service {
     fn row_of(&self, i: usize, inf: &Info) -> Value {
         let kunos = self.is_kunos(&self.cars[i].id, &inf.author);
         let c = &self.cars[i];
-        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "kunos": kunos, "status": c.status(), "tied": c.marked() && c.tied(), "extra": self.extras(i), "nosnd": crate::sound::none_of_its_own(&self.store.root, &c.path),
+        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "kunos": kunos, "status": c.status(), "extra": self.extras(i), "nosnd": crate::sound::none_of_its_own(&self.store.root, &c.path),
                "reason": if c.unreadable { c.unreadable_reason.clone() } else { String::new() },
                "badge": c.path.join("ui").join("badge.png").is_file()})
     }
@@ -487,7 +487,7 @@ impl Service {
         let inf = self.info(i);
         let c = &self.cars[i];
         let mut head = json!({"id": c.id, "name": inf.name, "brand": inf.brand, "cls": inf.cls, "year": inf.year,
-            "status": c.status(), "damaged": c.damaged(), "code": server_code(c), "preview": preview_in(&c.path).is_some(), "tied": !c.unreadable && c.tied()});
+            "status": c.status(), "damaged": c.damaged(), "code": server_code(c), "preview": preview_in(&c.path).is_some(), "tied": !c.unreadable && c.tied(), "broken": self.broken().contains(&c.id)});
         if c.unreadable {
             head["unreadable"] = json!(true);
             head["reason"] = json!(c.unreadable_reason);
@@ -611,11 +611,22 @@ impl Service {
         }
         Ok(())
     }
-    fn need_free(&self, i: usize) -> Result<(), ApiError> {
-        if self.cars[i].tied() {
-            return err(crate::car::TIED);
+    /// Voitures que le joueur a vues cassees en jeu apres un reglage
+    fn broken(&self) -> Vec<String> {
+        self.store.load_config().get("broken").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect()
+    }
+    pub fn api_car_broken(&mut self, b: &Value) -> AR {
+        let id = self.cars[self.idx(&s(b, "id"))?].id.clone();
+        let on = b.get("on").map(truthy_v).unwrap_or(false);
+        let mut l = self.broken();
+        l.retain(|x| *x != id);
+        if on {
+            l.push(id);
         }
-        Ok(())
+        let mut cfg = self.store.load_config();
+        cfg.insert("broken".into(), json!(l));
+        self.store.save_config(&cfg).map_err(|e| ApiError(e.to_string()))?;
+        Ok(json!({"broken": on}))
     }
     fn need_tunes_on(&self) -> Result<(), ApiError> {
         if is_online(&self.store) {
@@ -627,7 +638,6 @@ impl Service {
     pub fn api_apply(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
         self.need_writable(i)?;
-        self.need_free(i)?;
         self.need_tunes_on()?;
         let e = Service::edits_arg(b, "edits")?;
         if e.is_empty() {
@@ -1092,8 +1102,7 @@ impl Service {
         let inf = self.info(i);
         let base = self.base(i)?;
         let cid = self.cars[i].id.clone();
-        let tied = self.cars[i].tied();
-        let compat = if tied { json!({"level": "block", "msg": crate::car::TIED}) } else { check_compat(&data, &cid, &inf.name, &base) };
+        let compat = check_compat(&data, &cid, &inf.name, &base);
         let cur_edits = || -> Result<Edits, ApiError> {
             match b.get("edits") {
                 Some(v) if truthy_v(v) => Ok(sanitize_edits(v)?),
@@ -1103,7 +1112,7 @@ impl Service {
         // le fichier de l'auteur est dedans : il remplace tout, la version du mod n'a plus d'importance
         let src = data["source_car"].as_str().unwrap_or("");
         let whole = data["acd"].as_str().map_or(false, |a| !a.is_empty()) && !data["exact"].is_null() && !src.is_empty() && src.eq_ignore_ascii_case(&cid);
-        if tied || compat["level"] == "block" && !whole {
+        if compat["level"] == "block" && !whole {
             return Ok(json!({"blocked": true, "compat": compat, "edits": cur_edits()?.to_json(), "changes": [], "skipped": [], "warnings": []}));
         }
         let src = data["source_car"].as_str().unwrap_or("");
@@ -1142,7 +1151,6 @@ impl Service {
     pub fn api_preset_install_acd(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
         self.need_writable(i)?;
-        self.need_free(i)?;
         self.need_tunes_on()?;
         let data = self.store.load_preset_data(&s(b, "name")).map_err(|e| ApiError(format!("Preset illisible : {e}")))?;
         let acd = data["acd"].as_str().unwrap_or("");

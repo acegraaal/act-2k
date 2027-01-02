@@ -617,6 +617,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "drive" => s.api_drive(b),
         "turbo" => s.api_turbo(b),
         "fx_info" => s.api_fx_info(b),
+        "car_broken" => s.api_car_broken(b),
         "menu_fit" => s.api_menu_fit(b),
         "smoke" => s.api_smoke(b),
         "presets_auto" => s.api_presets_auto(b),

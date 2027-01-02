@@ -1362,7 +1362,6 @@ async function openCar(id, force) {
     S.enter = true;
     S.cur = d; S.page = null; if (S.zoneCar !== d.id) { S.zone = "all"; S.zoneCar = d.id; } S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
     if (!["presets", "guided", "studio", "fx"].includes(S.tab)) S.tab = "tune";
-    if (S.backTab && !d.tied) { S.tab = S.backTab; S.backTab = ""; }
     if (S.back3d && S.tab === "tune" && !no3d(d)) { S.tab = "studio"; S.back3d = false; }
     S.perfKey = "";
     S.file = null; S.fileData = null; S.tq = "";
@@ -1395,7 +1394,6 @@ function recomputeCurve() {
 /* pas de 3D possible (modele crypte) : la voiture se regle normalement, sans l'onglet Studio */
 const no3d = d => !!(d.no3d || S.no3d?.[d.id]);
 function renderMain() {
-  if (S.cur?.tied && S.tab !== "fx") { S.backTab ||= S.tab; S.tab = "fx"; }
   if (S.cur && S.tab === "studio" && no3d(S.cur)) { S.tab = "tune"; S.back3d = true; }
   $("#main").classList.toggle("enter", !!S.enter); S.enter = false;
   $("#main").classList.toggle("stage", !!S.cur && !S.cur.unreadable && S.tab === "studio"); if (!S.cur || S.cur.unreadable || (S.tab !== "studio" && S.tab !== "tune") || no3d(S.cur)) closeStudio();
@@ -1405,10 +1403,6 @@ function renderMain() {
   if (S.cur?.damaged) $("#main").prepend(h("div", { class: "alert" }, h("h3", null, "Fichier d'origine à restaurer"),
     h("p", null, "Le data.acd d'origine de cette voiture a été perdu : les valeurs « Origine » ne sont pas fiables."),
     h("p", null, "Vérifie les fichiers du jeu dans Steam (ou réinstalle le mod), puis « Remettre d'origine ».")));
-  if (S.cur?.tied) { const on = S.cars.find(c => c.id === S.cur.id)?.status === "modifiee"; $(".pane")?.prepend(h("div", { class: on ? "alert" : "infobox", id: "tiedBox", style: "margin:0 0 16px" },
-    h(on ? "h3" : "b", null, on ? "Cette voiture ne s'affiche plus dans le jeu" : "Réglages verrouillés par l'auteur"),
-    h("p", { style: "margin:6px 0 0" }, "L'auteur a lié son modèle 3D à ses réglages d'origine : si on en change un seul, le jeu affiche « Failed to decrypt model ». Le son, les volumes et la fumée restent modifiables."),
-    on ? h("button", { class: "btn primary", id: "tiedFix", style: "margin-top:12px", disabled: S.online, onclick: () => resetNow() }, "Remettre ses réglages d'origine") : null)); }
   if (S.online) $("#main").prepend(h("div", { class: "onbar" }, h("b", null, "Tunes coupés"), " · voitures d'origine, réglages gardés"));
 }
 function renderMain0() {
@@ -1433,7 +1427,7 @@ function renderMain0() {
     renderStats(); return;
   }
   const mods = nEdits(), nPre = S.presets.filter(p => isMineCar(p) || nearPreset(p)).length;
-  const tabs = h("div", { class: "tabs" }, d.tied ? h("div", { class: "tab on" }, "Son et effets") : [["tune", "Réglages"], ["guided", "Assistant"], ["presets", "Presets"], ["fx", "Son et effets"], no3d(d) ? null : ["studio", "Voiture 3D"], ["adv", "Fichiers"]].filter(Boolean).map(([k, l]) =>
+  const tabs = h("div", { class: "tabs" }, [["tune", "Réglages"], ["guided", "Assistant"], ["presets", "Presets"], ["fx", "Son et effets"], no3d(d) ? null : ["studio", "Voiture 3D"], ["adv", "Fichiers"]].filter(Boolean).map(([k, l]) =>
     h("div", { class: "tab" + (S.tab === k ? " on" : ""), onclick: () => { S.tab = k; S.back3d = false; renderMain(); } }, l,
       k === "presets" && nPre ? h("span", { class: "tn", title: nPre + (nPre > 1 ? " presets vont" : " preset va") + " sur cette voiture" }, nPre) : null,
       ((k === "adv" && S.cur.files.some(fileChanged)) || (k === "tune" && JSON.stringify(S.edits) !== S.saved)) && h("span", { class: "dot", title: "Réglages modifiés, pas encore appliqués" }))),
@@ -1445,7 +1439,7 @@ function renderMain0() {
     h("div", { id: "fwarn" }),
     h("button", { class: "btn ghost", id: "undoBtn", onclick: doUndo, title: "Revenir au dernier « Appliquer »" }, h("span", null, "Annuler", h("span", { class: "lg" }, " les changements"))),
     h("button", { class: "btn", id: "resetBtn", title: "Toute la voiture repasse d'origine", onclick: doReset }, "Remettre d'origine"),
-    h("button", { class: "btn primary", id: "applyBtn", style: d.tied ? "display:none" : "", onclick: () => doApply() }, "Appliquer à la voiture"));
+    h("button", { class: "btn primary", id: "applyBtn", onclick: () => doApply() }, "Appliquer à la voiture"));
   m.replaceChildren(banner, tabs, pane, footer);
   if (S.online) freezePane(pane);
   renderStats(); renderFooter(); loadPerf();
@@ -2170,7 +2164,7 @@ function buildFx(pane) {
   pane.append(soundCard(id), box);
   api("fx_info", { id }).then(info => {
     if (S.cur?.id !== id || S.tab !== "fx") return;
-    box.replaceChildren(...(S.cur.tied ? [] : [limiterCard(info), gearBoostCard(info)]), smokeCard(info));
+    box.replaceChildren(limiterCard(info), gearBoostCard(info), smokeCard(info), brokenCard());
     if (S.online) freezePane(pane);
   }).catch(e => { box.firstChild.textContent = e.message; });
 }
@@ -2229,6 +2223,26 @@ function gearBoostCard(info) {
       !on ? null : [
         h("div", { class: "btnrow", style: "margin-top:12px" }, h("button", { class: "chipb", onclick: () => fill([50, 70, 85]) }, "Progressif"), h("button", { class: "chipb", onclick: () => fill([30, 50, 70, 85]) }, "Très progressif")),
         rows, h("div", { class: "a", style: "margin-top:12px" }, h("button", { class: "btn primary", onclick: () => { write(); renderMain(); toast("Boost par rapport enregistré. Il reste à appliquer."); } }, "Valider"))]));
+}
+/* la voiture ne s'affiche plus bien en jeu : tout garder dans un preset, puis la remettre comme l'auteur l'a faite */
+function brokenCard() {
+  const c = S.cur;
+  return h("div", { class: "card", id: "brokenCard" }, h("h3", null, "Voiture cassée en jeu", helpIcon("Bleue, blanche, invisible, en morceaux, ou « Failed to decrypt model » : le modèle 3D de certains mods ne supporte pas qu'on change leurs réglages.\n• Le bouton remet la voiture comme son auteur l'a faite.\n• Tes réglages sont d'abord gardés dans un preset.\n• Tu peux toujours la modifier ensuite : rien n'est bloqué.")),
+    h("div", { class: "body", style: "padding:14px" }, h("p", { class: "sub" }, c.broken ? "Tu l'as signalée cassée. Tu peux quand même la modifier." : "Bleue, invisible ou en morceaux dans le jeu ? Un clic la répare."),
+      h("div", { class: "btnrow", style: "margin-top:12px" }, h("button", { class: "btn warn", id: "brokenBtn", disabled: S.online, onclick: fixBroken }, "Ma voiture est cassée"), c.broken ? h("button", { class: "btn ghost", id: "brokenOk", onclick: async () => { try { await api("car_broken", { id: c.id, on: false }); c.broken = false; document.getElementById("brokenCard")?.replaceWith(brokenCard()); } catch (e) { toast(e.message, true); } } }, "Elle marche, enlever la note") : null)));
+}
+async function fixBroken() {
+  const c = S.cur, tuned = S.cars.find(x => x.id === c.id)?.status === "modifiee" || nEdits() > 0, all = h("input", { type: "checkbox" });
+  const ok = await modal({ title: "Réparer la voiture", body: [h("p", null, `« ${c.name} » revient comme son auteur l'a faite.`, tuned ? " Tes réglages sont gardés dans un preset." : ""),
+    h("label", { class: "ropt", style: "display:flex;gap:8px;align-items:center" }, all, "Enlever aussi le son et la fumée que j'ai mis"), h("p", { class: "note" }, "Ferme le jeu et Content Manager avant.")],
+    actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Réparer", kind: "primary", value: true }] });
+  if (!ok || S.cur?.id !== c.id) return;
+  let kept = "";
+  try {
+    if (nEdits()) { const d = await api("diff", { id: c.id, edits: S.edits, find: true }); kept = d.same?.[0] || await savePresetAs(`${c.name.slice(0, 40)} - avant réparation`, "Gardé avant de réparer la voiture", "exact", false); }
+    const r = await api("reset", { id: c.id, all: all.checked }); await api("car_broken", { id: c.id, on: true }); applyRow(r.row); setCurPreset(""); frResync(); S.tab = "fx"; await openCar(c.id, true);
+  } catch (e) { return toast(e.message, true); }
+  await modal({ title: "C'est réparé", body: [h("p", null, tuned ? "Elle est d'origine. Lance le jeu pour vérifier." : "Elle était déjà d'origine côté réglages."), kept ? h("p", null, `Tes réglages sont dans le preset « ${kept} ».`) : null, h("p", { class: "note" }, "Toujours cassée ? Le mod lui-même est abîmé, ou Custom Shaders Patch est trop vieux : réinstalle la voiture.")], actions: [{ label: "OK", kind: "primary", value: true }] });
 }
 function smokeCard(info) {
   const box = h("div"), o = { intensity: .5, tone: "noir", long: 1, side: "gauche", ...(info.smoke || {}) }; let on = !!info.smoke;
@@ -2662,19 +2676,7 @@ function presetChoice() {
     S.presets = r.presets; setCurPreset(r.saved); return ` · preset « ${r.saved} » ${p ? "mis à jour" : "créé"}`;
   } };
 }
-/* voitures déjà réglées alors que leur modèle 3D ne le supporte pas : elles sont cassées dans le jeu, on propose de les réparer */
-async function tiedCheck() {
-  const l = S.cars.filter(c => c.tied); if (!l.length || S.online) return;
-  const s = l.length > 1, ok = await modal({ title: s ? "Voitures à remettre d'origine" : "Voiture à remettre d'origine", body: [
-    h("p", null, (s ? "Ces voitures ne s'affichent plus" : "Cette voiture ne s'affiche plus") + " dans le jeu (« Failed to decrypt model ») :"), h("ul", null, l.map(c => h("li", null, c.name))),
-    h("p", null, "L'auteur a lié le modèle 3D aux réglages d'origine. Il faut les remettre. Le son et la fumée que tu as choisis restent."), h("p", { class: "note" }, "Ferme le jeu et Content Manager avant.")],
-    actions: [{ label: "Plus tard", kind: "ghost", value: false }, { label: "Remettre d'origine", kind: "primary", value: true }] });
-  if (!ok) return;
-  let n = 0; for (const c of l) try { const r = await api("reset", { id: c.id }); applyRow(r.row); n++; } catch (e) { toast(c.name + " : " + e.message, true); }
-  if (n) { toast(n > 1 ? n + " voitures remises d'origine" : l[0].name + " est remise d'origine"); frResync(); if (S.cur && l.some(c => c.id === S.cur.id)) await openCar(S.cur.id, true); }
-}
 async function doApply(skipConfirm) {
-  if (S.cur.tied) return toast("Les réglages de cette voiture sont verrouillés par son auteur.", true);
   if (S.online) return toast("Tes tunes sont coupés : réactive-les à gauche pour modifier une voiture.", true);
   // tout a ete remis d'origine section par section : le vrai fichier d'origine revient
   if (!nEdits()) return S.cars.find(c => c.id === S.cur.id)?.status === "modifiee" ? resetNow() : toast("Aucune modification à appliquer.", true);
@@ -2683,8 +2685,10 @@ async function doApply(skipConfirm) {
   let wide = 0; try { const m = await api("menu_fit", { id: S.cur.id, edits: S.edits, auto: true }), e = normEdits(m.edits); if (JSON.stringify(e) !== JSON.stringify(normEdits(S.edits))) { wide = m.n; S.edits = e; renderFooter(); } } catch (e) { }
   let ch = [], wn = [], same = []; try { const d = await api("diff", { id: S.cur.id, edits: S.edits, find: true }); ch = d.changes; wn = d.warnings; same = d.same || []; } catch (e) { }
   const car = S.cur.id, inPre = same.length ? (same.includes(curPreset()?.name) ? curPreset().name : same[0]) : "", pre = skipConfirm === true || inPre ? null : presetChoice();
-  const ok = skipConfirm === true || (!PREFS.confirmApply && !pre) || await modal(!PREFS.confirmApply ? { title: "Appliquer à la voiture", body: [pre.el, warnBox(wn)], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Appliquer", kind: "primary", value: true }] } : { title: "Appliquer à la voiture", wide: true, scroll: true,
-    body: [pre?.el, inPre ? h("p", { class: "note", style: "margin-top:0" }, `Ces réglages sont déjà dans le preset « ${inPre} ».`) : null, ch.length ? [h("p", null, `${ch.length} réglage${ch.length > 1 ? "s" : ""} modifié${ch.length > 1 ? "s" : ""} sur ${S.cur.name} :`), changesTable(ch)] : null, wide ? h("p", { class: "note" }, `Le menu de réglages du jeu est élargi pour ${wide > 1 ? wide + " valeurs" : "une valeur"}, sinon le jeu les ramènerait à sa limite.`) : null, warnBox(wn),
+  /* jamais bloqué : on dit juste quoi faire si elle casse */
+  const risk = S.cur.broken ? h("div", { class: "warnbox", id: "riskBox" }, "Tu as déjà vu cette voiture cassée en jeu après un réglage. Si ça recommence : Son et effets, « Ma voiture est cassée ».") : S.cur.tied ? h("p", { class: "note", id: "riskBox" }, "Le modèle 3D de cette voiture est protégé : il arrive qu'un réglage casse son affichage. Si c'est le cas : Son et effets, « Ma voiture est cassée ».") : null;
+  const ok = skipConfirm === true || (!PREFS.confirmApply && !pre) || await modal(!PREFS.confirmApply ? { title: "Appliquer à la voiture", body: [pre.el, risk, warnBox(wn)], actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Appliquer", kind: "primary", value: true }] } : { title: "Appliquer à la voiture", wide: true, scroll: true,
+    body: [pre?.el, inPre ? h("p", { class: "note", style: "margin-top:0" }, `Ces réglages sont déjà dans le preset « ${inPre} ».`) : null, ch.length ? [h("p", null, `${ch.length} réglage${ch.length > 1 ? "s" : ""} modifié${ch.length > 1 ? "s" : ""} sur ${S.cur.name} :`), changesTable(ch)] : null, wide ? h("p", { class: "note" }, `Le menu de réglages du jeu est élargi pour ${wide > 1 ? wide + " valeurs" : "une valeur"}, sinon le jeu les ramènerait à sa limite.`) : null, risk, warnBox(wn),
       h("p", { style: "margin-top:12px" }, "Écrit dans :"), h("div", { class: "path-hint" }, path),
       h("p", { class: "note", style: "margin-top:10px" }, "Ferme le jeu et Content Manager avant.")],
     actions: [{ label: "Annuler", kind: "ghost", value: false }, { label: "Appliquer", kind: "primary", value: true }] });
@@ -4733,7 +4737,7 @@ async function init() {
   if (firstRun) await showIntro();
   helloBox();
   if (S.version && PREFS.seenVersion !== S.version) { PREFS.seenVersion = S.version; savePrefs(); }
-  setTimeout(() => tiedCheck().catch(() => { }).finally(() => checkUpdate("boot")), 600);
+  setTimeout(() => checkUpdate("boot"), 600);
   setInterval(() => { if (!document.querySelector(".ov.force") && !S.pushing) { S.pushTo = ""; S.pushN = 0; FR.me?.update_to && vcmp(APPV, FR.me.update_to) < 0 ? pushCheck() : checkUpdate("quiet"); } }, 2 * 3600 * 1000);
 }
 function applyInit(d) {

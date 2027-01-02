@@ -122,7 +122,7 @@ pub fn locked(path: &Path) -> bool {
 }
 
 /// Modele crypte par CSP et lie au data.acd : la cle depend de l'empreinte du fichier d'origine (entree « acd.checksum »).
-/// Le moindre reglage rend la voiture impossible a afficher (« Failed to decrypt model »). Lit la fin du fichier et la liste des entrees.
+/// Un reglage peut rendre la voiture impossible a afficher (« Failed to decrypt model »), mais pas toujours. Lit la fin du fichier et la liste des entrees.
 pub fn tied(path: &Path) -> bool {
     const MARK: &[u8] = b"__AC_SHADERS_PATCH_KN5ENC_v1__";
     let scan = || -> std::io::Result<bool> {

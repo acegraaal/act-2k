@@ -315,7 +315,8 @@ impl Car {
             "origine"
         }
     }
-    /// Modele 3D lie au data.acd d'origine par l'auteur : aucun reglage possible (un .kn5 du dossier le dit)
+    /// Modele 3D protege par l'auteur, avec une empreinte du data.acd. Selon la voiture, un reglage casse l'affichage ou ne change rien :
+    /// l'app previent, elle ne bloque jamais.
     pub fn tied(&self) -> bool {
         fs::read_dir(&self.path).map_or(false, |d| d.flatten().map(|e| e.path()).any(|p| p.extension().map_or(false, |x| x.eq_ignore_ascii_case("kn5")) && crate::kn5::tied(&p)))
     }
@@ -581,12 +582,7 @@ fn header_of(car: &Car) -> Vec<u8> {
     acd_header(&raw)
 }
 
-pub const TIED: &str = "L'auteur de cette voiture a lié son modèle 3D à ses réglages d'origine : si on en change un seul, elle ne s'affiche plus dans le jeu.";
-
 pub fn apply_car(car: &mut Car, edits: &Edits, store: &Store) -> R<Vec<String>> {
-    if car.tied() {
-        return Err(TIED.into());
-    }
     backup_original(store, car);
     let was_srv = car.server_mode();
     let server = car.live().is_file() || car.parked_path().is_file();
@@ -837,11 +833,6 @@ pub fn go_solo(cars: &mut [Car], store: &Store) -> (Vec<String>, Vec<String>, Ve
             missing.push(cid);
             continue;
         };
-        // reglee avant que l'app sache la reconnaitre : elle reste d'origine, sinon elle ne s'affiche plus
-        if car.tied() {
-            st.shift_remove(&cid);
-            continue;
-        }
         let r = sanitize_edits(&st[&cid]).and_then(|e| apply_car(car, &e, store));
         match r {
             Ok(_) => {
