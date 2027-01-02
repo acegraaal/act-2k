@@ -260,6 +260,7 @@ pub fn spawn_new() {
         let mut cmd = std::process::Command::new(exe);
         cmd.args(&args).arg("--updated");
         crate::platform::detach(&mut cmd);
+        crate::platform::allow_front();
         let _ = cmd.spawn();
     }
 }

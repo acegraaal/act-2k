@@ -15,6 +15,7 @@ mod core;
 mod friends;
 mod modzip;
 mod part;
+mod place;
 mod platform;
 mod report;
 mod update;
@@ -879,6 +880,7 @@ fn other_instance(store: &car::Store) -> bool {
         return false;
     }
     if let Ok(mut s) = std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(400)) {
+        platform::allow_front();
         let _ = write!(s, "GET /focus HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
         let _ = s.read_to_string(&mut r);
     }

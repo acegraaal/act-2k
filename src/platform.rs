@@ -247,6 +247,7 @@ pub fn ensure_installed(portable: bool, store: &crate::car::Store) -> Boot {
             let mut c = Command::new(&target);
             c.args(std::env::args().skip(1));
             detach(&mut c);
+            allow_front();
             if c.spawn().is_ok() {
                 return Boot::Exit;
             }
@@ -299,10 +300,12 @@ pub enum WinMsg {
 #[cfg(windows)]
 pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn Fn(WinMsg) + Send + Sync>)) -> Result<(), String> {
     use std::fs;
+    use crate::place;
+    use std::time::{Duration, Instant};
     use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
     use tao::event::{Event, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder};
-    use tao::window::{Icon, WindowBuilder};
+    use tao::window::{Icon, Window, WindowBuilder};
     use wry::{WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
     let el = EventLoopBuilder::<WinMsg>::with_user_event().build();
@@ -311,9 +314,8 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
         let _ = proxy.send_event(m);
     }));
     let icon = Icon::from_rgba(include_bytes!("../assets/icon64.rgba").to_vec(), 64, 64).ok();
-    // taille et position memorisees (sinon : adaptee a l'ecran)
     let geo_file = data_dir.join("fenetre.txt");
-    let saved: Vec<f64> = fs::read_to_string(&geo_file).ok().map(|t| t.split_whitespace().filter_map(|x| x.parse().ok()).collect()).unwrap_or_default();
+    let saved = fs::read_to_string(&geo_file).ok().and_then(|t| place::read(&t));
     let window = WindowBuilder::new()
         .with_title(APP_NAME)
         .with_inner_size(LogicalSize::new(1380.0, 900.0))
@@ -322,37 +324,68 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
         .with_visible(false)
         .build(&el)
         .map_err(|e| e.to_string())?;
-    if let Some(mon) = window.current_monitor() {
-        let sc = mon.scale_factor();
-        let (mx, my) = (mon.position().x as f64, mon.position().y as f64);
-        let (mw, mh) = (mon.size().width as f64, mon.size().height as f64);
-        // place laissee a la barre des taches
-        let (aw, ah) = (mw, mh - 48.0 * sc);
-        let fits = |w: f64, h: f64| w <= aw && h <= ah;
-        if saved.len() == 5 && saved[4] == 1.0 {
-            window.set_maximized(true);
-        } else if saved.len() == 5 && fits(saved[2], saved[3])
-            && saved[0] >= mx - 8.0 && saved[1] >= my - 8.0 && saved[0] + saved[2] <= mx + mw + 8.0 && saved[1] + saved[3] <= my + mh + 8.0 {
-            window.set_outer_position(PhysicalPosition::new(saved[0], saved[1]));
-            window.set_inner_size(PhysicalSize::new(saved[2], saved[3]));
-        } else {
-            let (w, h) = (1380.0 * sc, 900.0 * sc);
-            if w + 40.0 * sc > aw || h + 60.0 * sc > ah {
-                window.set_maximized(true);
-            } else {
-                window.set_outer_position(PhysicalPosition::new(mx + (aw - w) / 2.0, my + (ah - h) / 2.0));
-            }
+    // tous les ecrans, le principal en premier
+    let screens = |w: &Window| -> Vec<place::Mon> {
+        let mon = |m: tao::monitor::MonitorHandle| place::Mon { x: m.position().x as f64, y: m.position().y as f64, w: m.size().width as f64, h: m.size().height as f64, scale: m.scale_factor() };
+        let main = w.primary_monitor().or_else(|| w.current_monitor()).map(mon);
+        let rest: Vec<place::Mon> = w.available_monitors().map(mon).filter(|m| Some(*m) != main).collect();
+        main.into_iter().chain(rest).collect()
+    };
+    let put = |w: &Window, g: &place::Geo| {
+        let pos = PhysicalPosition::new(g.x.round() as i32, g.y.round() as i32);
+        // deux fois : en arrivant sur un ecran qui a une autre echelle, Windows change la taille, puis le bord bouge
+        w.set_outer_position(pos);
+        w.set_inner_size(PhysicalSize::new(g.w.round() as u32, g.h.round() as u32));
+        w.set_outer_position(pos);
+        if g.max {
+            w.set_maximized(true);
         }
+    };
+    // derniere place connue en taille normale : reste juste quand la fenetre est agrandie ou reduite
+    let mut geo = place::place(saved, &screens(&window));
+    if let Some(g) = &geo {
+        put(&window, g);
     }
-    let save_geo = {
-        let geo_file = geo_file.clone();
-        move |w: &tao::window::Window| {
-            let max = w.is_maximized();
-            let (p, z) = (w.outer_position().unwrap_or(PhysicalPosition::new(0, 0)), w.inner_size());
-            if !w.is_minimized() {
-                let _ = fs::write(&geo_file, format!("{} {} {} {} {}", p.x, p.y, z.width, z.height, if max { 1 } else { 0 }));
+    let mut kept = String::new();
+    let mut note = move |w: &Window| {
+        if !w.is_minimized() {
+            let (Ok(p), z) = (w.outer_position(), w.inner_size()) else { return };
+            if w.is_maximized() {
+                if let (Some(g), Some(m)) = (geo.as_mut(), w.current_monitor()) {
+                    g.max = true;
+                    g.at = (m.position().x as f64 + m.size().width as f64 / 2.0, m.position().y as f64 + m.size().height as f64 / 2.0);
+                }
+            } else if z.width > 0 && z.height > 0 {
+                let (x, y, ww, h) = (p.x as f64, p.y as f64, z.width as f64, z.height as f64);
+                geo = Some(place::Geo { x, y, w: ww, h, max: false, at: (x + ww / 2.0, y + h / 2.0) });
             }
         }
+        let t = geo.as_ref().map(place::write).unwrap_or_default();
+        if !t.is_empty() && t != kept {
+            let tmp = geo_file.with_extension("tmp");
+            if fs::write(&tmp, &t).and_then(|_| fs::rename(&tmp, &geo_file)).is_ok() {
+                kept = t;
+            }
+        }
+    };
+    // devant les autres fenetres, meme quand Windows refuse de donner la main
+    let front = move |w: &Window| {
+        if w.is_minimized() {
+            w.set_minimized(false);
+        }
+        // ecran debranche entre-temps : ramenee sur celui qui reste
+        let l = screens(w);
+        if let (Ok(p), z) = (w.outer_position(), w.inner_size()) {
+            let g = place::Geo { x: p.x as f64, y: p.y as f64, w: z.width as f64, h: z.height as f64, max: false, at: (0.0, 0.0) };
+            if !w.is_maximized() && !place::seen(&g, &l) {
+                if let Some(m) = l.first() {
+                    put(w, &place::fresh(m));
+                }
+            }
+        }
+        w.set_always_on_top(true);
+        w.set_always_on_top(false);
+        w.set_focus();
     };
     let mut ctx = WebContext::new(Some(data_dir));
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
@@ -372,26 +405,37 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
         .build(&window)
         .map_err(|e| e.to_string())?;
     window.set_visible(true);
+    front(&window);
+    // la place est notee peu apres chaque deplacement : une coupure ou une mise a jour ne la perd pas
+    let mut later: Option<Instant> = None;
     el.run(move |event, _, cf| {
-        *cf = ControlFlow::Wait;
         let _ = &webview;
+        let mut quit = false;
         match event {
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                save_geo(&window);
-                *cf = ControlFlow::Exit
-            }
-            Event::UserEvent(WinMsg::Quit) => {
-                save_geo(&window);
-                *cf = ControlFlow::Exit
-            }
-            Event::UserEvent(WinMsg::Focus) => {
-                window.set_minimized(false);
-                window.set_focus();
-            }
+            Event::WindowEvent { event: WindowEvent::Moved(_) | WindowEvent::Resized(_), .. } => later = Some(Instant::now() + Duration::from_millis(500)),
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } | Event::UserEvent(WinMsg::Quit) => quit = true,
+            Event::UserEvent(WinMsg::Focus) => front(&window),
             Event::LoopDestroyed => std::process::exit(0),
             _ => {}
         }
+        if quit || later.map_or(false, |t| Instant::now() >= t) {
+            later = None;
+            note(&window);
+        }
+        *cf = match later {
+            _ if quit => ControlFlow::Exit,
+            Some(t) => ControlFlow::WaitUntil(t),
+            None => ControlFlow::Wait,
+        };
     });
+}
+
+/// A appeler juste avant de laisser la main a une autre instance de l'app : Windows l'autorise alors a passer devant.
+pub fn allow_front() {
+    #[cfg(windows)]
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows::Win32::UI::WindowsAndMessaging::ASFW_ANY);
+    }
 }
 
 /// Repli si WebView2 est absent : Edge en mode application (present sur Windows 10/11).

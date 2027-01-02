@@ -4,6 +4,12 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.29]
+! Mise à jour obligatoire
+- La fenêtre se rouvre au même endroit, à la même taille et sur le même écran, aussi sur un deuxième écran ou en plein écran.
+- La fenêtre s'ouvre devant les autres. Relancer l'app quand elle est déjà ouverte la remet devant.
+- Si l'écran où elle était est débranché, elle revient sur l'écran principal.
+
 ## [2.11.28]
 ! Mise à jour obligatoire
 + Page d'une voiture plus simple : un menu à gauche (moteur, freins, suspensions…) et une seule partie affichée à la fois. Pour la puissance, les chiffres et le curseur passent avant la courbe.
