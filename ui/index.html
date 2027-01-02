@@ -8,7 +8,7 @@
 window.__BOOT = __PREFS__;
 (function () { var t = (window.__BOOT && window.__BOOT.theme) || "auto";
   if (t === "auto") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  document.documentElement.dataset.theme = t; })();
+  document.documentElement.dataset.skin = t; document.documentElement.dataset.theme = t === "light" || t === "sand" ? "light" : "dark"; })();
 </script>
 <link rel="icon" type="image/png" href="/icon.png">
 <style>
@@ -36,6 +36,12 @@ window.__BOOT = __PREFS__;
   --sh:0 10px 30px rgba(25,35,55,.12); --sh-l:0 24px 70px rgba(25,35,55,.2);
   color-scheme:light;
 }
+/* themes : memes formes, autres fonds. « dark » et « light » sont les deux d'origine */
+:root[data-skin=black]{--bg:#000000;--panel:#0d0d0e;--panel2:#121214;--panel3:#1b1b1e;--line:#232327;--line2:#18181b;--line3:#35353b;--text:#f2f2f3;--text2:#cfcfd3;--muted:#96969e;--dim:#73737b;--inset:#08080a;--bar:#000000;--th:#0f0f11;--hover:#222226;--tipbg:#141416;--banner:radial-gradient(120% 140% at 0% 100%,#121214 0%,#000000 60%);--c-grid:#18181b;--c-text:#73737b;--c-base:#96969e;--c-hp:#f2f2f3;--c-tip:#141416}
+:root[data-skin=graphite]{--bg:#1b1c1e;--panel:#242628;--panel2:#292b2e;--panel3:#323538;--line:#383b3f;--line2:#2e3134;--line3:#4a4e53;--text:#ececed;--text2:#cdcfd1;--muted:#a0a4a8;--dim:#7f8388;--inset:#1f2123;--bar:#181a1b;--th:#26282a;--hover:#3a3d41;--tipbg:#2b2d30;--banner:radial-gradient(120% 140% at 0% 100%,#292b2e 0%,#1b1c1e 60%);--c-grid:#2e3134;--c-text:#7f8388;--c-base:#a0a4a8;--c-hp:#ececed;--c-tip:#2b2d30}
+:root[data-skin=night]{--bg:#0a1122;--panel:#111b31;--panel2:#15213b;--panel3:#1c2a49;--line:#223253;--line2:#182542;--line3:#33466e;--text:#e8eefb;--text2:#c4d0e8;--muted:#8fa0c2;--dim:#6c7da0;--inset:#0d1629;--bar:#080e1c;--th:#131d35;--hover:#223256;--tipbg:#16223d;--banner:radial-gradient(120% 140% at 0% 100%,#15213b 0%,#0a1122 60%);--c-grid:#182542;--c-text:#6c7da0;--c-base:#8fa0c2;--c-hp:#e8eefb;--c-tip:#16223d}
+:root[data-skin=coffee]{--bg:#171310;--panel:#211b17;--panel2:#271f1a;--panel3:#322822;--line:#3a2f28;--line2:#2b231d;--line3:#4f4138;--text:#f1e9e1;--text2:#d7cabd;--muted:#a89788;--dim:#857567;--inset:#1b1613;--bar:#13100d;--th:#231c18;--hover:#3a2f27;--tipbg:#2a221c;--banner:radial-gradient(120% 140% at 0% 100%,#271f1a 0%,#171310 60%);--c-grid:#2b231d;--c-text:#857567;--c-base:#a89788;--c-hp:#f1e9e1;--c-tip:#2a221c}
+:root[data-skin=sand]{--bg:#efe9df;--panel:#fbf8f2;--panel2:#f4efe5;--panel3:#e9e2d5;--line:#ddd4c4;--line2:#e8e0d2;--line3:#c6baa5;--text:#2a241c;--text2:#463d31;--muted:#6d6253;--dim:#877b6a;--inset:#f5f0e6;--bar:#faf6ef;--th:#f3ede3;--hover:#e2d9ca;--tipbg:#fbf8f2;--banner:radial-gradient(120% 140% at 0% 100%,#f4efe5 0%,#efe9df 60%);--c-grid:#e8e0d2;--c-text:#877b6a;--c-base:#6d6253;--c-hp:#2a241c;--c-tip:#fbf8f2}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:13px/1.5 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
@@ -219,7 +225,7 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .mtools{display:flex;gap:4px}
 .mtools .icobtn{position:relative;border:1px solid var(--line)}
 .mtools .icobtn.on{background:var(--accent-soft);color:var(--accent-t)}
-.mtools .icobtn.adm .ic{color:var(--danger);font-weight:800}
+.mtools .icobtn.adm .ic{font-weight:800}
 .mtools .ic{font-size:15px;font-weight:700}
 .dotn{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .flist{display:flex;flex-direction:column;min-height:0;flex:1}
@@ -381,10 +387,13 @@ details.psec[open]>summary h4::before{transform:rotate(90deg)}
 .gbrow .gv{text-align:right;white-space:nowrap}
 .txpill{border-color:var(--accent);color:var(--accent-t)}
 .txpill span{font-variant-numeric:tabular-nums}
-.pb.zip i{background:repeating-linear-gradient(45deg,var(--accent),var(--accent) 8px,color-mix(in srgb,var(--accent) 60%,transparent) 8px,color-mix(in srgb,var(--accent) 60%,transparent) 16px);background-size:22px 22px;animation:stripes .8s linear infinite}
-@keyframes stripes{to{background-position:22px 0}}
+.pb.zip i{width:30%;animation:pbgo 1.3s ease-in-out infinite alternate}
+@keyframes pbgo{from{margin-left:0}to{margin-left:70%}}
 .txrun{display:grid;gap:1px}
-.txrun .deal{border-radius:8px;background:var(--inset)}
+.txrun .deal{border-radius:8px;background:var(--inset);align-items:center;animation:none;font-variant-numeric:tabular-nums}
+.txall>span{display:grid;gap:1px}.txall b{color:var(--text)}.txall small{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.txnext{margin-top:12px}.txnext h5{margin:0 0 4px;font-size:12.5px;font-weight:600;color:var(--muted)}.txnext>div{display:flex;align-items:center;gap:12px;padding:3px 0 3px 14px;border-top:1px solid var(--line2)}.txnext span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.txnext small{color:var(--muted);font-variant-numeric:tabular-nums}.txnext .btn{padding:4px 12px;color:var(--muted)}
+.txl{display:block;margin-top:6px}.txl>small{margin:0!important;color:var(--text2)!important}
 .maint{display:flex;align-items:center;justify-content:center;height:100%;padding:20px}
 .mcard{max-width:460px;text-align:center;padding:34px 30px;animation:wnpop .4s var(--ease)}
 .mcard h2{margin:6px 0 8px;font-size:20px}
@@ -917,6 +926,16 @@ input[type=range]{height:20px;margin:2px 0;border-radius:0;background:linear-gra
 .ttl{display:flex;align-items:center;gap:12px;min-width:0}.ttl h1{min-width:0}.kun{flex:none;font-size:11.5px;font-weight:600;line-height:1;padding:5px 9px;border-radius:20px;color:var(--text2);background:color-mix(in srgb,var(--panel3) 85%,transparent);border:1px solid var(--line3);cursor:help}.kun.k{color:var(--bg);background:var(--text);border-color:transparent}
 .tag.ks{color:var(--text2)}.cc .tag.ks{right:auto;left:8px;color:#ecedef}
 .adm .tabs{flex-wrap:wrap;height:auto;flex:none}.adm .dvtop select,.adm .srow select{width:auto}
+.admw{flex:1;min-height:0;display:grid;grid-template-columns:172px minmax(0,1fr)}
+#admNav{display:flex;flex-direction:column;gap:2px;padding:14px 10px;border-right:1px solid var(--line);overflow:auto}#admNav button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:0;background:none;border-radius:9px;padding:9px 12px;color:var(--text2);cursor:pointer;font-weight:520}#admNav button:hover{background:var(--hover)}#admNav button.on{background:var(--panel3);color:var(--text);font-weight:620}#admNav i{font-style:normal;font-size:11.5px;font-weight:650;min-width:20px;text-align:center;border-radius:20px;padding:1px 6px;background:var(--accent);color:var(--on-accent)}
+.admc{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0}.adm-body{flex:1;min-height:0}.admp{max-width:880px;display:grid;gap:16px;padding-bottom:56px}.admsub{justify-self:start}
+.admk{display:flex;flex-wrap:wrap;gap:10px 44px}.admk b{display:block;font-size:22px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums}.admk span{color:var(--text2);font-size:12.5px}.admk small{display:block;color:var(--muted);font-size:11.5px}
+.admd{display:grid;gap:7px}.adm .srow{min-height:40px}.adm .srow.chg .l::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:8px;vertical-align:middle}.adm .srow .now{color:var(--text2)}.adm .srow .now:empty{display:none}.adm .srow .un{width:62px;color:var(--muted);font-size:12.5px}
+.admn{display:flex;border:1px solid var(--line3);border-radius:9px;overflow:hidden;background:var(--inset)}.admn:focus-within{border-color:var(--accent)}.admn button{width:34px;border:0;background:none;color:var(--text2);font-size:16px;line-height:1;cursor:pointer;touch-action:none;user-select:none}.admn button:hover{background:var(--hover);color:var(--text)}.fx .admn input[type=text]{width:72px;border:0;border-radius:0;background:none;text-align:center;padding:8px 2px;font-variant-numeric:tabular-nums}
+.admb{display:none;position:absolute;left:0;right:0;bottom:0;align-items:center;gap:10px;padding:11px 20px;border-top:1px solid var(--line);background:var(--panel)}.admb.on{display:flex}.admb span{flex:1;font-weight:550}
+@container main (max-width:820px){.admw{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}#admNav{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);padding:8px 10px}#admNav button{white-space:nowrap}}
+.skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}.skins button{display:grid;gap:6px;justify-items:center;padding:5px 5px 7px;border:1px solid transparent;border-radius:11px;background:none;color:var(--text2);font-size:12px;cursor:pointer}.skins button:hover{background:var(--hover)}.skins button.on{border-color:var(--accent);color:var(--text);font-weight:600}
+.sk{display:flex;gap:5px;width:100%;height:56px;padding:6px;border-radius:7px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 14%,transparent)}.sk i{width:9px;border-radius:3px}.sk span{flex:1;border-radius:4px;padding:7px;display:flex;flex-direction:column;gap:6px}.sk u{height:4px;width:70%;border-radius:2px;opacity:.85}.sk em{height:4px;width:42%;border-radius:2px;background:var(--accent)}
 /* reglages : la voiture et ses parties a gauche, les reglages de la partie a droite */
 .atl{display:grid;grid-template-columns:minmax(300px,42%) minmax(0,1fr);gap:22px;align-items:start}
 .atl .grid{grid-template-columns:minmax(0,1fr)}
@@ -967,14 +986,22 @@ input[type=range]{height:20px;margin:2px 0;border-radius:0;background:linear-gra
 .spb i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--accent) 42%,var(--panel3));border-right:2px solid var(--accent)}.spb u{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed var(--muted);opacity:.6}
 .spb span{position:absolute;top:0;line-height:34px;left:12px;font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}.spb i~span~span{left:auto;right:12px}
 .f .lim .spb input,.atl .f .lim .spb input{position:absolute;inset:0;width:100%;height:100%;margin:0;background:none;cursor:ew-resize;opacity:0}.spb:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.zn button:first-child{grid-column:1/-1}
+.zn button[data-z=all]{grid-column:1/-1}
+/* page voiture : un menu d'une ligne par partie, et une seule partie a la fois */
+.zn{gap:3px}.zn button{min-height:38px;padding:7px 12px;border-color:transparent;background:none;border-radius:9px}.zn b{font-size:13.5px;font-weight:550;color:var(--text2)}.zn small{display:none}.zn button.on{border-color:transparent;box-shadow:none}.zn button.on b{color:var(--text);font-weight:650}.zn button[data-z=all] b{color:var(--muted)}.zn i{min-width:21px;text-align:center;padding:2px 6px}
+.atl{grid-template-columns:minmax(280px,36%) minmax(0,1fr)}.atl:has(.xoff){grid-template-columns:190px minmax(0,1fr)}.atl:has(.xoff) .zn{grid-template-columns:minmax(0,1fr)}.atl:has(.xoff) .xr>.xw{order:1}.atl:has(.xoff)>div:last-child{max-width:980px}
+.xoff{min-height:34px;border:0;text-align:left;padding:6px 12px;color:var(--muted);font-size:12.5px}
+.atl .tools{justify-content:space-between;gap:16px;min-height:38px}#znT{min-width:0;display:flex;align-items:baseline;gap:12px;overflow:hidden}#znT h2{margin:0;font-size:19px;font-weight:650;white-space:nowrap}#znT span{color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.atl .tools input[type=text]{width:230px;flex:none}
+/* puissance : les chiffres et le curseur d'abord, la courbe ensuite */
+.atl .power{display:flex;flex-direction:column;gap:14px}.atl .pctl{order:-1;flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:12px 28px}.atl #pinfo{display:flex;flex-wrap:wrap;gap:4px 28px}.atl #pinfo>div{margin:0!important}.atl .pctl>div:nth-child(2){flex:1;min-width:220px}.atl .pctl .lbl{letter-spacing:0;text-transform:none;font-size:12px}.atl .pctl .big{font-size:26px;font-weight:600}.atl .chartwrap{height:210px}
+.banner img{width:46%;object-position:50% 58%}
 @container main (max-width:780px){.atl{grid-template-columns:minmax(0,1fr)}.xr{position:static;max-height:none;overflow:visible}.xr>.xw{flex:none;display:block}.xv{aspect-ratio:16/6.8}.zn{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.zn small{display:none}.zn button{min-height:40px}
   .f{grid-template-columns:minmax(0,1fr) 70px 84px 40px 78px;gap:8px}.stat{padding:0 10px}.stat .was{display:none}.stat b{font-size:14.5px}}
 .hhead{display:flex;align-items:center;gap:14px;margin:20px 0 20px}.hhead h2{margin:0;font-size:24px;font-weight:680;letter-spacing:-.02em}.hhead span{color:var(--muted);white-space:nowrap}.hhead .btn{min-width:0;overflow:hidden;text-overflow:ellipsis}.hhead .btn{margin-left:auto}
 .toast::before{background:var(--ok)}
 body.paddock main{grid-template-columns:0 1fr}body.paddock aside{opacity:0;pointer-events:none;border-right:0}
 body.paddock #sideBtn{visibility:hidden}
-:root[data-theme=light] .banner{--text:#ecedef;--text2:#c0c4ca;--muted:#a3a9b2;--dim:#868c95;--line3:#3a3f47;--accent-t:var(--accent);color:var(--text);background:#101215}
+:root[data-theme=light] .banner{--text:#ecedef;--panel3:#26292f;--bg:#101215;--text2:#c0c4ca;--muted:#a3a9b2;--dim:#868c95;--line3:#3a3f47;--accent-t:var(--accent);color:var(--text);background:#101215}
 :root[data-theme=light] .banner h1,:root[data-theme=light] .banner .id{text-shadow:none}
 :root[data-theme=light] .stat b.m{color:var(--accent)}
 .tabs{overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tab{white-space:nowrap;flex:none}
@@ -1283,7 +1310,7 @@ async function openCar(id, force) {
     const d = await api("open", { id });
     clearTimeout(slow);
     S.enter = true;
-    S.cur = d; S.page = null; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
+    S.cur = d; S.page = null; if (S.zone === "all") S.zone = "engine"; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
     if (!["presets", "guided", "studio", "fx"].includes(S.tab)) S.tab = "tune";
     if (S.backTab && !d.tied) { S.tab = S.backTab; S.backTab = ""; }
     if (S.back3d && S.tab === "tune" && !no3d(d)) { S.tab = "studio"; S.back3d = false; }
@@ -1356,7 +1383,7 @@ function renderMain0() {
     renderStats(); return;
   }
   const mods = nEdits(), nPre = S.presets.filter(p => isMineCar(p) || nearPreset(p)).length;
-  const tabs = h("div", { class: "tabs" }, d.tied ? h("div", { class: "tab on" }, "Son et effets") : [no3d(d) ? null : ["studio", "Voiture 3D"], ["guided", "Assistant"], ["tune", "Réglages"], ["presets", "Presets"], ["adv", "Fichiers"], ["fx", "Expérimental"]].filter(Boolean).map(([k, l]) =>
+  const tabs = h("div", { class: "tabs" }, d.tied ? h("div", { class: "tab on" }, "Son et effets") : [["tune", "Réglages"], ["guided", "Assistant"], ["presets", "Presets"], ["fx", "Son et effets"], no3d(d) ? null : ["studio", "Voiture 3D"], ["adv", "Fichiers"]].filter(Boolean).map(([k, l]) =>
     h("div", { class: "tab" + (S.tab === k ? " on" : ""), onclick: () => { S.tab = k; S.back3d = false; renderMain(); } }, l,
       k === "presets" && nPre ? h("span", { class: "tn", title: nPre + (nPre > 1 ? " presets vont" : " preset va") + " sur cette voiture" }, nPre) : null,
       ((k === "adv" && S.cur.files.some(fileChanged)) || (k === "tune" && JSON.stringify(S.edits) !== S.saved)) && h("span", { class: "dot", title: "Réglages modifiés, pas encore appliqués" }))),
@@ -1590,19 +1617,20 @@ const zoneObs = new ResizeObserver(E => underZone(E.map(e => e.target)));
 const zoned = (el, p) => { el.zone = p; zoneObs.observe(el); return el; };
 function limitBar(f, inp, P = showNum, un = "") {
   if (!f.lim) return null;
-  const [mn, lo, hi, mx] = f.lim, base = nm(f.base), pc = x => Math.round((x - mn) / (mx - mn) * 1000) / 10;
-  const st = Math.min(stepFor(base || (mx - mn)), (mx - mn) / 40), d = decimals(st);
+  const L = isLag(f), T = L ? lagS : x => x, F = L ? sLag : x => x, [mn, lo, hi, mx] = f.lim.map(T), base = nm(f.base) === null ? null : T(nm(f.base)), pc = x => Math.round((x - mn) / (mx - mn) * 1000) / 10;
+  if (L) P = x => x.toFixed(2).replace(".", ",");
+  const st = Math.min(stepFor(base || (mx - mn)), (mx - mn) / 40), d = L ? 2 : decimals(st), cur = () => { const v = nm(inp.value); return v === null ? null : T(v); };
   const rng = h("input", { type: "range", min: 0, max: 200, step: 1, "aria-label": f.label, style: `--a:${edge(pc(lo))};--b:${edge(pc(hi))}` });
   const msg = h("span", { class: "limt" }), U = un ? " " + un : "", m0 = h("span", null, "min " + P(mn)), m1 = h("span", null, "max " + P(mx));
   const at = x => { const v = mn + (mx - mn) * x / 200; return base !== null && Math.abs(v - base) < (mx - mn) / 90 ? base : +v.toFixed(d); };
-  rf(rng, x => { const v = x <= 0 ? at(0) : at(x), c = +rng.value === x ? nm(inp.value) ?? v : v; return [P(c) + U, c === base ? "origine" : x >= 200 ? "maximum" : x <= 0 ? "minimum" : c > hi || c < lo ? "hors conseillé" : ""]; });
+  rf(rng, x => { const v = x <= 0 ? at(0) : at(x), c = +rng.value === x ? cur() ?? v : v; return [P(c) + U, c === base ? "origine" : x >= 200 ? "maximum" : x <= 0 ? "minimum" : c > hi || c < lo ? "hors conseillé" : ""]; });
   rng.addEventListener("input", () => {
-    const v = at(+rng.value); inp.value = v === base ? f.base : String(v); // cran sur la valeur d'origine
+    const v = at(+rng.value); inp.value = v === base ? f.base : String(F(v)); // cran sur la valeur d'origine
     inp.dispatchEvent(new Event("input"));
   });
-  const draw = () => {
-    const v = nm(inp.value); if (v === null) return;
-    if (document.activeElement !== rng) rng.value = Math.max(0, Math.min(200, (v - mn) / (mx - mn) * 200));
+  const draw = force => {
+    const v = cur(); if (v === null) return;
+    if (force === true || document.activeElement !== rng) rng.value = Math.max(0, Math.min(200, (v - mn) / (mx - mn) * 200));
     const e = Math.abs(mx - mn) * 1e-6, same = sameVal(inp.value, f.base);
     const lvl = same ? 0 : v > mx + e || v < mn - e ? 2 : v > hi + e || v < lo - e ? 1 : 0, up = v > hi;
     msg.className = "limt" + (lvl ? " l" + lvl : ""); el.className = "lim" + (lvl ? " l" + lvl : "");
@@ -1638,38 +1666,46 @@ function menuCard() {
 }
 /* unité du fichier du jeu -> chiffre court et unité affichée (même table dans core.rs : unit_show) */
 const UNITS = { ratio: [100, "%"], m: [1000, "mm"], "N/m": [1e-3, "N/mm"], "N/m²": [1e-5, "N/mm/cm"], "Ns/m": [1e-3, "kN·s/m"], "Nm/k": [1e-3, "kNm"] };
-const unitK = f => UNITS[f.unit]?.[0] || 1, unitOf = f => UNITS[f.unit]?.[1] || f.unit;
+/* temps de réponse du turbo : le fichier du jeu garde la part de pression conservée à chaque calcul (333 par seconde, très près de 1).
+   On montre le temps pour arriver à 90 % : 0,003 × ln 10 ÷ (1 − valeur). Même calcul dans core.rs (lag_s). */
+const LAGK = .003 * Math.LN10, isLag = f => f.unit === "lag", lagS = v => v < 1 ? LAGK / (1 - v) : 99, sLag = s => +(1 - LAGK / Math.max(.004, s)).toFixed(6);
+const unitK = f => UNITS[f.unit]?.[0] || 1, unitOf = f => isLag(f) ? "s" : UNITS[f.unit]?.[1] || f.unit;
+/* valeur du fichier <-> valeur affichée */
+const shownOf = (f, v) => isLag(f) ? lagS(v) : v * unitK(f), rawOf = (f, x) => isLag(f) ? sLag(x) : tidy(x / unitK(f)), shownText = (f, v) => isLag(f) ? lagS(v).toFixed(2).replace(".", ",") : showNum(+(v * unitK(f)).toFixed(4));
 const UNIT_HELP = { "N/mm": "Force en newtons pour écraser de 1 mm.\n10 N, c'est environ 1 kg posé dessus.", "N/mm/cm": "Ce que le ressort gagne en dureté à chaque centimètre écrasé.", "kN·s/m": "Force de freinage de l'amortisseur : 1 kN (environ 100 kg) quand il bouge à 1 mètre par seconde.", kNm: "Couple qui retient la caisse. 1 kNm = 1000 Nm.", Nm: "Couple : une force de 1 newton au bout d'un levier de 1 mètre.", "kg·m²": "Plus le chiffre est petit, plus le moteur prend ses tours vite.", ":1": "Nombre de tours d'un côté pour 1 tour de l'autre.", g: "1 g = le pneu tient une force égale au poids de la voiture.", psi: "Pression. 14,5 psi = 1 bar.", bar: "Pression. 1 bar = 14,5 psi.", "tr/min": "Tours du moteur par minute.", ms: "Millièmes de seconde. 1000 ms = 1 seconde.", "°": "Degrés.", Hz: "Nombre de fois par seconde." };
 /* la même valeur, dite autrement */
-const unitAlso = (f, v) => v === null ? "" : f.unit === "psi" ? showNum(+(v / 14.5038).toFixed(2)) + " bar" : f.key?.toUpperCase() === "STEER_LOCK" ? showNum(Math.round(v * 2)) + "° en tout" : "";
+const unitAlso = (f, v) => v === null || isLag(f) ? "" : f.unit === "psi" ? showNum(+(v / 14.5038).toFixed(2)) + " bar" : f.key?.toUpperCase() === "STEER_LOCK" ? showNum(Math.round(v * 2)) + "° en tout" : "";
 const tidy = x => +x.toPrecision(7);
-/* un clic sur ▲ ou ▼ : environ 1 % de la valeur d'origine, arrondi à 1, 2 ou 5 */
+const round125 = r => { const p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return tidy((m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p); };
+/* un clic sur ▲ ou ▼ : environ 1 % de la valeur d'origine, et jamais plus de 1/150 de ce que la voiture accepte, arrondi à 1, 2 ou 5 */
 function fineStep(f, base) {
-  if (f.unit === "ratio" || f.unit === "%") return .5;
-  const x = Math.abs(base) || (f.lim ? (f.lim[3] - f.lim[0]) * unitK(f) : { Nm: 500, kNm: 100, "tr/min": 5000, "N/mm": 100, "N/mm/cm": 100, kg: 100, "°": 1, mm: 100, L: 50 }[unitOf(f)]) || 1; if (f.unit === "°" && x < 20) return .1; if (f.unit === "m") return x < 5 ? .1 : 1;
-  const r = x / 100, p = Math.pow(10, Math.floor(Math.log10(r))), m = r / p; return tidy((m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p);
+  const span = f.lim ? Math.abs(shownOf(f, f.lim[3]) - shownOf(f, f.lim[0])) : 0, cap_ = st => span > 0 ? Math.min(st, round125(span / 150)) : st;
+  if (isLag(f)) return Math.max(.01, round125((span || 3) / 300));
+  if (f.unit === "ratio" || f.unit === "%") return cap_(.5);
+  const x = Math.abs(base) || span || { Nm: 500, kNm: 100, "tr/min": 5000, "N/mm": 100, "N/mm/cm": 100, kg: 100, "°": 1, mm: 100, L: 50 }[unitOf(f)] || 1; if (f.unit === "°" && x < 20) return cap_(.1); if (f.unit === "m") return cap_(x < 5 ? .1 : 1);
+  return cap_(round125(x / 100));
 }
 /* ▲ ▼ à côté d'un chiffre ; garder appuyé pour aller plus vite, Maj = ×10 */
 function stepper(go, label) {
   let t = 0; const stop = () => { clearTimeout(t); t = 0; };
-  const b = (d, c, w) => h("button", { type: "button", tabindex: "-1", "aria-label": `${w} : ${label}`, title: w + " (garde appuyé, ou Maj pour ×10)", onpointerdown: e => { if (e.button) return; e.preventDefault(); stop(); const n = e.shiftKey ? 10 : 1, el = e.currentTarget, run = w => { if (!el.isConnected) return stop(); go(d * n); t = setTimeout(run, w, Math.max(45, w * .9)); }; go(d * n); t = setTimeout(run, 380, 110); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop, onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(d); } } }, c);
+  const b = (d, c, w) => h("button", { type: "button", tabindex: "-1", "aria-label": `${w} : ${label}`, title: w + "\nGarde appuyé pour continuer · Maj : ×10 · Ctrl : plus fin", onpointerdown: e => { if (e.button) return; e.preventDefault(); stop(); const n = e.shiftKey ? 10 : e.ctrlKey ? .2 : 1, el = e.currentTarget, run = w => { if (!el.isConnected) return stop(); go(d * n); t = setTimeout(run, w, Math.max(70, w * .94)); }; go(d * n); t = setTimeout(run, 450, 170); }, onpointerup: stop, onpointerleave: stop, onpointercancel: stop, onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(d); } } }, c);
   addEventListener("blur", stop, { once: true }); return h("span", { class: "stp" }, b(1, "▲", "Augmenter"), b(-1, "▼", "Baisser"));
 }
 function fieldRow(f) {
   const row = h("div", { class: "f" }), inp = h("input", { type: "text", value: getIni(f.file, f.sec, f.key) ?? f.base, spellcheck: "false", inputmode: "decimal" });
   fieldInputs.set(key3(f.file, f.sec.toUpperCase(), f.key.toUpperCase()), inp);
   // une part (0,62) se lit en %, une longueur (0,315 m) en mm ; le fichier du jeu garde son ecriture
-  const pct = f.unit === "ratio", K = unitK(f), ed = K !== 1, share = SHARES.includes(f.key.toUpperCase()), un = unitOf(f), vis = ed ? h("input", { type: "text", spellcheck: "false", inputmode: "decimal", "aria-label": f.label + " en " + un }) : null, P = v => showNum(+(v * K).toFixed(4));
+  const pct = f.unit === "ratio", K = unitK(f), lag = isLag(f), ed = K !== 1 || lag, share = SHARES.includes(f.key.toUpperCase()), un = unitOf(f), vis = ed ? h("input", { type: "text", spellcheck: "false", inputmode: "decimal", "aria-label": f.label + " en " + un }) : null, P = v => shownText(f, v), edit = v => String(lag ? +lagS(v).toFixed(2) : +(v * K).toFixed(4));
   const orig = h("button", { class: "o", title: "Revenir à la valeur d'origine" }), also = h("small");
   const bool = f.unit === "bool", lim = bool ? null : share ? splitBar(f, inp) : limitBar(f, inp, P, un);
   // un reglage oui / non : un interrupteur, la valeur du fichier reste 0 ou 1
   const box = bool ? h("input", { type: "checkbox", "aria-label": f.label, onchange: () => { inp.value = box.checked === !!nm(f.base) ? f.base : box.checked ? "1" : "0"; inp.dispatchEvent(new Event("input")); } }) : null;
   if (bool || ed) inp.hidden = true;
   const refresh = () => { const v = nm(inp.value), o = nm(f.base); row.classList.toggle("mod", !sameVal(inp.value, f.base));
-    if (vis && document.activeElement !== vis) vis.value = v === null ? inp.value : String(+(v * K).toFixed(4));
+    if (vis && document.activeElement !== vis) vis.value = v === null ? inp.value : edit(v);
     also.textContent = unitAlso(f, v);
     // l'ecart avec l'origine en %, quand il veut dire quelque chose
-    const d = !bool && !pct && f.unit !== "%" && f.unit !== "°" && v !== null && o > 0 && v > 0 ? Math.round((v / o - 1) * 100) : 0;
+    const d = !bool && !pct && f.unit !== "%" && f.unit !== "°" && v !== null && o > 0 && v > 0 ? Math.round((shownOf(f, v) / shownOf(f, o) - 1) * 100) : 0;
     orig.replaceChildren(bool ? "↺ Origine" : "↺ " + (o !== null ? P(o) + (pct ? " %" : "") : f.base), d ? h("em", null, (d > 0 ? "+" : "−") + Math.abs(d) + " %") : ""); lim?.draw(); if (box) box.checked = (nm(inp.value) || 0) !== 0; };
   const commit = () => {
     const v = inp.value.trim();
@@ -1680,21 +1716,24 @@ function fieldRow(f) {
   inp.addEventListener("refresh", refresh);
   inp.addEventListener("input", commit);
   inp.addEventListener("blur", () => { if (inp.value.trim() === "") { inp.value = f.base; commit(); } });
-  const back = x => tidy(x / K), put = x => { const r = back(x), o = nm(f.base); inp.value = o !== null && Math.abs(r - o) <= Math.abs(o) * 1e-6 ? f.base : String(r); };
+  const put = x => { const r = rawOf(f, x), o = nm(f.base); inp.value = o !== null && (lag ? Math.abs(x - lagS(o)) < .005 : Math.abs(r - o) <= Math.abs(o) * 1e-6) ? f.base : String(r); };
   vis?.addEventListener("input", () => { const v = nm(vis.value); if (v === null) inp.value = ""; else put(v); commit(); });
   vis?.addEventListener("blur", refresh);
   // ▲ ▼ et les flèches du clavier : le même pas, sans dépasser ce que la voiture accepte
   const bump = n => {
-    const v = nm(inp.value); if (v === null) return;
-    const st = fineStep(f, (nm(f.base) || 0) * K), x0 = v * K; let x = tidy((n > 0 ? Math.floor(x0 / st + 1e-6) : Math.ceil(x0 / st - 1e-6)) * st + n * st);
-    if (f.lim) { const [a, b] = [f.lim[0] * K, f.lim[3] * K]; x = n > 0 ? Math.min(x, Math.max(b, x0)) : Math.max(x, Math.min(a, x0)); }
-    else if (nm(f.base) >= 0 && f.unit !== "°") x = Math.max(0, x);
-    const o = nm(f.base); if (o !== null && (x0 - o * K) * (x - o * K) < 0) x = o * K; // on s'arrête sur l'origine en passant
-    put(tidy(x)); if (vis) vis.value = String(+x.toFixed(4)); commit();
+    const v = nm(inp.value); if (v === null) return; const fin = Math.abs(n) < 1, o = nm(f.base), at = v => lag ? +lagS(v).toFixed(2) : shownOf(f, v), o0 = o === null ? null : at(o); let st = fineStep(f, (o || 0) * K); if (fin) { st = lag ? .01 : tidy(st / 5); n = Math.sign(n); }
+    const x0 = at(v); let x = tidy((n > 0 ? Math.floor(x0 / st + 1e-6) : Math.ceil(x0 / st - 1e-6)) * st + n * st);
+    if (f.lim) { const [a, b] = [shownOf(f, f.lim[0]), shownOf(f, f.lim[3])]; x = n > 0 ? Math.min(x, Math.max(b, x0)) : Math.max(x, Math.min(a, x0)); }
+    else if (o >= 0 && f.unit !== "°") x = Math.max(0, x);
+    if (o0 !== null && (x0 - o0) * (x - o0) < -1e-12) x = o0; // on s'arrête sur l'origine en passant
+    put(tidy(x)); if (vis) vis.value = edit(nm(inp.value)); commit();
   };
-  for (const e_ of [inp, vis]) e_?.addEventListener("keydown", e => { if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return; e.preventDefault(); bump((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)); });
+  const keys = e => { if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return; e.preventDefault(); bump((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : e.ctrlKey ? .2 : 1)); };
+  for (const e_ of [inp, vis]) e_?.addEventListener("keydown", keys);
+  // les flèches du clavier sur le curseur : le même petit pas
+  const rng = lim?.el.querySelector("input[type=range]"); rng?.addEventListener("keydown", e => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); bump(d * (e.shiftKey ? 10 : e.ctrlKey ? .2 : 1)); lim.draw(true); });
   orig.addEventListener("click", () => { inp.value = f.base; commit(); });
-  row.append(h("div", { class: "fcell" }, h("label", { title: `${f.file} [${f.sec}] ${f.key}` }, f.label), helpIcon(f.help, () => { const u = un ? " " + un : "", o = nm(f.base); if (bool) return [["Origine", o ? "Oui" : "Non"]]; return [["Origine", (o === null ? f.base : P(o)) + u], ...(f.lim ? [["Conseillé", `${P(f.lim[1])} à ${P(f.lim[2])}${u}`], ["Limites", `${P(f.lim[0])} à ${P(f.lim[3])}${u}`]] : [])]; })), inp, vis || "", box ? h("label", { class: "sw swc" }, box, h("span")) : "", bool ? "" : stepper(n => bump(n), f.label), h("span", { class: "u", title: UNIT_HELP[un] || "" }, bool ? "" : un || "", also), orig);
+  row.append(h("div", { class: "fcell" }, h("label", { title: `${f.file} [${f.sec}] ${f.key}` }, f.label), helpIcon(f.help, () => { const u = un ? " " + un : "", o = nm(f.base); if (bool) return [["Origine", o ? "Oui" : "Non"]]; return [["Origine", (o === null ? f.base : P(o)) + u], ...(f.lim ? [["Conseillé", `${P(f.lim[1])} à ${P(f.lim[2])}${u}`], ["Limites", `${P(f.lim[0])} à ${P(f.lim[3])}${u}`]] : []), ...(lag ? [["Dans le fichier", String(inp.value).replace(".", ",")]] : [])]; })), inp, vis || "", box ? h("label", { class: "sw swc" }, box, h("span")) : "", bool ? "" : stepper(n => bump(n), f.label), h("span", { class: "u", title: UNIT_HELP[un] || "" }, bool ? "" : un || "", also), orig);
   if (lim) row.append(lim.el);
   row.dataset.l = (f.label + " " + f.key + " " + f.sec).toLowerCase();
   refresh(); return row;
@@ -1745,7 +1784,7 @@ function fieldRows(list) {
     const f = list[i], g = list[i + 1];
     if (g && / avant$/.test(f.label) && / arrière$/.test(g.label) && cut(f.label) === cut(g.label)) {
       const two = [[f, "Avant"], [g, "Arrière"]].map(([x, l]) => { const r = fieldRow({ ...x, label: l }); r.dataset.l += " " + x.label.toLowerCase(); r.querySelector(".q")?.remove(); return r; });
-      const u = f.unit === "bool" || !f.unit ? "" : " " + unitOf(f), n = v => showNum(+(v * unitK(f)).toFixed(4)), line = x => [["Origine " + (x === f ? "avant" : "arrière"), nm(x.base) === null ? x.base : n(nm(x.base)) + u], ...(x.lim ? [["Conseillé " + (x === f ? "avant" : "arrière"), `${n(x.lim[1])} à ${n(x.lim[2])}${u}`]] : [])];
+      const u = f.unit === "bool" || !f.unit ? "" : " " + unitOf(f), n = v => shownText(f, v), line = x => [["Origine " + (x === f ? "avant" : "arrière"), nm(x.base) === null ? x.base : n(nm(x.base)) + u], ...(x.lim ? [["Conseillé " + (x === f ? "avant" : "arrière"), `${n(x.lim[1])} à ${n(x.lim[2])}${u}`]] : [])];
       out.push(h("div", { class: "fp" }, h("div", { class: "fph" }, cut(f.label), helpIcon(f.help, () => [...line(f), ...line(g)])), ...two)); i++;
     } else out.push(fieldRow(f));
   }
@@ -1756,7 +1795,7 @@ function renderTabsDot() { drawZones(); document.querySelectorAll(".spl").forEac
 function buildTune(pane) {
   const d = S.cur;
   fieldInputs.clear();
-  const tools = h("div", { class: "tools" }, h("input", { type: "text", placeholder: "Rechercher un réglage", title: "Astuce : ▲ ▼ à côté d'un chiffre, ou les flèches du clavier. Maj = ×10", value: S.tq,
+  const tools = h("div", { class: "tools" }, h("div", { id: "znT" }), h("input", { type: "text", placeholder: "Rechercher un réglage", title: "Astuce : ▲ ▼ à côté d'un chiffre, ou les flèches du clavier. Maj = ×10", value: S.tq,
     oninput: e => { S.tq = e.target.value; showZone(); } }),
     null);
   const grid = h("div", { class: "grid" }), cards = [], put = (z, e) => { if (e) { e.dataset.z = z; cards.push(e); } };
@@ -1849,12 +1888,14 @@ function drawChart() {
   for (let r = 0; r <= xmax; r += sx) { const x = Math.round(X(r)) + .5; g.beginPath(); g.moveTo(x, T); g.lineTo(x, T + ph); g.strokeStyle = cv_("--c-grid"); g.stroke(); g.fillText(r / 1000 + "k", x, T + ph + 7); }
   const path = (pts, m) => { g.beginPath(); pts.forEach(([r, v], i) => i ? g.lineTo(X(r), Y(v, m)) : g.moveTo(X(r), Y(v, m))); };
   const acc = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#a9bfd6";
+  /* certains mods commencent avant 0 tr/min : rien ne sort du cadre */
+  g.save(); g.beginPath(); g.rect(L, T - 2, pw + 1, ph + 3); g.clip();
   g.setLineDash([5, 4]); g.strokeStyle = cv_("--c-base"); g.lineWidth = 1.4; path(base, tmax); g.stroke(); g.setLineDash([]);
   g.beginPath(); cur.forEach(([r, t], i) => i ? g.lineTo(X(r), Y(t, tmax)) : g.moveTo(X(r), Y(t, tmax)));
   g.lineTo(X(cur[cur.length - 1][0]), T + ph); g.lineTo(X(cur[0][0]), T + ph); g.closePath();
   const grad = g.createLinearGradient(0, T, 0, T + ph); grad.addColorStop(0, acc + "55"); grad.addColorStop(1, acc + "05"); g.fillStyle = grad; g.fill();
   g.strokeStyle = acc; g.lineWidth = 2; path(cur, tmax); g.stroke();
-  g.strokeStyle = cv_("--c-hp"); g.lineWidth = 1.6; path(hp(cur), hpmax); g.stroke();
+  g.strokeStyle = cv_("--c-hp"); g.lineWidth = 1.6; path(hp(cur), hpmax); g.stroke(); g.restore();
   cv.onmousemove = e => {
     const rect = cv.getBoundingClientRect(), mx = e.clientX - rect.left; if (mx < L || mx > W - R) return drawChart();
     drawChartHover(mx, { L, W, R, T, ph, X, Y, tmax, hpmax, g, cur, xmax });
@@ -2778,12 +2819,12 @@ function showHelp() {
     h("h5", null, "Les onglets"),
     h("ul", null, h("li", null, h("b", null, "Voiture 3D"), " : la voiture, ses livrées, ses pneus et sa hauteur."),
       h("li", null, h("b", null, "Assistant"), " : dis ce que tu veux (plus de grip, drift…), l'app fait les réglages."),
-      h("li", null, h("b", null, "Réglages"), " : clique sur une partie de la voiture, ses réglages s'affichent à côté. ↑ ↓ dans une case ajuste la valeur, Maj va plus vite."),
+      h("li", null, h("b", null, "Réglages"), " : choisis une partie à gauche (moteur, freins…), ses réglages s'affichent à côté. ↑ ↓ dans une case ajuste la valeur, Maj va plus vite."),
       h("li", null, h("b", null, "Presets"), " : garder tes réglages et les partager."),
       h("li", null, h("b", null, "Fichiers"), " : tous les fichiers de la voiture, pour les habitués."),
       h("li", null, h("b", null, "Serveurs"), " (dans Social) : le drive de mods de ton groupe. Ajoute tes voitures et tes maps, installe celles des autres."),
       h("li", null, h("b", null, "Accélérations"), " : clique sur « 0 à 100 » en haut d'une voiture pour la comparer à l'origine ou à une autre."),
-      h("li", null, h("b", null, "Expérimental"), " : rupteur, turbo par vitesse, fumée.")),
+      h("li", null, h("b", null, "Son et effets"), " : le son, le rupteur, le turbo par vitesse, la fumée.")),
     h("h5", null, "Bon à savoir"),
     h("ul", null,
       h("li", null, "« Remettre d'origine » annule tout : le fichier d'origine est toujours gardé."),
@@ -2807,11 +2848,16 @@ function savePrefs() {
   clearTimeout(prefT);
   prefT = setTimeout(() => api("prefs", PREFS).catch(() => { }), 150);
 }
-const resolvedTheme = () => PREFS.theme === "light" || PREFS.theme === "dark" ? PREFS.theme : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+const SKINS = [["dark", "Origine", "#0d1015", "#141820", "#1f2530", "#e7ebf1"], ["black", "Noir", "#000000", "#0d0d0e", "#1b1b1e", "#f2f2f3"], ["graphite", "Graphite", "#1b1c1e", "#242628", "#323538", "#ececed"], ["night", "Bleu nuit", "#0a1122", "#111b31", "#1c2a49", "#e8eefb"], ["coffee", "Café", "#171310", "#211b17", "#322822", "#f1e9e1"], ["light", "Clair", "#eef1f5", "#ffffff", "#eaeef3", "#151a22"], ["sand", "Sable", "#efe9df", "#fbf8f2", "#e9e2d5", "#2a241c"]];
+const isLight = t => t === "light" || t === "sand";
+/* le thème exact, puis sa famille (claire ou sombre) */
+const skinNow = () => SKINS.some(s => s[0] === PREFS.theme) ? PREFS.theme : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+const resolvedTheme = () => isLight(skinNow()) ? "light" : "dark";
+function setSkin(t) { PREFS.theme = t; if (t !== "auto") PREFS[isLight(t) ? "tlight" : "tdark"] = t; savePrefs(); }
 const shade = (hex, k) => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k)).toString(16).padStart(2, "0")).join("");
 function applyPrefs() {
   const root = document.documentElement;
-  root.dataset.theme = resolvedTheme();
+  root.dataset.theme = resolvedTheme(); root.dataset.skin = skinNow();
   root.style.zoom = String(Math.min(130, Math.max(80, +PREFS.zoom || 100)) / 100);
   if (OLD_ACCENTS.includes(PREFS.accent)) PREFS.accent = ACCENTS[0]; // couleurs de la 2.11 : retour a celle d'origine
   const c = /^#[0-9a-f]{6}$/i.test(PREFS.accent) ? PREFS.accent : ACCENTS[0], mine = c;
@@ -2824,7 +2870,7 @@ function applyPrefs() {
   setTimeout(drawChart, 30);
 }
 function lum(hex) { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255); return .2126 * r + .7152 * g + .0722 * b; }
-function toggleTheme() { PREFS.theme = resolvedTheme() === "dark" ? "light" : "dark"; savePrefs(); }
+function toggleTheme() { setSkin(resolvedTheme() === "dark" ? PREFS.tlight || "light" : PREFS.tdark || "dark"); }
 /* ---------- accueil (premier lancement) ---------- */
 function introIcon(path) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.innerHTML = '<path d="' + path + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'; return s; }
 const INTRO = [
@@ -2969,10 +3015,14 @@ async function doQuit() {
 async function showSettings() {
   const seg = (opts, cur, on) => h("div", { class: "seg" }, opts.map(([v, l]) => h("button", { class: String(cur) === String(v) ? "on" : "", onclick: e => { on(v); e.target.parentNode.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === e.target)); } }, l)));
   const sw = h("div", { class: "swatches2" }, ACCENTS.map(c => h("div", { class: "sw" + (PREFS.accent === c ? " on" : ""), "data-c": c, title: ACCENT_N[ACCENTS.indexOf(c)], style: "background:" + c, onclick: () => { PREFS.accent = c; savePrefs(); } })));
+  /* chaque thème montré avec ses vraies couleurs ; « Auto » suit Windows */
+  const themes = h("div", { class: "skins", role: "radiogroup", "aria-label": "Thème" }), drawT = () => themes.replaceChildren(...[["auto", "Auto"], ...SKINS].map(([k, l, bg, pa, p3, tx]) => h("button", { class: (PREFS.theme || "auto") === k ? "on" : "", role: "radio", "aria-checked": (PREFS.theme || "auto") === k ? "true" : "false", "data-skin-k": k, title: k === "auto" ? "Clair ou sombre, comme Windows" : l, onclick: () => { setSkin(k); drawT(); } },
+    k === "auto" ? h("span", { class: "sk", style: "background:linear-gradient(115deg,#0d1015 50%,#eef1f5 50%)" }) : h("span", { class: "sk", style: `background:${bg}` }, h("i", { style: `background:${p3}` }), h("span", { style: `background:${pa}` }, h("u", { style: `background:${tx}` }), h("em"))), l)));
+  drawT();
   const closeThen = fn => () => { document.querySelector(".ov")?.close(null); fn(); };
   const body = h("div", { class: "set" },
     h("h5", null, "Apparence"),
-    h("div", { class: "rw" }, h("span", null, "Thème"), seg([["auto", "Auto"], ["dark", "Sombre"], ["light", "Clair"]], PREFS.theme, v => { PREFS.theme = v; savePrefs(); })),
+    themes,
     h("div", { class: "rw" }, h("span", null, "Couleur"), sw),
     h("div", { class: "rw" }, h("span", null, "Taille"), seg([[90, "Petite"], [100, "Normale"], [115, "Grande"]], PREFS.zoom, v => { PREFS.zoom = v; savePrefs(); })),
     h("h5", null, "Social"),
@@ -3943,25 +3993,53 @@ async function frLoadDeals(n) {
   } catch (e) { }
 }
 function jobOf(kind, key) { return FR.jobs.find(j => j.kind === kind && j.key === key); }
-function progressEl(j) {
+/* met `a` à jour pour ressembler à `b` sans le recréer : les images ne se rechargent pas, les barres glissent */
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || a.dataset?.k !== b.dataset?.k) { a.replaceWith(b); return b; }
+  if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return a; }
+  if (a.classList.contains("cthumb")) return a;
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  const N = [...b.childNodes], K = n => n.dataset?.k;
+  N.forEach((n, i) => {
+    let c = a.childNodes[i]; const k = K(n);
+    /* une ligne au-dessus a disparu : on l'enlève au lieu de réécrire toutes les suivantes */
+    if (c && k && K(c) !== k) { const at = [...a.childNodes].findIndex((x, q) => q > i && K(x) === k); if (at > 0) { while (a.childNodes[i] && K(a.childNodes[i]) !== k) a.childNodes[i].remove(); c = a.childNodes[i]; } else if (K(c)) { a.insertBefore(n, c); return; } }
+    c ? morph(c, n) : a.append(n);
+  });
+  while (a.childNodes.length > N.length) a.lastChild.remove();
+  return a;
+}
+const jobEnded = j => ["done", "error", "cancelled"].includes(j.phase), jobStale = j => j.pt && Date.now() - j.pt > 8000;
+/* `short` : sur une petite carte, une seule ligne */
+function progressEl(j, short) {
   if (!j) return null;
-  const pct = j.total ? Math.min(100, Math.round(100 * (j.done || 0) / j.total)) : 0;
-  const lbl = { zip: "Préparation", upload: "Envoi", verify: "Vérification par le serveur", download: "Téléchargement", install: "Installation", queue: "En file d'attente", choose: "Arrivée", wait: "À la suite" }[j.phase] || "";
-  const since = j.since ? fmtDur(Date.now() / 1000 - j.since) : "";
-  if (j.phase === "queue") return h("div", { class: "prog", "data-key": j.key }, h("div", { class: "pb zip" }, h("i", { style: "width:100%" })),
-    h("small", null, `En file d'attente${j.pos ? " · " + j.pos + (j.pos > 1 ? "e" : "er") : ""} · le serveur s'occupe d'autres transferts${since ? " · " + since : ""}`));
-  if (j.phase === "choose") return h("div", { class: "prog", "data-key": j.key }, h("small", { style: "color:var(--ok)" }, "Téléchargée · choisis où la mettre"),
+  const pct = j.total ? Math.min(100, Math.round(100 * (j.done || 0) / j.total)) : 0, box = (...x) => h("div", { class: "prog", "data-key": j.key, "data-k": j.key + j.phase, "data-short": short ? "1" : null }, x);
+  const lbl = { zip: "Préparation", upload: "Envoi", verify: "Vérification par le serveur", download: "Téléchargement", install: "Installation" }[j.phase] || "";
+  if (j.phase === "wait") return box(h("small", null, "En attente" + (j.total ? " · " + fmtSize(j.total) : "")));
+  if (j.phase === "queue") return box(h("small", null, `En file d'attente${j.pos ? " · " + j.pos + (j.pos > 1 ? "e" : "er") : ""} · le serveur s'occupe d'autres transferts`));
+  if (j.phase === "choose") return box(h("small", { style: "color:var(--ok)" }, "Téléchargée · choisis où la mettre"),
     h("div", { class: "btnrow", style: "margin-top:6px" }, h("button", { class: "btn primary", onclick: () => frChoosePlace(j, true) }, "Choisir…")));
-  if (["verify", "install", "zip", "wait"].includes(j.phase) && !(j.phase === "zip" && j.total)) return h("div", { class: "prog", "data-key": j.key }, h("div", { class: "pb zip" }, h("i", { style: "width:100%" })),
-    h("small", null, `${lbl}…${since ? " · " + since : ""}`));
+  if (["verify", "install", "zip"].includes(j.phase) && !(j.phase === "zip" && j.total)) return box(h("div", { class: "pb zip" }, h("i")), h("small", null, lbl + "…"));
   if (j.phase === "error") return h("div", { class: "note", style: "color:var(--danger)" }, "Échec : " + j.msg);
   if (j.phase === "done") return h("div", { class: "note", style: "color:var(--ok)" }, j.kind === "recv" ? (j.installed ? "Installée dans AC" : "Enregistrée : " + j.place) : "Envoyée");
   if (j.phase === "cancelled") return h("div", { class: "note" }, "Annulé");
-  const stale = j.pt && Date.now() - j.pt > 8000;
-  const extra = j.total ? [fmtSize(j.done || 0) + " / " + fmtSize(j.total), j.speed && !stale ? fmtSize(j.speed) + "/s" : null, stale ? "connexion lente, ça reprend tout seul" : j.eta != null ? "reste " + fmtDur(j.eta) : null, since ? "depuis " + since : null].filter(Boolean).join(" · ") : "";
-  return h("div", { class: "prog", "data-key": j.key }, h("div", { class: "pb" + (["zip", "install", "verify"].includes(j.phase) ? " zip" : "") }, h("i", { style: `width:${pct}%` })),
-    h("small", null, `${lbl}${j.total ? " · " + pct + " %" : "…"}${extra ? " · " + extra : ""}`));
+  const extra = j.total ? [pct + " %", short ? null : fmtSize(j.done || 0) + " sur " + fmtSize(j.total), !short && j.speed && !jobStale(j) ? fmtSize(j.speed) + "/s" : null, jobStale(j) ? short ? "connexion lente" : "connexion lente, ça reprend tout seul" : j.eta != null ? "reste " + fmtEta(j.eta) : null].filter(Boolean).join(" · ") : "";
+  return box(h("div", { class: "pb" }, h("i", { style: `width:${pct}%` })), h("small", null, short && extra ? extra : lbl + (extra ? " · " + extra : "…")));
 }
+/* temps restant : arrondi, pour ne pas changer à chaque seconde */
+const fmtEta = s => s < 5 ? "quelques secondes" : s < 60 ? Math.ceil(s / 5) * 5 + " s" : s < 600 ? (r => Math.floor(r / 60) + " min" + (r % 60 ? " " + String(r % 60).padStart(2, "0") : ""))(Math.ceil(s / 10) * 10) : s < 3600 ? Math.round(s / 60) + " min" : Math.floor(s / 3600) + " h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0");
+/* tout ce qui reste à passer dans un sens : taille, vitesse de tous les transferts réunis, temps */
+function txSum(up) {
+  const L = FR.jobs.filter(j => ["send", "dput"].includes(j.kind) === up && ["wait", "queue", "download", "upload"].includes(j.phase)), W = FR.txSpeed ||= {};
+  const rem = L.reduce((a, j) => a + Math.max(0, (j.total || 0) - (j.done || 0)), 0), sp = L.reduce((a, j) => a + (j.speed && !jobStale(j) ? j.speed : 0), 0), known = L.every(j => j.total);
+  if (!L.length) { delete W[up]; return { n: 0, rem: 0, sp: 0, eta: null }; }
+  /* entre deux fichiers, la vitesse retombe un instant : on garde la dernière connue */
+  if (sp && (W[up]?.at || 0) < Date.now() - 300) W[up] = { v: W[up] ? W[up].v * .8 + sp * .2 : sp, at: Date.now() };
+  const v = W[up] && Date.now() - W[up].at < 15000 ? W[up].v : 0;
+  return { n: L.length, rem, sp: v, eta: v > 1000 && known ? rem / v : null };
+}
+const txSay = t => [t.rem ? fmtSize(t.rem) + " à passer" : "", t.sp ? fmtSize(t.sp) + "/s" : "", t.eta != null ? "fini dans " + fmtEta(t.eta) : ""].filter(Boolean).join(" · ");
 const fmtDur = s => { s = Math.max(0, Math.round(s)); return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s" : Math.floor(s / 3600) + " h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0"); };
 function txActiveCount() { return FR.jobs.filter(j => !["done", "error", "cancelled"].includes(j.phase)).length; }
 function txPill() {
@@ -3969,7 +4047,7 @@ function txPill() {
   const act = FR.jobs.filter(j => !["done", "error", "cancelled"].includes(j.phase));
   if (!act.length) { b.style.display = "none"; return; }
   const tot = act.reduce((a, j) => a + (j.total || 0), 0), done = act.reduce((a, j) => a + (j.done || 0), 0);
-  b.style.display = ""; b.querySelector("span").textContent = (act.length > 1 ? act.length + " transferts · " : "") + (tot ? Math.round(100 * done / tot) + " %" : "…");
+  b.style.display = ""; const t_ = txSum(false), e_ = t_.eta ?? txSum(true).eta; b.querySelector("span").textContent = act.length > 1 ? act.length + " en cours" : tot ? Math.round(100 * done / tot) + " %" : "…"; b.title = act.length > 1 && e_ != null ? "Fini dans " + fmtEta(e_) : "Transferts";
 }
 function goTransfers() { goFriends().then(() => { FR.sel = null; FR.gsel = null; FR.view = "tx"; renderMain(); frTxLoad(); }); }
 async function frTxLoad() {
@@ -3979,13 +4057,16 @@ async function frTxLoad() {
   } catch (e) { }
   if (S.page === "friends" && FR.view === "tx") renderMain();
 }
+const txWho = j => j.kind === "send" ? "Vers " + j.to : j.kind === "dput" ? "Vers le groupe" : j.kind === "dget" ? "Depuis le groupe" : "De " + j.from;
+const txCancel = j => h("button", { class: "btn ghost", onclick: async () => { if (j.phase === "wait" || await confirmBox("Annuler le transfert", `Annuler ${j.kind === "send" || j.kind === "dput" ? "l'envoi" : "le téléchargement"} de « ${j.car} » ?`, "Annuler le transfert")) { await api("fr_cancel", { key: j.key }); frJobsTick(); } } }, "Annuler");
 function txRunEl() {
-  const many = FR.jobs.filter(j => !["done", "error", "cancelled", "choose"].includes(j.phase)).length;
-  const act = FR.jobs.filter(j => !["done", "error", "cancelled"].includes(j.phase));
-  return h("div", { class: "txrun" }, many > 1 ? h("div", { class: "txall" }, h("span", null, `${many} transferts en cours`), h("button", { class: "btn danger", onclick: () => txStop() }, "Tout annuler")) : null, act.length ? act.map(j => h("div", { class: "deal" }, carThumb(j.car_id || "", j.car, "sm"), h("div", { class: "dt" },
-    h("b", null, j.car), h("small", null, j.kind === "send" ? "Vers " + j.to : j.kind === "dput" ? "Vers le groupe" : j.kind === "dget" ? "Depuis le groupe" : "De " + j.from), progressEl(j)),
-    h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Annuler le transfert", `Annuler ${j.kind === "send" || j.kind === "dput" ? "l'envoi" : "le téléchargement"} de « ${j.car} » ?`, "Annuler le transfert")) { await api("fr_cancel", { key: j.key }); toast("Annulation…"); } } }, "Annuler")))
-    : h("div", { class: "note" }, "Aucun transfert en cours."));
+  const act = FR.jobs.filter(j => !jobEnded(j)).sort((a, b) => (a.started || 0) - (b.started || 0) || (a.seq || 0) - (b.seq || 0)), now = act.filter(j => j.phase !== "wait"), next = act.filter(j => j.phase === "wait"), many = act.filter(j => j.phase !== "choose").length;
+  if (!act.length) return h("div", { class: "txrun" }, h("div", { class: "note" }, "Aucun transfert en cours."));
+  const D = txSum(false), U = txSum(true), say = [D.n ? (U.n ? "Téléchargements : " : "") + txSay(D) : "", U.n ? (D.n ? "Envois : " : "") + txSay(U) : ""].filter(Boolean);
+  return h("div", { class: "txrun" },
+    many > 1 ? h("div", { class: "txall", "data-k": "all" }, h("span", null, h("b", null, `${many} transferts`), say.map(x => h("small", null, x))), h("button", { class: "btn danger", onclick: () => txStop() }, "Tout annuler")) : null,
+    now.map(j => h("div", { class: "deal", "data-k": "r" + j.key }, carThumb(j.car_id || "", j.car, "sm"), h("div", { class: "dt" }, h("b", null, j.car), h("small", null, txWho(j)), progressEl(j)), txCancel(j))),
+    next.length ? h("div", { class: "txnext", "data-k": "next" }, h("h5", null, `Ensuite (${next.length})`), next.map(j => h("div", { "data-k": "w" + j.key }, h("span", null, j.car), h("small", null, j.total ? fmtSize(j.total) : ""), txCancel(j)))) : null);
 }
 function frTransfers() {
   const liveJ = j => !["done", "error", "cancelled"].includes(j.phase);
@@ -3994,7 +4075,7 @@ function frTransfers() {
   const stIcon = { done: ["var(--ok)", "Terminé"], error: ["var(--danger)", "Échec"], cancelled: ["var(--dim)", "Annulé"] };
   return h("div", { class: "frr" }, h("div", { class: "hd" }, h("div", { class: "av grp" }, "⇅"), h("div", { style: "flex:1" }, h("h2", null, "Transferts"), h("div", { class: "note" }, "Voitures envoyées et reçues")), frCloseBtn()),
     h("div", { class: "bd fx" }, h("div", { style: "max-width:900px;display:grid;gap:16px" },
-      fsec("En cours", "Vitesse et temps restant mis à jour en direct.", txRunEl()),
+      fsec("En cours", null, txRunEl()),
       fsec("Voitures reçues", "Où elles vont une fois téléchargées.", recvSetting()),
       fsec("En attente", "Envois qui attendent une réponse sur le serveur.", pend.length ? h("div", null, pend.map(t => {
         const have = S.cars.some(c => c.id.toLowerCase() === t.car_id.toLowerCase());
@@ -4368,10 +4449,10 @@ async function frJobsTick() {
   clearTimeout(jobsT);
   try { FR.jobs = (await api("fr_jobs")).jobs; } catch (e) { }
   if (document.querySelector(".mcar")) carCards();
-  for (const j of FR.jobs) if (!["done", "error", "cancelled"].includes(j.phase)) for (const el of document.querySelectorAll(`.prog[data-key="${CSS.escape(j.key)}"]`)) el.replaceWith(progressEl(j));
+  for (const j of FR.jobs) if (!["done", "error", "cancelled"].includes(j.phase)) for (const el of document.querySelectorAll(`.prog[data-key="${CSS.escape(j.key)}"]`)) morph(el, progressEl(j, el.dataset.short));
   txPill();
   const nTx = txActiveCount(); if (nTx !== FR.lastTx) { FR.lastTx = nTx; frMeRefresh(); }
-  const run = $(".txrun"); if (run && FR.view === "tx") run.replaceWith(txRunEl());
+  const run = $(".txrun"); if (run && FR.view === "tx") morph(run, txRunEl());
   const active = FR.jobs.some(j => !["done", "error", "cancelled"].includes(j.phase));
   frQueued();
   for (const j of FR.jobs) if (j.phase === "choose" && !(FR.chooseLater && FR.chooseLater.has(j.key + j.started))) frChoosePlace(j);
@@ -4475,144 +4556,7 @@ async function frNewGroup() {
   const r = await frGroupAct("/v1/groups/create", { name: inp.value }, "Groupe créé"); if (r) frSelectGroup(r.id, "gmem");
 }
 /* admin */
-async function frAdminLoad(what) {
-  const A = FR.admin; let redraw = false;
-  try {
-    const jobs = [];
-    if (!what || what === "stats") jobs.push(frCall("POST", "/v1/admin/stats").then(r => { if (r) A.stats = r; }));
-    if (!what || what === "users") jobs.push(frCall("POST", "/v1/admin/users", { q: A.q || "" }).then(r => { if (r) A.users = r.users; }));
-    if (!what || what === "tx") jobs.push(frCall("POST", "/v1/admin/transfers").then(r => { if (r) { A.transfers = r.transfers; A.txLive = r.live ? { live: r.live, queue: r.queue || [] } : null; } }));
-    // demande a part : un serveur plus ancien ne connait pas les rapports. Les ouvrir les marque comme lus.
-    if (!what || what === "rep") { const open = A.tab === "rep"; jobs.push(frCall("POST", "/v1/admin/reports", { seen: open }).then(r => { if (!r) return; A.reports = r; A.repOld = false; if (open && FR.me?.reports) { FR.me.reports = 0; frBadge(); redraw = true; } }).catch(e => { if (/route inconnue/i.test(e.message)) A.repOld = true; else throw e; })); }
-    await Promise.all(jobs);
-  } catch (e) { toast(e.message, true); }
-  if (S.page === "friends" && FR.view === "admin") { const b = $(".adm-body"); if (b && !redraw) b.replaceWith(frAdminBody()); else renderMain(); }
-}
-/* proprietaire du serveur, ou admin qu'il a nomme (serveur ancien : un seul role) */
-const isBoss = () => FR.me?.boss !== false;
-function frAdmin() {
-  const A = FR.admin; A.tab ||= "home";
-  const tabs = [["home", "Vue d'ensemble"], ["users", "Joueurs"], ["features", "Fonctions et limites"], ["drive", "Accès aux mods"], ["mods", "Gestionnaire"], ["maint", "Maintenance"], ["tx", "Envois"], ["rep", "Rapports" + (FR.me?.reports ? ` (${FR.me.reports})` : "")]].filter(t => isBoss() || !["features", "maint"].includes(t[0])); if (!tabs.some(t => t[0] === A.tab)) A.tab = "home";
-  return h("div", { class: "frr adm" },
-    h("div", { class: "hd" }, h("div", { class: "av grp", style: "background:var(--danger)" }, "A"), h("div", { style: "flex:1" }, h("h2", null, "Administration"), h("div", { class: "note" }, isBoss() ? "Visible seulement par les admins" : "Tu gères les joueurs, les mods et les rapports. Les réglages du serveur sont au propriétaire.")),
-      A.stats?.settings?.maintenance ? h("span", { class: "tag", style: "background:var(--warn-soft);color:var(--warn-t)" }, "Maintenance active") : null,
-      h("button", { class: "btn ghost", onclick: () => frAdminLoad() }, IC_REFRESH(), "Actualiser"), frCloseBtn()),
-    h("div", { class: "tabs", style: "padding:0 12px" }, tabs.map(([k, l]) => h("div", { class: "tab" + (A.tab === k ? " on" : ""), onclick: () => { A.tab = k; A.user = null; renderMain(); if (k === "rep") frAdminLoad("rep"); if (k === "drive" || k === "mods") driveAdminLoad(); } }, l))),
-    frAdminBody());
-}
-const OLD_SRV = "Ton serveur est trop ancien pour cette fonction : installe la dernière version avec serveur.bat.";
-// un serveur plus ancien accepte la demande mais ignore ce qu'il ne connait pas : on ne dit pas « Enregistré »
-const lacks = (se, body) => Object.keys(body).some(k => ({ maint_in_min: "maint_at", announce_hours: "announce_until" }[k] || k) in se === false);
-function frAdminBody() {
-  const A = FR.admin;
-  if (!A.stats) return h("div", { class: "bd adm-body" }, h("div", { class: "pstats" }, [1, 2, 3, 4].map(() => h("div", { class: "skel", style: "height:64px" }))));
-  const st = A.stats, se = st.settings, sto = st.storage;
-  const set = async body => { try { const r = await frCall("POST", "/v1/admin/settings", body); if (r) { const old = lacks(r.settings, body); st.settings = r.settings; st.storage = r.storage; if (r.net) st.net = r.net; if (r.drive) { st.drive = r.drive; if (["drive", "mods"].includes(FR.admin.tab)) driveAdminLoad(); } toast(old ? OLD_SRV : "Enregistré", old); const b = $(".adm-body"); if (b) b.replaceWith(frAdminBody()); frRefresh(); } } catch (e) { toast(e.message, true); } };
-  const tile = (l, v, sub) => h("div", { class: "tile" }, h("small", null, l), h("b", null, fmt(v || 0)), sub ? h("span", null, sub) : null);
-  const tog = (k, l, sub) => h("div", { class: "srow" }, h("div", { class: "l" }, l, sub ? h("small", null, sub) : null), swt(!!se[k], e => set({ [k]: e.target.checked })));
-  const num = (k, l, unit, min, max, sub) => { const i = h("input", { type: "number", min, max, value: se[k], style: "width:90px;text-align:right" }); i.addEventListener("change", () => set({ [k]: +i.value })); return h("div", { class: "srow" }, h("div", { class: "l" }, l, sub ? h("small", null, sub) : null), i, h("span", { class: "note", style: "width:60px" }, unit)); };
-  const usedPct = sto.total ? Math.round(100 * (sto.total - sto.free) / sto.total) : 0;
-  const gauge = h("div", null, h("div", { class: "pb big" }, h("i", { style: `width:${usedPct}%;background:${usedPct > 85 ? "var(--danger)" : "var(--accent)"}` })),
-    h("div", { class: "note", style: "margin-top:6px" }, `Disque : ${fmtSize(sto.total - sto.free)} utilisés sur ${fmtSize(sto.total)} (${usedPct} %) · libres : ${fmtSize(sto.free)}`),
-    h("div", { class: "note" }, `Voitures en attente : ${fmtSize(sto.used)} sur ${fmtSize(sto.quota)} max · ` + (sto.available ? "envoi disponible" : "envoi en pause : " + sto.reason)));
-  let body;
-  if (A.tab === "home") body = [
-    h("div", { class: "pstats tiles" }, tile("Joueurs", st.users, `+${st.new_users_7d || 0} cette semaine`), tile("En ligne", st.online), tile("Actifs 7 j", st.active_7d), tile("Groupes", st.groups),
-      tile("Amitiés", st.friendships), tile("Messages 24 h", st.messages_24h, fmt(st.messages || 0) + " au total"), tile("Envois en attente", st.transfers_waiting), tile("Voitures livrées 7 j", st.transfers_done_7d)),
-    fsec("État", null, h("div", null,
-      h("div", { class: "srow" }, h("div", { class: "l" }, "Système d'amis", h("small", null, se.maintenance ? "En maintenance pour les joueurs" : "Ouvert")), h("span", { class: "tag", style: se.maintenance ? "color:var(--warn-t)" : "color:var(--ok)" }, se.maintenance ? "Maintenance" : "En ligne")),
-      [["chat_on", "Discussion"], ["transfers_enabled", "Envoi de voitures"], ["groups_on", "Groupes"], ["friendreq_on", "Demandes d'ami"]].map(([k, l]) => h("div", { class: "srow" }, h("div", { class: "l" }, l), h("span", { class: "tag", style: se[k] ? "color:var(--ok)" : "color:var(--danger)" }, se[k] ? "Activé" : "Coupé"))))),
-    fsec("Stockage", null, gauge)];
-  else if (A.tab === "users") {
-    const q = h("input", { type: "text", placeholder: "Chercher un joueur…", value: A.q || "" });
-    let qt = 0; q.addEventListener("input", () => { clearTimeout(qt); qt = setTimeout(() => { A.q = q.value.trim(); frAdminLoad("users"); }, 250); });
-    const list = h("div", { class: "utab" }, (A.users || []).map(u => h("div", { class: "urow" + (A.user?.name === u.name ? " on" : ""), onclick: () => frAdminUser(u.name) },
-      avatar(u.name, Date.now() / 1000 - u.last_seen < 120, true),
-      h("div", { class: "l" }, h("div", null, h("b", null, u.name), u.admin ? h("span", { class: "tag mod" }, u.boss ? "propriétaire" : "admin") : null, u.banned ? h("span", { class: "tag bad" }, "suspendu") : null, u.restrict ? h("span", { class: "tag warn" }, "limité") : null),
-        h("small", null, `Vu ${ago(u.last_seen) || "jamais"} · ${u.friends} ami(s) · ${u.messages} msg`)))));
-    if (!(A.users || []).length) list.append(h("div", { class: "note", style: "padding:12px" }, "Aucun joueur trouvé."));
-    body = h("div", { class: "usplit" }, h("div", { class: "ucol" }, q, list), h("div", { class: "udet" }, A.user ? frAdminUserEl(A.user) : h("div", { class: "empty" }, "Choisis un joueur pour voir sa fiche.")));
-  } else if (A.tab === "features") body = [
-    fsec("Fonctions pour tout le monde", "Couper une fonction la désactive pour tous les joueurs (sauf toi).", h("div", null, tog("chat_on", "Discussion", "Messages privés et de groupe"), tog("transfers_enabled", "Envoi de voitures"), tog("groups_on", "Groupes"), tog("friendreq_on", "Demandes d'ami"))),
-    fsec("Cooldowns", "Limites par joueur. L'admin n'est jamais limité.", h("div", null, num("msg_per_min", "Messages par minute", "/ min", 1, 600), num("transfer_cooldown_min", "Délai entre deux envois de voiture", "min", 0, 1440, "0 = pas de délai"), num("friendreq_per_hour", "Demandes d'ami par heure", "/ h", 1, 500))),
-    fsec("Version minimum de l'app", "Les joueurs avec une version plus ancienne voient « Mise à jour nécessaire » à la place des amis.", h("div", { class: "srow" }, h("div", { class: "l" }, "Version minimum", h("small", null, "Ta version : " + APPV)),
-      (() => { const i = h("input", { type: "text", value: se.min_app || "", style: "width:110px;text-align:right", maxlength: 20 }); return h("div", { class: "btnrow" }, i, h("button", { class: "btn", onclick: () => set({ min_app: i.value.trim() }) }, "Enregistrer"), h("button", { class: "btn ghost", onclick: () => set({ min_app: APPV }) }, "Exiger la mienne")); })())),
-    "net_mbit" in se ? fsec("Ta connexion", "Les téléchargements passent par ta box. Ces limites la protègent, quoi que fassent les joueurs. Toi, tu n'as pas de limite de volume.", h("div", null, num("net_mbit", "Vitesse max pour tous les téléchargements réunis", "Mbit/s", 0, 10000, "0 = pas de limite"), num("user_day_gb", "Volume max par joueur sur 24 h", "Go", 0, 10000, "0 = pas de limite"), num("all_day_gb", "Volume max pour tout le monde sur 24 h", "Go", 0, 100000, "0 = pas de limite"), tog("signup_on", "Nouveaux comptes", "Coupé : plus personne ne peut s'inscrire, ceux qui ont un compte ne voient aucune différence")),
-      st.net ? h("div", { class: "note", style: "margin-top:10px" }, `Dernières 24 h : ${fmtSize(st.net.down)} téléchargés, ${fmtSize(st.net.up)} reçus.` + (st.net.top.length ? " Les plus gros : " + st.net.top.map(t => `${t.name} (${fmtSize(t.down + t.up)})`).join(", ") + "." : "")) : null) : null,
-    fsec("Transferts simultanés", "Au-delà, les envois et téléchargements attendent leur tour (file d'attente). Un même joueur en a 3 au maximum.", h("div", null, num("tx_slots", "Transferts en même temps sur le serveur", "max", 1, 20))),
-    fsec("Stockage des envois", "L'envoi se met en pause tout seul si une limite est atteinte.", h("div", null, num("quota_gb", "Place max pour les voitures en attente", "Go", 1, 500), num("min_free_gb", "Espace libre minimum à garder sur le disque", "Go", 1, 500)), gauge)];
-  else if (A.tab === "drive") body = driveAdminEl(num, tog, se);
-  else if (A.tab === "mods") body = driveManager(num, tog, se);
-  else if (A.tab === "maint") {
-    const msg = h("textarea", { maxlength: 300, rows: 3, placeholder: "Ex : mise à jour du serveur, retour vers 22h" }); msg.value = se.maintenance_msg || "";
-    const prev = h("div", { class: "mprev" }, h("div", { class: "card mcard", style: "animation:none" }, h("div", { class: "gear" }, (() => { const g = $("#setBtn svg").cloneNode(true); g.setAttribute("width", "34"); g.setAttribute("height", "34"); return g; })()),
-      h("h2", null, se.maint_kind === "down" ? "Momentanément indisponible" : "Maintenance en cours"), h("p", { class: "mp" }, msg.value || (se.maint_kind === "down" ? "Le système d'amis est momentanément indisponible. Réessaie un peu plus tard." : "Le système d'amis est en maintenance. Réessaie un peu plus tard."))));
-    msg.addEventListener("input", () => { prev.querySelector(".mp").textContent = msg.value || (se.maint_kind === "down" ? "Le système d'amis est momentanément indisponible. Réessaie un peu plus tard." : "Le système d'amis est en maintenance. Réessaie un peu plus tard."); });
-    const old = ["maint_kind", "maint_at", "announce"].some(k => !(k in se));
-    body = [old ? h("div", { class: "warnbox", id: "oldSrv" }, h("b", null, "Serveur à mettre à jour" + (st.version ? " (version " + st.version + ")" : "")), h("p", { style: "margin:4px 0 0" }, "« Indisponible », la maintenance programmée et les annonces demandent un serveur plus récent. Installe-le avec serveur.bat, puis rouvre cette page.")) : null,
-      fsec("Maintenance", "Les joueurs voient l'écran ci-dessous à la place des amis. Toi tu gardes l'accès. Le reste de l'app marche pour tout le monde.",
-      h("div", { class: "srow" }, h("div", { class: "l" }, "Ce que voient les joueurs", h("small", null, "« Maintenance » pour un arrêt prévu, « Indisponible » pour un souci imprévu.")),
-        h("div", { class: "seg" }, [["maintenance", "Maintenance"], ["down", "Indisponible"]].map(([k, l]) => h("button", { class: (se.maint_kind || "maintenance") === k ? "on" : "", disabled: k === "down" && !("maint_kind" in se), onclick: () => set({ maint_kind: k }) }, l)))),
-      h("div", { class: "srow" }, h("div", { class: "l" }, se.maintenance ? "Système d'amis ARRÊTÉ pour les joueurs" : "Système d'amis en marche", h("small", null, "Arrête tout de suite les amis pour tout le monde sauf toi.")), swt(!!se.maintenance, e => set({ maintenance: e.target.checked, maintenance_msg: msg.value }))),
-      h("div", { class: "fld" }, h("div", { class: "lb" }, "Message affiché"), msg, h("div", null, h("button", { class: "btn", onclick: () => set({ maintenance_msg: msg.value }) }, "Enregistrer le message")))),
-      "maint_at" in se ? frAdminSchedule(se, msg, set) : null,
-      "announce" in se ? frAdminAnnounce(se, set) : null,
-      fsec("Aperçu côté joueurs", null, prev)];
-  } else if (A.tab === "rep") body = frAdminReports();
-  else body = [txLiveEl(), fsec("Voitures envoyées à un ami", "Gardées sur le serveur en attendant que l'ami les prenne.", (A.transfers || []).length ? h("div", null, A.transfers.map(t => h("div", { class: "srow" },
-    h("div", { class: "l" }, `${t.car_name}`, h("small", null, `${t.from} → ${t.to} · ${fmtSize(t.size)} · ${{ uploading: "envoi en cours", ready: "attend sa réponse", accepted: "acceptée, pas encore téléchargée", refused: "refusée" }[t.status] || t.status} · expire ${new Date(t.expires * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`)),
-    h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer l'envoi", `Supprimer « ${t.car_name} » du serveur ?`, "Supprimer")) { await frCall("POST", "/v1/admin/transfer/delete", { id: t.id }); frAdminLoad(); } } }, "Supprimer")))) : h("div", { class: "note" }, "Aucune voiture en attente."))];
-  return h("div", { class: "bd fx adm-body" }, h("div", { style: "max-width:1000px;display:grid;gap:16px" }, body));
-}
-/* admin : ce qui passe par le serveur en ce moment, mis à jour tant que l'onglet est ouvert */
-function txLiveEl() {
-  const A = FR.admin, box = h("div"), sum = h("small", { class: "note" });
-  const line = (t, wait) => h("div", { class: "srow" }, h("div", { class: "l", style: "min-width:0" }, `${t.name || "mod retiré"}`, h("small", null, [`${t.user} ${wait ? "attend son tour" : t.up ? "envoie" : "télécharge"}`, t.group ? "mods de « " + t.group + " »" : t.with ? (t.up ? "pour " : "de ") + t.with : "", wait ? "" : `${fmtSize(t.done)} sur ${fmtSize(t.size)}`, t.bps ? fmtSize(t.bps) + "/s" : ""].filter(Boolean).join(" · ")),
-    wait ? null : h("div", { class: "txbar" }, h("i", { style: `width:${Math.min(100, 100 * t.done / Math.max(1, t.size)).toFixed(1)}%` }))), wait ? null : h("b", null, Math.floor(100 * t.done / Math.max(1, t.size)) + " %"));
-  const draw = () => {
-    if (!A.txLive) return box.replaceChildren(h("div", { class: "note" }, A.transfers ? OLD_SRV : "Chargement…")); const { live: L, queue: Q } = A.txLive, v = up => L.filter(t => t.up === up).reduce((a, t) => a + t.bps, 0);
-    sum.textContent = L.length ? [v(false) ? `${fmtSize(v(false))}/s en téléchargement` : "", v(true) ? `${fmtSize(v(true))}/s en envoi` : ""].filter(Boolean).join(" · ") : "";
-    box.replaceChildren(...(L.length || Q.length ? [...L.map(t => line(t)), ...Q.map(t => line(t, true))] : [h("div", { class: "note" }, "Rien ne passe par le serveur pour l'instant.")]));
-  };
-  const tick = async () => { if (!box.isConnected) return; if (!document.hidden) try { const r = await frCall("POST", "/v1/admin/transfers"); if (r?.live) { A.txLive = { live: r.live, queue: r.queue || [] }; if (box.isConnected) draw(); } } catch (e) { } if (box.isConnected) setTimeout(tick, 2000); };
-  draw(); setTimeout(tick, 50); return fsec("En ce moment", "Téléchargements et envois de tout le monde, mods des groupes compris.", h("div", null, box, sum));
-}
-function frAdminReports() {
-  const A = FR.admin, R = A.reports;
-  if (A.repOld) return h("div", { class: "warnbox" }, OLD_SRV);
-  if (!R) return h("div", { class: "skel", style: "height:90px" });
-  const act = async (e, fn) => { const b = e.currentTarget; b.disabled = true; try { await fn(); } catch (x) { toast(x.message, true); } finally { b.disabled = false; } };
-  return fsec("Rapports reçus", `${R.reports.length} rapport${R.reports.length > 1 ? "s" : ""} · ${fmtSize(R.used)} sur ${fmtSize(R.quota)}. Ils restent sur le serveur jusqu'à ce que tu les supprimes.`, R.reports.length ? h("div", { class: "reps" }, R.reports.map(r => h("div", { class: "rep" },
-    h("div", { class: "reph" }, h("span", { class: "tag" + (r.seen ? "" : " mod") }, r.kind), h("b", null, r.from), h("small", null, [ago(r.created), r.app && "v" + r.app, r.car, fmtSize(r.size)].filter(Boolean).join(" · "))),
-    h("p", null, r.text),
-    h("div", { class: "btnrow" }, h("button", { class: "btn primary", onclick: e => act(e, async () => { const j = await api("fr_report_get", { id: r.id, from: r.from, sha: r.sha }); toast("Téléchargé : " + j.file); }) }, "Télécharger"),
-      h("button", { class: "btn ghost", onclick: e => act(e, async () => { if (!await confirmBox("Supprimer le rapport", `Supprimer le rapport de ${r.from} du serveur ? Les copies déjà téléchargées restent sur ton PC.`, "Supprimer")) return; if (await frCall("POST", "/v1/admin/report/delete", { id: r.id })) frAdminLoad("rep"); }) }, "Supprimer")))))
-    : h("div", { class: "note" }, "Aucun rapport pour l'instant."));
-}
-function frAdminSchedule(se, msg, set) {
-  const at = se.maint_at || 0, nowS = Date.now() / 1000;
-  const min = h("input", { type: "number", min: 1, max: 10080, value: 10, style: "width:90px;text-align:right" });
-  const chips = h("div", { class: "btnrow" }, [5, 10, 15, 30, 60].map(m => h("button", { class: "chipb", onclick: () => { min.value = m; } }, m + " min")));
-  return fsec("Programmer une maintenance", "Tous les joueurs voient un compte à rebours en haut de l'app, puis la maintenance s'active toute seule à l'heure dite.",
-    at > nowS ? h("div", { class: "srow" }, h("div", { class: "l" }, "Programmée à " + new Date(at * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), h("small", null, "dans " + fmtDur(at - nowS))),
-      h("button", { class: "btn", onclick: () => set({ maint_in_min: 0 }) }, "Annuler")) : null,
-    h("div", { style: "display:grid;gap:8px" }, chips, h("div", { class: "btnrow" }, h("span", { class: "note" }, "Dans"), min, h("span", { class: "note" }, "minutes"),
-      h("button", { class: "btn primary", onclick: () => { const v = Math.max(1, Math.round(+min.value || 0)); set({ maint_in_min: v, maintenance_msg: msg.value }); } }, at > nowS ? "Reprogrammer" : "Programmer"))));
-}
-function frAdminAnnounce(se, set) {
-  const txt = h("textarea", { maxlength: 300, rows: 2, placeholder: "Ex : nouvelle map Piton Hyacinthe sur le serveur ce soir !" }); txt.value = se.announce || "";
-  const dur = h("select", { style: "width:auto" }, [[1, "1 heure"], [6, "6 heures"], [24, "24 heures"], [72, "3 jours"], [0, "Jusqu'à ce que je la retire"]].map(([v, l]) => h("option", { value: v, selected: v === 24 }, l)));
-  const live = se.announce && (!se.announce_until || se.announce_until > Date.now() / 1000);
-  return fsec("Annonce", "Un bandeau en haut de l'app de tous les joueurs. Chacun peut le masquer.",
-    live ? h("div", { class: "srow" }, h("div", { class: "l" }, "En ligne : « " + se.announce + " »", h("small", null, se.announce_until ? "jusqu'à " + new Date(se.announce_until * 1000).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "jusqu'à retrait")),
-      h("button", { class: "btn", onclick: () => set({ announce: "" }) }, "Retirer")) : null,
-    h("div", { style: "display:grid;gap:8px" }, txt, h("div", { class: "btnrow" }, h("span", { class: "note" }, "Afficher pendant"), dur,
-      h("button", { class: "btn primary", onclick: () => { if (!txt.value.trim()) return toast("Écris l'annonce d'abord.", true); set({ announce: txt.value.trim(), announce_hours: +dur.value }); } }, live ? "Mettre à jour" : "Publier"))));
-}
-async function frAdminUser(name) {
-  try { const u = await frCall("POST", "/v1/admin/user", { name }); if (!u) return; FR.admin.user = u; } catch (e) { return toast(e.message, true); }
-  const b = $(".adm-body"); if (b) b.replaceWith(frAdminBody());
-}
+/*__ADMIN__*/
 function sendCarPicker(to) { frPropose(to); }
 function frCloseBtn() { return h("button", { class: "icobtn", title: "Fermer", "aria-label": "Fermer", onclick: () => { FR.view = null; FR.sel = null; FR.gsel = null; renderMain(); } }, "✕"); }
 function frStranger(name) {

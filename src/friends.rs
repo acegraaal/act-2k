@@ -763,7 +763,7 @@ fn job_set(key: &str, v: Value) {
         }
     }
     if phase_changed {
-        for k in ["speed", "eta", "pt", "pb"] {
+        for k in ["speed", "eta", "pt", "pb", "t0", "b0"] {
             e.as_object_mut().unwrap().remove(k);
         }
     }
@@ -801,9 +801,18 @@ fn progress(key: &str, done: u64, total: u64) {
     e["done"] = json!(done);
     e["total"] = json!(total);
     match (e["pt"].as_u64(), e["pb"].as_u64()) {
-        (Some(pt), Some(pb)) if t.saturating_sub(pt) >= 700 => {
-            let inst = done.saturating_sub(pb) as f64 * 1000.0 / (t - pt) as f64;
-            let sp = e["speed"].as_f64().map(|s| s * 0.6 + inst * 0.4).unwrap_or(inst);
+        (Some(pt), Some(pb)) if t.saturating_sub(pt) >= 500 => {
+            let dt = (t - pt) as f64 / 1000.0;
+            let (t0, b0) = (e["t0"].as_u64().unwrap_or(pt), e["b0"].as_u64().unwrap_or(pb));
+            let inst = done.saturating_sub(pb) as f64 / dt;
+            // au debut : moyenne depuis le depart. Ensuite : moyenne glissante sur environ 5 s, le temps restant ne saute plus
+            let sp = match e["speed"].as_f64() {
+                Some(s) if t.saturating_sub(t0) > 5000 => {
+                    let k = (-dt / 5.0).exp();
+                    s * k + inst * (1.0 - k)
+                }
+                _ => done.saturating_sub(b0) as f64 * 1000.0 / t.saturating_sub(t0).max(1) as f64,
+            };
             e["speed"] = json!(sp);
             e["eta"] = if sp > 1.0 { json!(((total.saturating_sub(done)) as f64 / sp).round()) } else { Value::Null };
             e["pt"] = json!(t);
@@ -811,8 +820,9 @@ fn progress(key: &str, done: u64, total: u64) {
         }
         (Some(_), Some(_)) => {}
         _ => {
-            e["pt"] = json!(t);
-            e["pb"] = json!(done);
+            for (k, v) in [("pt", t), ("t0", t), ("pb", done), ("b0", done)] {
+                e[k] = json!(v);
+            }
         }
     }
 }
@@ -828,6 +838,17 @@ pub fn say(root: &Path, path: &str, body: &Value) -> bool {
     let st = load(root);
     st.get("token").is_some() && http(&st, "POST", path, body).is_ok()
 }
+/// Un telechargement de mod pas encore commence : retire tout de suite, sans attendre que son tour arrive
+fn drop_waiting(key: &str) -> bool {
+    let mut g = jobs().lock().unwrap();
+    match g.get_mut(key) {
+        Some(j) if j["kind"] == "dget" && j["phase"] == "wait" && j["n"].as_u64().map_or(false, |n| n > 0) => {
+            j["n"] = json!(0);
+            true
+        }
+        _ => false,
+    }
+}
 pub fn cancel_job(root: &Path, key: &str) -> bool {
     // voiture deja telechargee qui attend un choix : plus aucun transfert ne tourne, on termine ici
     let waiting = jobs().lock().unwrap().get(key).filter(|j| j["phase"].as_str() == Some("choose")).map(|j| j["id"].as_i64().unwrap_or(0));
@@ -842,6 +863,10 @@ pub fn cancel_job(root: &Path, key: &str) -> bool {
         });
         return true;
     }
+    if drop_waiting(key) {
+        finish(root, key, Err(CANCEL.into()));
+        return true;
+    }
     let active = jobs().lock().unwrap().get(key).map_or(false, |j| !matches!(j["phase"].as_str(), Some("done") | Some("error") | Some("cancelled")));
     if active {
         cancels().lock().unwrap().insert(key.to_string());
@@ -849,18 +874,30 @@ pub fn cancel_job(root: &Path, key: &str) -> bool {
     active
 }
 /// Annule d'un coup tout ce qui tourne ou attend (`kinds` vide : toutes les sortes). Une voiture recue qui attend un choix n'est pas touchee.
-pub fn cancel_all(kinds: &[&str]) -> usize {
-    let j = jobs().lock().unwrap();
-    let mut c = cancels().lock().unwrap();
-    let mut n = 0;
-    for (k, v) in j.iter() {
-        let kind = v["kind"].as_str().unwrap_or("");
-        if matches!(v["phase"].as_str(), Some("done") | Some("error") | Some("cancelled") | Some("choose")) || !(kinds.is_empty() || kinds.contains(&kind)) {
-            continue;
+pub fn cancel_all(root: &Path, kinds: &[&str]) -> usize {
+    let (mut n, mut gone) = (0, vec![]);
+    {
+        let mut j = jobs().lock().unwrap();
+        let mut c = cancels().lock().unwrap();
+        for (k, v) in j.iter_mut() {
+            let kind = v["kind"].as_str().unwrap_or("").to_string();
+            if matches!(v["phase"].as_str(), Some("done") | Some("error") | Some("cancelled") | Some("choose")) || !(kinds.is_empty() || kinds.contains(&kind.as_str())) {
+                continue;
+            }
+            if kind == "dget" && v["phase"] == "wait" {
+                if v["n"].as_u64() != Some(0) {
+                    v["n"] = json!(0);
+                    gone.push(k.clone());
+                }
+                continue;
+            }
+            n += c.insert(k.clone()) as usize;
         }
-        n += c.insert(k.clone()) as usize;
     }
-    n
+    for k in &gone {
+        finish(root, k, Err(CANCEL.into()));
+    }
+    n + gone.len()
 }
 const CANCEL: &str = "__annule__";
 fn hist_file(root: &Path) -> PathBuf {
@@ -885,6 +922,9 @@ fn finish(root: &Path, key: &str, res: Result<Value, String>) {
     p["at"] = json!(now_s());
     job_set(key, p);
     let j = jobs().lock().unwrap().get(key).cloned().unwrap_or(json!({}));
+    // deux transferts peuvent finir ensemble : l'historique s'ecrit l'un apres l'autre
+    static H: Mutex<()> = Mutex::new(());
+    let _h = H.lock().unwrap_or_else(|p| p.into_inner());
     let mut h = history(root).as_array().cloned().unwrap_or_default();
     h.insert(0, json!({"kind": j["kind"], "car": j["car"], "car_id": j["car_id"], "peer": j.get("to").or(j.get("from")).cloned().unwrap_or(Value::Null),
                        "size": j["total"], "status": phase, "msg": j.get("msg").cloned().unwrap_or(Value::Null), "place": j.get("place").cloned().unwrap_or(Value::Null),
@@ -896,7 +936,10 @@ pub fn jobs_list() -> Value {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let mut j = jobs().lock().unwrap();
     j.retain(|_, v| !matches!(v["phase"].as_str(), Some("done") | Some("error") | Some("cancelled")) || now.saturating_sub(v["at"].as_u64().unwrap_or(0)) < 120);
-    Value::Array(j.values().cloned().collect())
+    // toujours dans l'ordre ou ils ont ete demandes : les lignes ne changent pas de place a l'ecran
+    let mut l: Vec<Value> = j.values().cloned().collect();
+    l.sort_by_key(|v| (v["started"].as_u64().unwrap_or(0), v["seq"].as_u64().unwrap_or(0)));
+    Value::Array(l)
 }
 fn now_s() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -1298,6 +1341,7 @@ fn part_get(root: &Path, st: &Value, tok: &str, base: &mut String, to: &Path, it
         std::io::Write::flush(&mut f).map_err(|e| e.to_string())?;
         drop(f);
         job_set(key, json!({"phase": "install", "since": now_s()}));
+        let _one = install_turn();
         let mut z = crate::part::open(crate::part::Pieces { f: std::fs::File::open(&pf).map_err(|e| e.to_string())?, map, size, pos: 0 })?;
         let names: HashMap<String, usize> = (0..z.len()).filter_map(|i| Some((z.name_for_index(i)?.ok()?.to_lowercase(), i))).collect();
         for e in &need {
@@ -2126,6 +2170,10 @@ fn busy(key: &str) -> bool {
     jobs().lock().unwrap().get(key).map_or(false, |j| !matches!(j["phase"].as_str(), Some("done") | Some("error") | Some("cancelled")))
 }
 /// Inscrit les travaux a faire ; ceux deja en cours sont ignores
+fn ticket() -> u64 {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
 fn enlist<T>(items: Vec<T>, make: impl Fn(&T) -> (String, Value)) -> Vec<(String, T)> {
     let mut o: Vec<(String, T)> = vec![];
     for it in items {
@@ -2137,12 +2185,51 @@ fn enlist<T>(items: Vec<T>, make: impl Fn(&T) -> (String, Value)) -> Vec<(String
         cancels().lock().unwrap().remove(&key);
         v["key"] = json!(key);
         v["phase"] = json!("wait");
+        v["seq"] = json!(ticket());
+        v["n"] = v["seq"].clone();
         v["done"] = json!(0);
         v["at"] = json!(now_s());
         job_set(&key, v);
         o.push((key, it));
     }
     o
+}
+/// Telechargements de mods en meme temps. Au-dela, chacun attend son tour, dans l'ordre.
+const LANES: usize = 2;
+static LANE: Mutex<(usize, Vec<String>)> = Mutex::new((0, Vec::new()));
+struct Lane;
+impl Lane {
+    fn take(key: &str) -> Result<Lane, String> {
+        LANE.lock().unwrap_or_else(|p| p.into_inner()).1.push(key.to_string());
+        loop {
+            {
+                let mut g = LANE.lock().unwrap_or_else(|p| p.into_inner());
+                let first = g.1.first().map_or(false, |k| k == key);
+                if is_cancelled(key) {
+                    if let Some(i) = g.1.iter().position(|k| k == key) {
+                        g.1.remove(i);
+                    }
+                    return Err(CANCEL.into());
+                }
+                if g.0 < LANES && first {
+                    g.1.remove(0);
+                    g.0 += 1;
+                    return Ok(Lane);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    }
+}
+impl Drop for Lane {
+    fn drop(&mut self) {
+        LANE.lock().unwrap_or_else(|p| p.into_inner()).0 -= 1;
+    }
+}
+/// Une seule installation a la fois : les dossiers du jeu et les listes de l'app ne sont jamais touches a deux
+fn install_turn() -> std::sync::MutexGuard<'static, ()> {
+    static I: Mutex<()> = Mutex::new(());
+    I.lock().unwrap_or_else(|p| p.into_inner())
 }
 /// Ajoute des mods de ce PC au drive, l'un apres l'autre.
 pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) -> Value {
@@ -2255,17 +2342,33 @@ pub fn drive_add(root: PathBuf, ac: PathBuf, group: i64, items: Vec<DriveItem>) 
     });
     json!({"count": n})
 }
-/// Telecharge et installe des mods du drive, l'un apres l'autre. `replace` : autorise a remplacer celui qui est la.
+/// Telecharge et installe des mods du drive : deux telechargements a la fois, et l'installation se fait pendant que les suivants arrivent. `replace` : autorise a remplacer celui qui est la.
 pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -> Value {
     let go = enlist(items, |t| (format!("dget:{}", t["id"].as_i64().unwrap_or(0)), json!({"kind": "dget", "id": t["id"], "mod": t["kind"], "car": t["name"], "car_id": t["item"], "total": t["size"]})));
     let n = go.len();
-    std::thread::spawn(move || {
+    clean_old_zips();
+    let ids: Vec<u64> = { let j = jobs().lock().unwrap(); go.iter().map(|x| j.get(&x.0).and_then(|v| v["n"].as_u64()).unwrap_or(0)).collect() };
+    let todo = std::sync::Arc::new(Mutex::new(go.into_iter().zip(ids).collect::<std::collections::VecDeque<_>>()));
+    let stop = std::sync::Arc::new(Mutex::new(None::<String>));
+    // deux de plus que de telechargements : ceux-la installent ou verifient
+    for _ in 0..n.min(LANES + 2) {
+        let (root, ac, todo, stop) = (root.clone(), ac.clone(), todo.clone(), stop.clone());
+        std::thread::spawn(move || {
         let st = load(&root);
         let tok = st["token"].as_str().unwrap_or("").to_string();
         let mut base = base_url(&st);
-        clean_old_zips();
-        let mut stop: Option<String> = None;
-        for (key, t) in &go {
+        loop {
+            let Some(((key, t), num)) = todo.lock().unwrap_or_else(|p| p.into_inner()).pop_front() else { break };
+            // prend sa place dans la file ; annule entre-temps, ou relance depuis : ce n'est plus a nous
+            let key = &key;
+            let lane = Lane::take(key);
+            {
+                let mut j = jobs().lock().unwrap();
+                match j.get_mut(key) {
+                    Some(v) if num > 0 && v["n"].as_u64() == Some(num) => v["n"] = json!(0),
+                    _ => continue,
+                }
+            }
             let (id, size, sha) = (t["id"].as_i64().unwrap_or(0), t["size"].as_u64().unwrap_or(0), t["sha"].as_str().unwrap_or("").to_lowercase());
             let (kind, item) = (t["kind"].as_str().unwrap_or(""), t["item"].as_str().unwrap_or("").to_string());
             // le nom contient le debut de l'empreinte : une reprise ne melange jamais deux versions
@@ -2274,11 +2377,12 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
                 if tok.is_empty() {
                     return Err("non connecté".into());
                 }
+                let lane = lane?;
                 if is_cancelled(key) {
                     return Err(CANCEL.into());
                 }
-                if let Some(m) = &stop {
-                    return Err(m.clone());
+                if let Some(m) = stop.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+                    return Err(m);
                 }
                 if !safe_item(&item) || !["car", "track", "sound", "preset"].contains(&kind) || size == 0 {
                     return Err("mod invalide".into());
@@ -2290,7 +2394,9 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
                     }
                     job_set(key, json!({"phase": "download", "since": now_s()}));
                     pull_file(&st, &tok, &mut base, "drive", id, size, &zp, key)?;
+                    drop(lane);
                     let good = sha_file(&zp).map_err(|e| e.to_string())? == sha;
+                    let _one = install_turn();
                     let r = if good { unzip_preset(&zp, &item).and_then(|b| crate::api::preset_from_group(&root, &b, &item)) } else { Err("fichier abîmé pendant le téléchargement : réessaie".into()) };
                     let _ = std::fs::remove_file(&zp);
                     job_set(key, json!({"preset": r.clone()?}));
@@ -2300,8 +2406,10 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
                 if kind == "sound" {
                     job_set(key, json!({"phase": "download", "since": now_s()}));
                     pull_file(&st, &tok, &mut base, "drive", id, size, &zp, key)?;
+                    drop(lane);
                     let good = sha_file(&zp).map_err(|e| e.to_string())? == sha;
                     job_set(key, json!({"phase": "install", "since": now_s()}));
+                    let _one = install_turn();
                     let r = if good { crate::sound::from_group(&root, &zp, &item, t["name"].as_str().unwrap_or("")) } else { Err("fichier abîmé pendant le téléchargement : réessaie".into()) };
                     let _ = std::fs::remove_file(&zp);
                     return r.map(|p| p.to_string_lossy().to_string());
@@ -2332,15 +2440,20 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
                 }
                 job_set(key, json!({"phase": "download", "since": now_s()}));
                 pull_file(&st, &tok, &mut base, "drive", id, size, &zp, key)?;
+                drop(lane);
+                job_set(key, json!({"phase": "install", "since": now_s()}));
                 if sha_file(&zp).map_err(|e| e.to_string())? != sha {
                     let _ = std::fs::remove_file(&zp);
                     return Err("fichier abîmé pendant le téléchargement : réessaie".into());
                 }
                 let ok = accept(kind);
+                let _one = install_turn();
+                if is_cancelled(key) {
+                    return Err(CANCEL.into());
+                }
                 if check_zip(&zp, &item, ok)? > 0 {
                     strip_zip(&zp, ok)?;
                 }
-                job_set(key, json!({"phase": "install", "since": now_s()}));
                 let place = swap_in(&root, &to, &item, &zp, replace, ok)?;
                 if kind == "car" {
                     crate::sound::check(&root, &place);
@@ -2357,12 +2470,13 @@ pub fn drive_get(root: PathBuf, ac: PathBuf, items: Vec<Value>, replace: bool) -
             // limite du jour atteinte : les suivants n'essaient meme pas
             if let Err(m) = &res {
                 if m.contains("limite") {
-                    stop = Some(m.clone());
+                    *stop.lock().unwrap_or_else(|p| p.into_inner()) = Some(m.clone());
                 }
             }
             finish(&root, key, res.map(|p| json!({"place": p, "installed": true})));
         }
-    });
+        });
+    }
     json!({"count": n})
 }
 /// Version ecrite dans la fiche d'une voiture

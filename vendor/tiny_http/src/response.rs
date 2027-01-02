@@ -442,7 +442,17 @@ where
                     let data_length = data_length.unwrap();
 
                     if data_length >= 1 {
-                        io::copy(&mut reader, &mut writer)?;
+                        // gros blocs : les 8 Ko de io::copy freinent les gros fichiers
+                        let mut buf = vec![0u8; data_length.min(256 * 1024)];
+                        loop {
+                            let n = match reader.read(&mut buf) {
+                                Ok(0) => break,
+                                Ok(n) => n,
+                                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                                Err(e) => return Err(e),
+                            };
+                            writer.write_all(&buf[..n])?;
+                        }
                     }
                 }
 

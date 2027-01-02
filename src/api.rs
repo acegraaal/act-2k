@@ -178,7 +178,9 @@ impl Service {
                 }
             }
         };
-        one_of("theme", &["auto", "dark", "light"], &mut out);
+        one_of("theme", &["auto", "dark", "black", "graphite", "night", "coffee", "light", "sand"], &mut out);
+        one_of("tdark", &["dark", "black", "graphite", "night", "coffee"], &mut out);
+        one_of("tlight", &["light", "sand"], &mut out);
         one_of("tab", &["guided", "tune"], &mut out);
         one_of("level", &["leger", "normal", "fort"], &mut out);
         one_of("carSize", &["l", "s", "off"], &mut out);
@@ -274,7 +276,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello", "driveSeen", "liveShow", "modOk", "modSync"] {
+        for k in ["theme", "tdark", "tlight", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello", "driveSeen", "liveShow", "modOk", "modSync"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }

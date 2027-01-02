@@ -208,7 +208,7 @@ function srvBody() {
       h("div", { class: "svg" }, N.map(n => {
         const job = n.it && FR.jobs.find(j => j.key === "dget:" + n.it.id && jobLive(j)), src = n.own ? (n.kind === "track" ? trackImg(n.own.id) : carImg(n.own)) : n.it ? DV.pics[n.it.id] : "";
         return h("div", { class: "svm", title: n.id }, h("div", { class: "dvi" + (n.kind === "track" ? " tr" : "") }, src ? h("img", { src, loading: "lazy", alt: "", onerror: e => e.target.replaceWith(h("span", null, n.name[0]?.toUpperCase() || "?")) }) : h("span", null, n.name[0]?.toUpperCase() || "?")),
-          h("b", null, n.name), job ? progressEl(job) : n.st === "have" ? h("small", { class: "ok" }, "✓ " + (n.kind === "track" ? "Map installée" : "Installée")) : n.st === "wait" ? h("small", null, "…") : n.st === "diff" ? h("button", { class: "btn xs", onclick: () => driveReplace(n.it) }, n.it.mine ? "Installer cette version" : "Mettre à jour") : n.it ? h("button", { class: "btn xs", disabled: FR.offline, onclick: () => driveGet([n.it]) }, "Installer") : h("small", { class: "lvw" }, "Pas installée"));
+          h("b", null, n.name), job ? progressEl(job, true) : n.st === "have" ? h("small", { class: "ok" }, "✓ " + (n.kind === "track" ? "Map installée" : "Installée")) : n.st === "wait" ? h("small", null, "…") : n.st === "diff" ? h("button", { class: "btn xs", onclick: () => driveReplace(n.it) }, n.it.mine ? "Installer cette version" : "Mettre à jour") : n.it ? h("button", { class: "btn xs", disabled: FR.offline, onclick: () => driveGet([n.it]) }, "Installer") : h("small", { class: "lvw" }, "Pas installée"));
       }))))];
 }
 async function srvPics(x, items) {
@@ -275,7 +275,7 @@ async function sndAgain(it) {
 async function sndPick(c) {
   await sndLoad(); const mine = new Set((DV.snd || []).map(s => s.key)), now = DV.sndOn?.[c.id];
   const R = [...(DV.snd || []).filter(s => s.key !== now).map(s => ({ key: s.key, name: s.name, from: s.from })), ...(FR.offline ? [] : DV.items || []).filter(i => i.kind === "sound" && !mine.has(i.item)).map(i => ({ it: i, key: i.item, name: i.name, from: i.info?.place, tip: i.tips?.some(t => low(t.id) === low(c.id)) }))].map(r => ({ ...r, tip: r.tip || (DV.items || []).some(i => i.item === r.key && i.tips?.some(t => low(t.id) === low(c.id))) })).map(r => ({ ...r, f: soundFit(r.name, r.from, c) }));
-  if (!R.length) return toast("Aucun son disponible. Dépose un zip de son dans l'onglet « Expérimental » de la voiture.", true);
+  if (!R.length) return toast("Aucun son disponible. Dépose un zip de son dans l'onglet « Son et effets » de la voiture.", true);
   R.sort((a, b) => !!b.tip - !!a.tip || b.f.lv - a.f.lv || b.f.n - a.f.n || a.name.localeCompare(b.name));
   const r = await pickList(`Quel son pour « ${c.name} » ?`, R.map(r => ({ v: r, l: r.name, s: r.it ? `Dans le groupe · ${fmtSize(r.it.size)}` : "Dans tes sons", g: r.tip || r.f.lv > 1 ? "Conseillés pour cette voiture" : "Les autres" })), R.length > 8); if (!r) return;
   if (r.it) { DV.then = { id: r.it.id, car: c.id }; return driveGet([r.it]); } sndSet(c, r.key, r.name);
@@ -386,7 +386,7 @@ function dvCard(it) {
   const job = FR.jobs.find(j => j.key === "dget:" + it.id), live = job && jobLive(job), I = it.info || {}, st = job?.phase === "done" ? "have" : driveState(it), upd = it.updated > it.created + 1, fresh = st !== "have" && !it.mine && it.updated > DV.since;
   const pre = it.kind === "preset", pres = it.kind === "car" ? prFor(it) : [];
   const sub = pre ? I.car ? "Fait sur " + I.car : "" : [it.kind === "track" ? [I.place, I.length && /^\d+(\.\d+)?$/.test(I.length) ? (I.length / 1000).toFixed(1).replace(".", ",") + " km" : I.length].filter(Boolean).join(" · ") : [I.brand, I.year && I.year !== "0" ? I.year : ""].filter(Boolean).join(" · ")].join("");
-  const act = live ? h("div", { class: "dva" }, progressEl(job), h("button", { class: "btn ghost xs", onclick: () => api("fr_cancel", { key: job.key }).then(frJobsTick) }, "Annuler"))
+  const act = live ? h("div", { class: "dva" }, progressEl(job, true), h("button", { class: "btn ghost xs", onclick: () => api("fr_cancel", { key: job.key }).then(frJobsTick) }, "Annuler"))
     : pre ? h("div", { class: "dva" }, h("div", { class: "dvon" }, st === "have" ? h("small", null, "✓ Dans tes presets") : null, h("button", { class: "btn" + (st === "have" ? "" : " primary"), disabled: FR.offline && st !== "have", onclick: () => prPut(it) }, job?.phase === "error" ? "Réessayer…" : "Mettre sur une voiture…")))
     : h("div", { class: "dva" }, st === "miss" ? h("button", { class: "btn primary", disabled: FR.offline, onclick: () => driveGet([it]) }, job?.phase === "error" ? "Réessayer" : "Installer")
       : st === "diff" && (it.mine || it.can) && canPut(it) && feat("drive") && newerMine(it) ? h("button", { class: "btn primary", disabled: FR.offline, title: "La tienne a changé depuis. Clique pour l'envoyer au groupe.", onclick: () => drivePublish(it) }, "Envoyer ma version…")
@@ -433,12 +433,15 @@ function driveDraw(root) {
 /* ce qui part et ce qui s'installe : une ligne chacun, avec de quoi tout annuler d'un coup */
 const txLines = J => [["dput", "Ajout"], ["dget", "Installation"]].map(([k, l]) => {
   const L = J.filter(j => j.kind === k && jobLive(j)), cur = L.find(j => j.phase !== "wait") || L[0]; if (!cur || k === "dget" && L.length < 2) return null;
-  return h("div", { class: "dvup" }, h("div", null, h("b", null, `${cur.share === false ? "Installation" : l} de « ${cur.car} »`), L.length > 1 ? h("small", null, `encore ${modWord(L.length - 1)} après`) : null, progressEl(cur)), h("button", { class: "btn ghost", onclick: () => txStop([k]) }, L.length > 1 ? "Tout annuler" : "Annuler"));
+  const now = L.filter(j => j.phase !== "wait").slice(0, 4), say = txSay(txSum(k === "dput"));
+  return h("div", { class: "dvup", "data-k": k + (L.length > 1) }, h("div", null, h("b", null, L.length > 1 ? `${l} de ${modWord(L.length)}` : `${cur.share === false ? "Installation" : l} de « ${cur.car} »`), L.length > 1 && say ? h("small", null, say) : null,
+    (now.length ? now : [cur]).map(j => h("div", { class: "txl", "data-k": "l" + j.key }, L.length > 1 ? h("small", null, j.car) : null, progressEl(j)))), h("button", { class: "btn ghost", onclick: () => txStop([k]) }, L.length > 1 ? "Tout annuler" : "Annuler"));
 }).filter(Boolean);
 async function txStop(kinds = []) { try { const r = await api("fr_cancel_all", { kinds }); if (r.count) toast(r.count > 1 ? `${r.count} transferts annulés` : "Transfert annulé"); } catch (e) { toast(e.message, true); } frJobsTick(); }
 function driveUp(root) {
   const q = s => (root || document).querySelector?.(s), a = q("#dvUp"), b = q("#srvUp");
-  if (a) a.replaceChildren(...txLines(FR.jobs.filter(j => j.kind === "dget" || j.group === DV.g))); if (b) b.replaceChildren(...txLines(FR.jobs));
+  const put = (el, J) => { const n = el.cloneNode(false); n.append(...txLines(J)); morph(el, n); };
+  if (a) put(a, FR.jobs.filter(j => j.kind === "dget" || j.group === DV.g)); if (b) put(b, FR.jobs);
 }
 async function srvPut(g, add) {
   const n = add.length, what = n > 1 ? `les ${n} mods de ce serveur` : `« ${add[0].name} »`;
@@ -613,9 +616,11 @@ async function driveAddBox(g, first) {
 /* fin d'un ajout ou d'une installation : un seul message pour tout un lot */
 async function driveDone(fin) {
   const D = fin.filter(j => j.kind === "dput" || j.kind === "dget"); if (D.length) for (const j of D) { const m = DV.lot ||= { dput: [], dget: [] }; if (j.phase === "done") m[j.kind].push(j); }
-  driveUp(); const mu = document.getElementById("mgUp"); if (mu) { mu.replaceChildren(mgUp()); if (D.some(j => j.kind === "dput")) driveAdminLoad(); }
-  if (FR.view === "srv" && (D.length || FR.jobs.some(j => j.kind === "dget" && jobLive(j)) && !document.querySelector("#srv .prog"))) srvDraw();
-  if (!D.length) return document.getElementById("drive") && FR.jobs.some(j => j.kind === "dget" && jobLive(j) && !document.querySelector(`.prog[data-key="${j.key}"]`)) ? driveDraw() : null;
+  driveUp(); const mu = document.getElementById("mgUp"); if (mu) { const n = mu.cloneNode(false); n.append(mgUp()); morph(mu, n); if (D.some(j => j.kind === "dput")) driveAdminLoad(); }
+  /* la page n'est redessinée que si la liste des installations a changé : avant, elle clignotait à chaque passage */
+  const sig = FR.jobs.filter(j => j.kind === "dget" && jobLive(j)).map(j => j.key).sort().join(), moved = sig !== DV.sig; DV.sig = sig;
+  if (FR.view === "srv" && (D.length || moved)) srvDraw();
+  if (!D.length) return document.getElementById("drive") && moved ? driveDraw() : null;
   for (const k of ["dput", "dget"]) {
     const l = DV.lot?.[k] || []; if (!l.length || FR.jobs.some(j => j.kind === k && jobLive(j))) continue; DV.lot[k] = [];
     const put = k === "dput" ? l.filter(j => j.put) : [], lone = k === "dput" && l.every(j => j.share === false), pcs = put.length ? put.every(j => j.upd) ? "mis à jour sur ton PC" : "installé sur ton PC" : "";
@@ -639,7 +644,7 @@ const DLV = [[0, "Aucun"], [1, "Installer"], [2, "Installer et ajouter"]];
 const driveAccess = (u, get, after) => { const el = h("div", { class: "seg" }), d = () => el.replaceChildren(...DLV.map(([v, l]) => h("button", { class: get() === v ? "on" : "", "aria-pressed": get() === v ? "true" : "false", onclick: async () => { if (get() === v) return; try { if (await frCall("POST", "/v1/admin/drive/access", { name: u.name, level: v })) { after(v); d(); toast(v ? `${u.name} a accès aux mods partagés` : `${u.name} n'a plus accès aux mods partagés`); } } catch (e) { toast(/route inconnue/i.test(e.message) ? OLD_SRV : e.message, true); } } }, l))); d(); return el; };
 async function driveAdminLoad() {
   const A = FR.admin; try { const r = await frCall("POST", "/v1/admin/drive"); if (r) { A.drive = r; A.driveOld = false; } } catch (e) { if (/route inconnue/i.test(e.message)) A.driveOld = true; else toast(e.message, true); }
-  const b = $(".adm-body"); if (b && FR.view === "admin" && ["drive", "mods"].includes(A.tab)) { const t = b.scrollTop, n = frAdminBody(); b.replaceWith(n); n.scrollTop = t; }
+  if (FR.view === "admin" && A.tab === "mods") admDraw();
 }
 /* la barre ne montre que les mods ; 100 % = ce qu'ils ont le droit d'occuper */
 function driveGauge(D) {
@@ -652,27 +657,24 @@ function driveGauge(D) {
   return fsec("Place pour les mods", null, h("div", { class: "mgp" + (full ? " full" : "") },
     h("div", { class: "mgpt" }, h("b", null, `${G(sp.used)} utilisés`), h("span", null, full && !room ? "Plus de place" : `Il reste ${G(room)}`)),
     h("div", { class: "mgpb", role: "img", "aria-label": `${G(sp.used)} utilisés sur ${G(tight ? cap : sp.quota)}` }, L.map(([k, , v]) => v > 0 ? h("i", { class: k, style: pct(v) }) : null)),
-    h("div", { class: "mgpl" }, L.map(([k, l, v, q]) => h("span", null, h("i", { class: k }), l + (q ? ` (${q})` : ""), h("b", null, G(v)))), h("span", null, h("i"), "Libre", h("b", null, G(room))), h("span", { class: "tot" }, `Total : ${G(tight ? cap : sp.quota)}`, helpIcon("La place réservée aux mods de tous les groupes. Tu la règles dans « Fonctions et limites ».\nLe même mod dans deux groupes ne prend la place qu'une fois."))),
-    tight ? h("p", { class: "note lvw" }, `Tu as réservé ${G(sp.quota)}, mais le disque du serveur n'a pas assez de place : ${G(sp.free)} libres, dont ${G(keep)} gardés pour qu'il reste stable.`) : full ? h("p", { class: "note lvw" }, "Supprime des mods, ou augmente la place réservée dans « Fonctions et limites ».") : null));
+    h("div", { class: "mgpl" }, L.map(([k, l, v, q]) => h("span", null, h("i", { class: k }), l + (q ? ` (${q})` : ""), h("b", null, G(v)))), h("span", null, h("i"), "Libre", h("b", null, G(room))), h("span", { class: "tot" }, `Total : ${G(tight ? cap : sp.quota)}`, helpIcon("La place réservée aux mods de tous les groupes. Tu la règles dans « Place et nettoyage ».\nLe même mod dans deux groupes ne prend la place qu'une fois."))),
+    tight ? h("p", { class: "note lvw" }, `Tu as réservé ${G(sp.quota)}, mais le disque du serveur n'a pas assez de place : ${G(sp.free)} libres, dont ${G(keep)} gardés pour qu'il reste stable.`) : full ? h("p", { class: "note lvw" }, "Supprime des mods, ou augmente la place réservée dans « Place et nettoyage ».") : null));
 }
-function driveAdminEl(num, tog, se) {
-  const A = FR.admin, D = A.drive; if (A.driveOld || !("drive_gb" in se)) return h("div", { class: "note" }, OLD_SRV); if (!D) { driveAdminLoad(); return h("div", { class: "note" }, "Chargement…"); }
+function driveAdminEl() {
+  const A = FR.admin, D = A.drive, se = A.stats.settings; if (A.driveOld || !("drive_gb" in se)) return h("div", { class: "note" }, OLD_SRV); if (!D) { driveAdminLoad(); return h("div", { class: "note" }, "Chargement…"); }
   const q = h("input", { type: "text", placeholder: "Rechercher un joueur", value: A.dq || "", oninput: () => { A.dq = q.value; rows(); } }), list = h("div");
   const rows = () => { const t = (A.dq || "").trim().toLowerCase(), L = D.users.filter(u => !t || u.name.toLowerCase().includes(t)); list.replaceChildren(...(L.length ? L.map(u => h("div", { class: "srow", "data-u": u.name }, avatar(u.name, Date.now() / 1000 - u.last_seen < 120, true), h("div", { class: "l" }, u.name, h("small", null, u.mods ? `${modWord(u.mods)} · ${fmtSize(u.size)}` : "Aucun mod ajouté")), u.admin ? h("span", { class: "tag mod" }, "admin : tous les droits") : driveAccess(u, () => u.level, v => { u.level = v; }))) : [h("div", { class: "note" }, "Aucun joueur trouvé.")])); }; rows();
   return [
-    driveGauge(D),
-    fsec("Qui a accès", "Personne au départ, sauf toi. Sans accès, un joueur ne voit ni les mods partagés, ni les serveurs.", h("div", null, h("div", { class: "fx", style: "margin-bottom:8px" }, q), list)),
-    !isBoss() ? null : fsec("Limites", null, h("div", null, tog("drive_on", "Ajout de mods", "Coupé : on peut encore installer ceux qui sont là"), num("drive_gb", "Place max pour tous les mods", "Go", 1, 4000), num("min_free_gb", "Espace toujours laissé libre sur le disque", "Go", 1, 500), num("drive_user_gb", "Place max par joueur", "Go", 1, 4000)))];
+    fsec("Qui a accès", "Personne au départ, sauf toi. Sans accès, un joueur ne voit ni les mods partagés, ni les serveurs.", h("div", null, h("div", { class: "fx", style: "margin-bottom:8px" }, q), list))];
 }
 
 /* ---------- admin : gestionnaire de mods ---------- */
-const dayAt = n => Math.round(Date.now() / 1000 + n * 86400);
 /* ce qui part de ce PC en ce moment : n'est dans la liste qu'une fois arrivé */
 const mgUp = () => { const L = FR.jobs.filter(j => j.kind === "dput" && j.share !== false && jobLive(j)); return L.length ? h("div", { class: "dvup" }, h("div", null, L.map(j => h("div", null, h("b", null, `« ${j.car} » est en train d'arriver`), progressEl(j))))) : ""; };
-function driveManager(num, tog, se) {
-  const A = FR.admin, D = A.drive; if (A.driveOld || !("drive_idle_days" in se)) return h("div", { class: "note" }, OLD_SRV); if (!D) { driveAdminLoad(); return h("div", { class: "note" }, "Chargement…"); }
+function driveManager() {
+  const A = FR.admin, D = A.drive, se = A.stats.settings; if (A.driveOld || !("drive_idle_days" in se)) return h("div", { class: "note" }, OLD_SRV); if (!D) { driveAdminLoad(); return h("div", { class: "note" }, "Chargement…"); }
   const M = A.mg ||= { q: "", grp: "", by: "", st: "", sort: "size", sel: new Set() }; for (const id of M.sel) if (!D.mods.some(m => m.id === id)) M.sel.delete(id);
-  const list = h("div", { class: "mgl", onscroll: () => { M.top = list.scrollTop; } }), bar = h("div", { class: "mgbar" }), now = Date.now() / 1000;
+  const list = h("div", { class: "mgl", onscroll: () => { M.top = list.scrollTop; } }), bar = h("div", { class: "mgbar" });
   const uniq = k => [...new Set(D.mods.map(m => m[k] || ""))].sort((a, b) => a.localeCompare(b));
   const pick = (k, all, opts) => h("select", { "aria-label": all, onchange: e => { M[k] = e.target.value; draw(); } }, h("option", { value: "" }, all), opts.map(([v, l]) => h("option", { value: v, selected: M[k] === v }, l)));
   const shown = () => { const q = M.q.trim().toLowerCase(); return D.mods.filter(m => (!q || (m.name + " " + m.item).toLowerCase().includes(q)) && (!M.grp || m.group === M.grp) && (!M.by || (m.by || "?") === M.by) && (!M.st || (M.st === "plan" ? m.del : M.st === "keep" ? m.keep : M.st === "never" ? !m.dl : m.kind === M.st)))
@@ -699,13 +701,17 @@ function driveManager(num, tog, se) {
       h("span", { class: "mgz" }, fmtSize(m.size)))) : [h("div", { class: "note", style: "padding:14px" }, D.mods.length ? "Aucun mod ne correspond." : "Aucun mod sur le serveur pour l'instant.")]));
   };
   draw(); const top = M.top || 0; if (top) requestAnimationFrame(() => { list.scrollTop = top; });
-  const days = h("select", { "aria-label": "Suppression des mods plus utilisés", onchange: async e => { const n = +e.target.value, k = n ? D.mods.filter(m => !m.keep && m.used + n * 86400 < now).length : 0; if (n && k && !await confirmBox("Suppression automatique", `${modWord(k)} ${k > 1 ? "sont déjà concernés" : "est déjà concerné"} : ${k > 1 ? "ils partiront" : "il partira"} dans 24 h. Protège ceux que tu veux garder.`, "Activer")) { e.target.value = se.drive_idle_days; return; } set({ drive_idle_days: n }); } },
-    [...new Set([0, 14, 30, 60, 90, 180, se.drive_idle_days])].sort((a, b) => a - b).map(n => h("option", { value: n, selected: se.drive_idle_days === n }, n ? `Après ${n} jours` : "Jamais")));
-  const set = async b => { try { const r = await frCall("POST", "/v1/admin/settings", b); if (r) { FR.admin.stats.settings = r.settings; toast("Enregistré"); driveAdminLoad(); } } catch (e) { toast(e.message, true); } };
   return [driveGauge(D),
     fsec("Mods", null, h("div", { class: "mg" }, h("div", { class: "dvtop" }, h("input", { type: "text", placeholder: "Rechercher un mod", value: M.q, oninput: e => { M.q = e.target.value; draw(); } }), pick("st", "Tous", [["car", "Voitures"], ["track", "Maps"], ["sound", "Sons"], ["preset", "Presets"], ["never", "Jamais téléchargés"], ["plan", "Bientôt supprimés"], ["keep", "Protégés"]]), pick("grp", "Tous les groupes", uniq("group").map(g => [g, g])), pick("by", "Tous les joueurs", uniq("by").map(g => [g || "?", g || "Compte supprimé"])),
       h("select", { "aria-label": "Trier", onchange: e => { M.sort = e.target.value; draw(); } }, [["size", "Plus lourds"], ["used", "Moins utilisés"], ["new", "Plus récents"], ["name", "Nom"]].map(([v, l]) => h("option", { value: v, selected: M.sort === v }, l)))), h("div", { id: "mgUp" }, mgUp()), bar, list)),
-    !isBoss() ? null : fsec("Suppression automatique", "Un mod protégé n'est jamais concerné.", h("div", null, h("div", { class: "srow" }, h("div", { class: "l" }, "Mods que plus personne ne télécharge", h("small", null, "Compte à partir du dernier téléchargement, ou de l'ajout. La date s'affiche sur le mod avant.")), days),
-      tog("drive_auto", "Faire de la place quand c'est plein", "Quand un ajout ne rentre pas, les mods les moins utilisés partent. Jamais ceux de moins de 3 jours."))),
     fsec("Supprimés récemment", null, D.log?.length ? h("div", null, D.log.map(x => h("div", { class: "srow" }, h("div", { class: "l" }, x.name, h("small", null, `${x.group} · ${fmtSize(x.size)} · ${ago(x.at)}`)), h("span", { class: "note" }, cap(x.why))))) : h("div", { class: "note" }, "Rien pour l'instant."))];
+}
+/* admin : combien de place, et ce qui part tout seul */
+function driveRules() {
+  const A = FR.admin, D = A.drive, se = A.stats.settings, now = Date.now() / 1000; if (A.driveOld || !("drive_idle_days" in se)) return h("div", { class: "note" }, OLD_SRV); if (!D) { driveAdminLoad(); return h("div", { class: "note" }, "Chargement…"); }
+  const cur = admVal("drive_idle_days"), days = h("select", { "aria-label": "Suppression des mods plus utilisés", "data-set": "drive_idle_days", onchange: async e => { const n = +e.target.value, k = n ? D.mods.filter(m => !m.keep && m.used + n * 86400 < now).length : 0; if (n && k && !await confirmBox("Suppression automatique", `${modWord(k)} ${k > 1 ? "sont déjà concernés" : "est déjà concerné"} : ${k > 1 ? "ils partiront" : "il partira"} 24 h après l'enregistrement. Protège ceux que tu veux garder.`, "D'accord")) { e.target.value = admVal("drive_idle_days"); return; } admPut("drive_idle_days", n); } },
+    [...new Set([0, 14, 30, 60, 90, 180, cur])].sort((a, b) => a - b).map(n => h("option", { value: n, selected: cur === n }, n ? `Après ${n} jours` : "Jamais")));
+  return [driveGauge(D),
+    fsec("Place", null, h("div", null, admNum("drive_gb", "Pour tous les mods", "Go", 1, 4000, null, 5), admNum("drive_user_gb", "Par joueur", "Go", 1, 4000, null, 5), admNum("min_free_gb", "Toujours laissé libre sur le disque", "Go", 1, 500, "Les envois de voitures et les ajouts de mods s'arrêtent avant.", 1))),
+    fsec("Nettoyage", "Un mod protégé ne part jamais.", h("div", null, admRow("drive_idle_days", "Supprimer les mods que plus personne ne télécharge", "La date s'affiche sur le mod avant.", days), admTog("drive_auto", "Faire de la place quand c'est plein", "Les mods les moins utilisés partent. Jamais ceux de moins de 3 jours.")))];
 }

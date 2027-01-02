@@ -335,7 +335,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         }
         "fr_cancel_all" => {
             let kinds: Vec<&str> = b.get("kinds").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()).collect();
-            return Ok(json!({"count": friends::cancel_all(&kinds)}));
+            return Ok(json!({"count": friends::cancel_all(&roots(sh).0, &kinds)}));
         }
         "fr_cancel" => return Ok(json!({"ok": friends::cancel_job(&data_root(sh), b.get("key").and_then(|v| v.as_str()).unwrap_or(""))})),
         "fr_history" => return Ok(json!({"history": friends::history(&data_root(sh))})),
@@ -678,7 +678,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
             "/" => {
                 let prefs = api::Service::prefs_of(&sh.store).to_string().replace('<', "\\u003c");
                 let list = api::Service::kept_list(&sh.store, &sh.ac()).to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__CTX__*/", include_str!("../ui/ctx.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("\"__LIST__\"", &list).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__ADMIN__*/", include_str!("../ui/admin.js")).replace("/*__CTX__*/", include_str!("../ui/ctx.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("\"__LIST__\"", &list).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",

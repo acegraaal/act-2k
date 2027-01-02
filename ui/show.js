@@ -28,7 +28,7 @@ function loop(cv, draw, fps = 60) {
 }
 
 /* ---------- atelier : zones ---------- */
-const ZONES = [["all", "Tout"], ["engine", "Moteur"], ["trans", "Transmission"], ["susp", "Suspensions"], ["tyres", "Roues et pneus"], ["brakes", "Freins"], ["aero", "Aéro"], ["steer", "Direction"], ["mass", "Poids"]];
+const ZONES = [["engine", "Moteur"], ["trans", "Transmission"], ["susp", "Suspensions"], ["tyres", "Roues et pneus"], ["brakes", "Freins"], ["aero", "Aéro"], ["steer", "Direction"], ["mass", "Poids"], ["all", "Tout voir"]];
 const ZONE_TXT = { all: "Tous les réglages", engine: "Puissance, turbo, régime", trans: "Roues motrices, boîte, embrayage", susp: "Hauteur, ressorts, amortisseurs", tyres: "Pression, grip, gomme, carrossage", brakes: "Force, répartition, ABS, disques", aero: "Appui et vitesse max", steer: "Volant et retour de force", mass: "Poids, équilibre, essence" };
 const curOf = (file, sec, key) => { const f = S.cur.files?.find(x => x.toLowerCase() === file); return f ? getIni(f, sec, key) ?? baseOf.get(key3(f, sec, key)) ?? baseOf.get(key3(file, sec, key)) : undefined; };
 function zoneMods() { // nombre de reglages modifies par partie
@@ -45,7 +45,7 @@ function zoneMods() { // nombre de reglages modifies par partie
 function drawZones(root = document) {
   const box = root.querySelector("#zn"); if (!box || !S.cur?.groups) return;
   const m = zoneMods(), q = S.tq.trim(), has = new Set([...document.querySelectorAll(".atl .grid>.card"), ...root.querySelectorAll(".atl .grid>.card")].map(c => c.dataset.z));
-  box.replaceChildren(...ZONES.filter(([k]) => k === "all" || has.has(k)).map(([k, l]) => h("button", { class: (!q && S.zone === k ? "on" : "") + (m[k] ? " chg" : ""), "data-z": k, onclick: () => pickZone(k) }, h("div", null, h("b", null, l), h("small", null, ZONE_TXT[k])), m[k] ? h("i", null, `${m[k]} modifié${m[k] > 1 ? "s" : ""}`) : null)));
+  box.replaceChildren(...ZONES.filter(([k]) => k === "all" || has.has(k)).map(([k, l]) => h("button", { class: (!q && S.zone === k ? "on" : "") + (m[k] ? " chg" : ""), "data-z": k, title: ZONE_TXT[k], "aria-pressed": !q && S.zone === k ? "true" : "false", onclick: () => pickZone(k) }, h("div", null, h("b", null, l), h("small", null, ZONE_TXT[k])), m[k] ? h("i", { title: `${m[k]} réglage${m[k] > 1 ? "s" : ""} modifié${m[k] > 1 ? "s" : ""}` }, m[k]) : null)));
   if (S.st?.mini) S.st.spots(m);
 }
 function pickZone(z) {
@@ -67,6 +67,7 @@ function showZone(root = document) {
     const ok = q ? c.dataset.g ? [...c.querySelectorAll(".f,.tclv")].some(r => r.style.display !== "none") : (c.querySelector("h3")?.textContent || "").toLowerCase().includes(q) : S.zone === "all" || c.dataset.z === S.zone;
     c.style.display = ok ? "" : "none";
   });
+  const t = root.querySelector("#znT"); if (t) t.replaceChildren(h("h2", null, q ? "Recherche" : ZONES.find(z => z[0] === S.zone)[1]), q ? "" : h("span", null, ZONE_TXT[S.zone]));
   drawZones(root); requestAnimationFrame(drawChart);
 }
 /* ---------- performances estimees ---------- */

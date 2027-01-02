@@ -2012,6 +2012,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
                 "storage": storage(app, c),
                 "drive": drive::space(app, c),
                 "net": net::stats(c),
+                "link": net::link(),
                 "mods": q("SELECT COUNT(*) FROM drive WHERE status='ready'"),
                 "settings": admin_settings(c),
                 "groups": q("SELECT COUNT(*) FROM groups"),

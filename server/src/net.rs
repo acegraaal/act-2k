@@ -57,6 +57,17 @@ pub fn stats(c: &Connection) -> Value {
         .unwrap_or_default();
     json!({"down": d, "up": u, "top": top})
 }
+/// Carte reseau de sortie : (nom, vitesse en Mbit/s, Wi-Fi ?). Une prise a 100 limite tout, quel que soit le reglage.
+pub fn link() -> Value {
+    let r = std::fs::read_to_string("/proc/net/route").unwrap_or_default();
+    let Some(n) = r.lines().skip(1).map(|l| l.split_whitespace().collect::<Vec<_>>()).filter(|c| c.len() > 7 && c[1] == "00000000" && c[7] == "00000000").min_by_key(|c| c[6].parse::<u32>().unwrap_or(0)).map(|c| c[0].to_string()) else { return Value::Null };
+    if n.contains('/') || n.starts_with('.') {
+        return Value::Null;
+    }
+    let d = std::path::Path::new("/sys/class/net").join(&n);
+    let v = std::fs::read_to_string(d.join("speed")).ok().and_then(|x| x.trim().parse::<i64>().ok()).filter(|x| *x > 0);
+    json!({"wifi": d.join("wireless").is_dir(), "mbit": v})
+}
 pub fn clean(c: &Connection) {
     let _ = c.execute("DELETE FROM usage WHERE h<?1", [now() / 3600 - 24 * 7]);
 }
@@ -106,7 +117,7 @@ impl Read for Metered<'_> {
         if self.n >= STEP && !self.flush() {
             return Err(std::io::Error::new(std::io::ErrorKind::Other, "limite atteinte"));
         }
-        let m = b.len().min(64 * 1024);
+        let m = b.len().min(128 * 1024);
         let k = self.f.read(&mut b[..m])?;
         pace(k);
         self.n += k as i64;

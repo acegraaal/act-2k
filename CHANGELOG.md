@@ -4,6 +4,18 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.28]
+! Mise à jour obligatoire
++ Page d'une voiture plus simple : un menu à gauche (moteur, freins, suspensions…) et une seule partie affichée à la fois. Pour la puissance, les chiffres et le curseur passent avant la courbe.
++ Sept thèmes au choix dans Paramètres : Origine, Noir, Graphite, Bleu nuit, Café, Clair et Sable.
++ Deux téléchargements de mods en même temps, et l'installation se fait pendant que les suivants arrivent.
++ Transferts : taille restante, vitesse et temps restant pour tout ce qui est en file.
++ Turbo : les temps de montée et de descente se lisent en secondes.
+- Les flèches ▲ ▼ avancent par petits pas, calculés sur ce que la voiture accepte. Ctrl pour aller encore plus finement, Maj pour aller plus vite.
+- L'écran ne clignote plus pendant un téléchargement.
+- Annuler un mod en attente le retire tout de suite.
+- La courbe de puissance de certains mods sortait de son cadre.
+
 ## [2.11.27]
 ! Mise à jour obligatoire
 + Ouverture plus rapide : la fenêtre et la liste des voitures s'affichent tout de suite, même avec des centaines de mods. L'app relit les voitures pendant ce temps.

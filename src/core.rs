@@ -720,8 +720,8 @@ fn help(key: &str) -> &'static str {
         "TORQUE@COAST_REF" => "Force avec laquelle le moteur ralentit la voiture quand tu lèves le pied.\n↑ Plus fort : elle ralentit sans freiner, mais l'arrière peut bouger en propulsion.\n↓ Plus faible : elle roule plus librement, comme en roue libre.\nConseil : baisse-le si l'arrière part quand tu lâches l'accélérateur.",
         "RPM_THRESHOLD" => "Régime à partir duquel le moteur s'abîme.\n↑ Plus haut : moteur plus solide.\n↓ Plus bas : il casse plus vite.\nConseil : garde-le au-dessus du limiteur. Si tu montes le limiteur, monte-le aussi.",
         "TURBO_BOOST_THRESHOLD" => "Pression de turbo à partir de laquelle le moteur s'abîme, en bar.\n↑ Plus haut : il supporte plus de pression.\n↓ Plus bas : il casse plus vite.\nConseil : garde-la au-dessus de la pression max du turbo.",
-        "LAG_UP" => "Temps que met le turbo à monter en pression.\n↑ Plus proche de 1 : il monte lentement, avec un gros temps de réponse à l'ancienne.\n↓ Plus bas : il répond presque tout de suite.\nConseil : 0,001 change déjà beaucoup.",
-        "LAG_DN" => "Temps que met la pression à retomber quand tu lâches l'accélérateur.\n↑ Plus proche de 1 : elle reste longtemps, la relance est meilleure.\n↓ Plus bas : elle tombe tout de suite.",
+        "LAG_UP" => "Le temps que met le turbo pour arriver à 90 % de sa pression quand tu accélères, à peu près.\n↑ Plus long : il pousse en retard, comme un gros turbo à l'ancienne.\n↓ Plus court : il répond presque tout de suite.\nConseil : 0,1 s se sent déjà.",
+        "LAG_DN" => "Le temps que met la pression à retomber quand tu lâches l'accélérateur, à peu près.\n↑ Plus long : elle reste, la relance est meilleure.\n↓ Plus court : elle tombe tout de suite.",
         "REFERENCE_RPM" => "Régime où le turbo donne toute sa pression.\n↑ Plus haut : gros turbo, il pousse tard mais fort.\n↓ Plus bas : petit turbo, il pousse tôt.\nConseil : baisse-le si la voiture est molle à bas régime.",
         "PROGRESSIVE_SPRING_RATE" => "Le ressort devient plus dur quand il s'écrase.\n↑ Plus haut : souple au début, ferme quand la voiture est chargée.\n↓ 0 : la même dureté tout le temps.",
         "PACKER_RANGE" => "Distance que la suspension peut parcourir avant de taper, en millimètres.\n↑ Plus long : elle avale les grosses bosses.\n↓ Plus court : elle tape vite, la caisse reste plate.\nConseil : ne le réduis pas si tu as déjà baissé la voiture.",
@@ -1005,11 +1005,13 @@ pub fn quick_schema(files: &Files) -> Vec<Group> {
         let t = format!("TURBO_{i}");
         let n = if many { format!("Turbo {} · ", i + 1) } else { String::new() };
         let l = |x: &str| if many { format!("{n}{x}") } else { let mut c = x.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() };
+        // une valeur hors de 0 a 1 ne se lit pas en secondes : elle reste telle quelle
+        let lag = |k: &str| get_value(files, "engine.ini", &t, k).and_then(|v| num(&v)).map_or("", |v| if (0.0..0.9999).contains(&v) { "lag" } else { "" });
         turbo.push(q(&l("pression max"), "engine.ini", &t, "MAX_BOOST", "bar"));
         turbo.push(q(&l("wastegate"), "engine.ini", &t, "WASTEGATE", "bar"));
         turbo.push(q(&l("pleine pression à"), "engine.ini", &t, "REFERENCE_RPM", "tr/min"));
-        turbo.push(q(&l("temps de montée"), "engine.ini", &t, "LAG_UP", ""));
-        turbo.push(q(&l("temps de descente"), "engine.ini", &t, "LAG_DN", ""));
+        turbo.push(q(&l("temps de montée"), "engine.ini", &t, "LAG_UP", lag("LAG_UP")));
+        turbo.push(q(&l("temps de descente"), "engine.ini", &t, "LAG_DN", lag("LAG_DN")));
     }
     turbo.push(q("Molette de turbo au départ", "engine.ini", "ENGINE_DATA", "DEFAULT_TURBO_ADJUSTMENT", "ratio"));
     let mut gears = vec![q("Rapport final", "drivetrain.ini", "GEARS", "FINAL", ":1")];
@@ -1278,6 +1280,10 @@ pub fn unit_show(u: &str) -> Option<(f64, &'static str)> {
         _ => return None,
     })
 }
+/// Temps de reponse du turbo, en secondes, pour arriver a 90 % de la pression. Le jeu garde `v` de l'ecart a chaque pas de 3 ms. Meme calcul dans l'interface (lagS).
+pub fn lag_s(v: f64) -> f64 {
+    if v < 1.0 { 0.003 * std::f64::consts::LN_10 / (1.0 - v) } else { 99.0 }
+}
 /// 4 chiffres utiles, sans zeros en trop
 pub fn short(x: f64) -> String {
     let d = if x == 0.0 { 0 } else { (3 - x.abs().log10().floor() as i32).clamp(0, 6) };
@@ -1289,7 +1295,7 @@ pub fn describe_changes(base: &Files, edits: &Edits) -> R<Vec<Change>> {
     let labels = friendly_labels(base);
     // memes unites que dans l'interface
     let shown: std::collections::HashMap<(String, String, String), _> = quick_schema(base).into_iter().flat_map(|g| g.fields).filter(|(f, _)| !f.unit.is_empty() && f.unit != "bool").map(|(f, _)| ((f.file, f.sec.to_uppercase(), f.key.to_uppercase()), f.unit)).collect();
-    let show = |v: String, u: &str| num(&v).map(|x| match unit_show(u) { Some((k, l)) => format!("{} {l}", short(x * k)), None => format!("{} {u}", v.trim().replace('.', ",")) }).unwrap_or(v);
+    let show = |v: String, u: &str| num(&v).map(|x| if u == "lag" { format!("{:.2} s", lag_s(x)).replace('.', ",") } else { match unit_show(u) { Some((k, l)) => format!("{} {l}", short(x * k)), None => format!("{} {u}", v.trim().replace('.', ",")) } }).unwrap_or(v);
     let mut out = vec![];
     let only_ini = Edits { ini: edits.ini.clone(), ..Default::default() };
     let (files, _) = build_files(base, &only_ini)?;
@@ -2904,5 +2910,16 @@ mod gear_boost_tests {
         assert!(!ops_json(&edits_to_ops(&f, &e, "relative").0).to_string().contains("CURVE") && ops_json(&edits_to_ops(&f, &e, "exact").0).to_string().contains("CURVE"));
         f.insert("electronics.ini".into(), b"[TRACTION_CONTROL]\r\nCURVE=(|0=0.1|)\r\nPRESENT=1\r\n".to_vec());
         assert!(levels(&f, true).is_none() && levels(&f, false).is_none());
+    }
+    #[test]
+    fn temps_du_turbo_en_secondes() {
+        // 0,99475 : environ 1,3 s pour 90 % ; aller-retour sans perte
+        assert!((lag_s(0.99475) - 1.3158).abs() < 1e-3);
+        let mut f = Files::new();
+        f.insert("engine.ini".into(), b"[TURBO_0]\r\nLAG_DN=0.9895\r\nLAG_UP=0.99475\r\nMAX_BOOST=0.9\r\nWASTEGATE=0.9\r\nREFERENCE_RPM=3500\r\nGAMMA=2\r\n".to_vec());
+        let mut e = Edits::default();
+        e.ini.entry("engine.ini".into()).or_default().entry("TURBO_0".into()).or_default().insert("LAG_UP".into(), "0.99".into());
+        let d = describe_changes(&f, &e).unwrap();
+        assert_eq!((d[0].before.as_str(), d[0].after.as_str()), ("1,32 s", "0,69 s"));
     }
 }
