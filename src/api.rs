@@ -93,6 +93,11 @@ pub fn car_facts(dir: &Path, id: &str) -> (String, Value, bool) {
     let bad = !c.check_readable();
     (inf.name, json!({"brand": inf.brand, "year": inf.year, "author": inf.author}), bad)
 }
+/// Badge ou apercu d'une voiture, depuis son dossier
+pub fn image_in(car: &Path, kind: &str) -> Option<PathBuf> {
+    let p = if kind == "badge" { Some(car.join("ui").join("badge.png")) } else { preview_in(car) }?;
+    p.metadata().map_or(false, |m| m.is_file() && m.len() < 8_000_000).then_some(p)
+}
 /// Image d'une voiture : celle de sa premiere livree
 pub fn preview_in(dir: &Path) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(dir.join("skins")).ok()?.flatten().map(|e| e.path()).collect();
@@ -100,16 +105,22 @@ pub fn preview_in(dir: &Path) -> Option<PathBuf> {
     dirs.into_iter().map(|d| d.join("preview.jpg")).find(|p| p.is_file())
 }
 
+const LIST: &str = "liste.json";
+
 impl Service {
     pub fn new(store: Store, ac_path: PathBuf) -> Service {
-        let mut sv = Service { store, ac_path, cars: vec![], cache: None, infos: HashMap::new(), game: None };
+        let mut sv = Service::empty(store, ac_path);
         sv.scan();
         sv
+    }
+    /// Sans lire les voitures : la fenetre s'ouvre tout de suite, `scan` suit en arriere-plan
+    pub fn empty(store: Store, ac_path: PathBuf) -> Service {
+        Service { store, ac_path, cars: vec![], cache: None, infos: HashMap::new(), game: None }
     }
     pub fn scan(&mut self) {
         self.cars = if is_ac(&self.ac_path) { scan_cars(&self.ac_path) } else { vec![] };
         self.cache = None;
-        self.infos.clear();
+        self.infos = crate::util::par_map(&self.cars, |c| (c.id.clone(), read_info(&c.path, &c.id))).into_iter().collect();
         self.game = crate::sound::game_cars(&self.ac_path);
         self.upgrade_smoke();
     }
@@ -154,7 +165,10 @@ impl Service {
     }
 
     pub fn prefs(&self) -> Value {
-        let cfg = self.store.load_config();
+        Service::prefs_of(&self.store)
+    }
+    pub fn prefs_of(store: &Store) -> Value {
+        let cfg = store.load_config();
         let raw = cfg.get("prefs").and_then(|v| v.as_object()).cloned().unwrap_or_default();
         let mut out = Map::new();
         let one_of = |k: &str, opts: &[&str], out: &mut Map<String, Value>| {
@@ -334,14 +348,19 @@ impl Service {
     }
     fn car_row(&mut self, i: usize) -> Value {
         let inf = self.info(i);
+        self.row_of(i, &inf)
+    }
+    fn row_of(&self, i: usize, inf: &Info) -> Value {
         let kunos = self.is_kunos(&self.cars[i].id, &inf.author);
         let c = &self.cars[i];
-        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "kunos": kunos, "status": c.status(), "extra": self.extras(i), "nosnd": crate::sound::none_of_its_own(&self.store.root, &c.path),
+        json!({"id": c.id, "name": inf.name, "brand": inf.brand, "kunos": kunos, "status": c.status(), "tied": c.marked() && c.tied(), "extra": self.extras(i), "nosnd": crate::sound::none_of_its_own(&self.store.root, &c.path),
                "reason": if c.unreadable { c.unreadable_reason.clone() } else { String::new() },
                "badge": c.path.join("ui").join("badge.png").is_file()})
     }
     fn rows(&mut self) -> Value {
-        Value::Array((0..self.cars.len()).map(|i| self.car_row(i)).collect())
+        let l: Vec<(usize, Info)> = (0..self.cars.len()).map(|i| (i, self.info(i))).collect();
+        let me = &*self;
+        Value::Array(crate::util::par_map(&l, |(i, inf)| me.row_of(*i, inf)))
     }
 
     /// (dossier, nom affiche, data.acd) de chaque voiture lisible, pour la collection des amis.
@@ -358,11 +377,13 @@ impl Service {
 
     pub fn api_init(&mut self, _b: &Value) -> AR {
         let found = !self.ac_path.as_os_str().is_empty() && is_ac(&self.ac_path);
+        let rows = self.rows();
+        self.keep_list(&rows);
         Ok(json!({
             "ac_path": self.ac_path.to_string_lossy(),
             "found": found,
             "detected": find_ac_paths(),
-            "cars": self.rows(),
+            "cars": rows,
             "presets": self.presets_detail(),
             "guided": guided_list(),
             "levels": ["leger", "normal", "fort"],
@@ -370,6 +391,23 @@ impl Service {
             "prefs": self.prefs(), "version": crate::VERSION,
             "update_repo": crate::update::repo(),
         }))
+    }
+
+    /// La liste affichee, gardee pour l'ouverture suivante : elle s'affiche avant meme d'avoir relu les voitures
+    fn keep_list(&self, rows: &Value) {
+        let t = json!({"ac_path": self.ac_path.to_string_lossy(), "cars": rows, "online": is_online(&self.store), "stash": stash(&self.store).len()}).to_string();
+        let f = self.store.root.join(LIST);
+        if fs::read(&f).map_or(true, |b| b != t.as_bytes()) {
+            let tmp = f.with_extension("tmp");
+            if fs::write(&tmp, t).is_ok() {
+                let _ = fs::rename(&tmp, &f);
+            }
+        }
+    }
+    pub fn kept_list(store: &Store, ac: &Path) -> Value {
+        let v: Value = fs::read(store.root.join(LIST)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+        let ok = v["ac_path"].as_str() == Some(&*ac.to_string_lossy()) && v["cars"].as_array().map_or(false, |a| !a.is_empty() && a.iter().all(|c| c["id"].is_string() && c["name"].is_string() && c["brand"].is_string()));
+        if ok { v } else { Value::Null }
     }
 
     pub fn api_set_path(&mut self, b: &Value) -> AR {
@@ -401,16 +439,6 @@ impl Service {
                "cur": rc.iter().map(|(r, t)| json!([r, t * turbo_factor(&tc, *r)])).collect::<Vec<_>>()})
     }
 
-    pub fn image(&self, cid: &str, kind: &str) -> Option<PathBuf> {
-        let car = self.cars.iter().find(|c| c.id == cid)?;
-        let p = match kind {
-            "badge" => Some(car.path.join("ui").join("badge.png")),
-            "preview" => preview_in(&car.path),
-            _ => None,
-        }?;
-        (p.is_file() && p.metadata().map(|m| m.len() < 8_000_000).unwrap_or(false)).then_some(p)
-    }
-
     fn saved_edits(&self, i: usize) -> (Option<Value>, bool) {
         let c = &self.cars[i];
         let mut saved = if c.marked() { self.store.load_applied(&c.id) } else { None };
@@ -435,7 +463,7 @@ impl Service {
         let inf = self.info(i);
         let c = &self.cars[i];
         let mut head = json!({"id": c.id, "name": inf.name, "brand": inf.brand, "cls": inf.cls, "year": inf.year,
-            "status": c.status(), "damaged": c.damaged(), "code": server_code(c), "preview": preview_in(&c.path).is_some()});
+            "status": c.status(), "damaged": c.damaged(), "code": server_code(c), "preview": preview_in(&c.path).is_some(), "tied": !c.unreadable && c.tied()});
         if c.unreadable {
             head["unreadable"] = json!(true);
             head["reason"] = json!(c.unreadable_reason);
@@ -559,6 +587,12 @@ impl Service {
         }
         Ok(())
     }
+    fn need_free(&self, i: usize) -> Result<(), ApiError> {
+        if self.cars[i].tied() {
+            return err(crate::car::TIED);
+        }
+        Ok(())
+    }
     fn need_tunes_on(&self) -> Result<(), ApiError> {
         if is_online(&self.store) {
             return err("Tes tunes sont désactivés : réactive-les (bouton en haut) avant de modifier une voiture.");
@@ -569,6 +603,7 @@ impl Service {
     pub fn api_apply(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
         self.need_writable(i)?;
+        self.need_free(i)?;
         self.need_tunes_on()?;
         let e = Service::edits_arg(b, "edits")?;
         if e.is_empty() {
@@ -1033,7 +1068,8 @@ impl Service {
         let inf = self.info(i);
         let base = self.base(i)?;
         let cid = self.cars[i].id.clone();
-        let compat = check_compat(&data, &cid, &inf.name, &base);
+        let tied = self.cars[i].tied();
+        let compat = if tied { json!({"level": "block", "msg": crate::car::TIED}) } else { check_compat(&data, &cid, &inf.name, &base) };
         let cur_edits = || -> Result<Edits, ApiError> {
             match b.get("edits") {
                 Some(v) if truthy_v(v) => Ok(sanitize_edits(v)?),
@@ -1043,7 +1079,7 @@ impl Service {
         // le fichier de l'auteur est dedans : il remplace tout, la version du mod n'a plus d'importance
         let src = data["source_car"].as_str().unwrap_or("");
         let whole = data["acd"].as_str().map_or(false, |a| !a.is_empty()) && !data["exact"].is_null() && !src.is_empty() && src.eq_ignore_ascii_case(&cid);
-        if compat["level"] == "block" && !whole {
+        if tied || compat["level"] == "block" && !whole {
             return Ok(json!({"blocked": true, "compat": compat, "edits": cur_edits()?.to_json(), "changes": [], "skipped": [], "warnings": []}));
         }
         let src = data["source_car"].as_str().unwrap_or("");
@@ -1082,6 +1118,7 @@ impl Service {
     pub fn api_preset_install_acd(&mut self, b: &Value) -> AR {
         let i = self.idx(&s(b, "id"))?;
         self.need_writable(i)?;
+        self.need_free(i)?;
         self.need_tunes_on()?;
         let data = self.store.load_preset_data(&s(b, "name")).map_err(|e| ApiError(format!("Preset illisible : {e}")))?;
         let acd = data["acd"].as_str().unwrap_or("");

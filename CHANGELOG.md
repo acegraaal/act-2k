@@ -4,6 +4,18 @@ Le texte sous chaque version est affiché dans l'app au moment de la mise à jou
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
 Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
 
+## [2.11.27]
+! Mise à jour obligatoire
++ Ouverture plus rapide : la fenêtre et la liste des voitures s'affichent tout de suite, même avec des centaines de mods. L'app relit les voitures pendant ce temps.
++ Recherche, tri et changement de voiture plus fluides.
++ Social : ta liste d'amis et tes groupes s'affichent dès l'ouverture, sans attendre le serveur. La connexion démarre en même temps que l'app.
+- Tu pouvais être déconnecté tout seul après un changement de mot de passe ou une reconnexion.
+- Se déconnecter pendant une synchronisation pouvait te laisser connecté.
+- Un message pouvait partir en double quand le serveur répondait lentement.
+- Connexion lente de plusieurs secondes sur certains réseaux (IPv6 annoncée mais coupée).
+- « Failed to decrypt model » dans le jeu : certains auteurs lient le modèle 3D aux réglages d'origine, comme sur la Lancia Ypsilon Rally2. L'app reconnaît ces voitures et ne laisse plus changer leurs réglages.
+- Si une de ces voitures est déjà réglée, l'app propose au démarrage de la remettre d'origine. Le son, les volumes et la fumée restent modifiables.
+
 ## [2.11.26]
 ! Mise à jour obligatoire
 + Appliquer des réglages : l'app te demande quel preset mettre à jour, ou si tu veux en créer un autre. Un preset ne change plus tout seul.

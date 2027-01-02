@@ -121,6 +121,50 @@ pub fn locked(path: &Path) -> bool {
     scan().unwrap_or(true)
 }
 
+/// Modele crypte par CSP et lie au data.acd : la cle depend de l'empreinte du fichier d'origine (entree « acd.checksum »).
+/// Le moindre reglage rend la voiture impossible a afficher (« Failed to decrypt model »). Lit la fin du fichier et la liste des entrees.
+pub fn tied(path: &Path) -> bool {
+    const MARK: &[u8] = b"__AC_SHADERS_PATCH_KN5ENC_v1__";
+    let scan = || -> std::io::Result<bool> {
+        let mut f = fs::File::open(path)?;
+        let len = f.metadata()?.len();
+        let tail = (MARK.len() + 8) as u64;
+        if len < tail {
+            return Ok(false);
+        }
+        f.seek(SeekFrom::Start(len - tail))?;
+        let mut t = vec![0u8; tail as usize];
+        f.read_exact(&mut t)?;
+        if &t[..MARK.len()] != MARK {
+            return Ok(false);
+        }
+        let end = len - tail;
+        let mut pos = u32::from_le_bytes(t[MARK.len()..MARK.len() + 4].try_into().unwrap()) as u64;
+        let mut f = std::io::BufReader::new(f);
+        for _ in 0..20000 {
+            if pos + 8 > end {
+                break;
+            }
+            f.seek(SeekFrom::Start(pos))?;
+            let mut n = [0u8; 4];
+            f.read_exact(&mut n)?;
+            let nl = u32::from_le_bytes(n) as u64;
+            if nl == 0 || nl > 1024 || pos + 8 + nl > end {
+                break;
+            }
+            let mut name = vec![0u8; nl as usize];
+            f.read_exact(&mut name)?;
+            if name.starts_with(b"acd.checksum") {
+                return Ok(true);
+            }
+            f.read_exact(&mut n)?;
+            pos += 8 + nl + u32::from_le_bytes(n) as u64;
+        }
+        Ok(false)
+    };
+    scan().unwrap_or(false)
+}
+
 /// Un vrai modele a ses normales alignees sur ses faces ; un modele brouille, non.
 fn aligned(vb: &[u8], ib: &[u8], nv: usize) -> (usize, usize) {
     let (mut ok, mut all) = (0, 0);
@@ -575,5 +619,31 @@ mod tests {
         assert!(d.join("skins/origine/roue.dds").is_file());
         assert!(!fs::read_dir(d.join("skins")).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains("_act")));
         let _ = fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod tied_tests {
+    #[test]
+    fn linked_to_data() {
+        let d = std::env::temp_dir().join(format!("act_tied_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let e = |n: &str, v: &[u8]| [&(n.len() as u32).to_le_bytes()[..], n.as_bytes(), &(v.len() as u32).to_le_bytes(), v].concat();
+        let make = |names: &[&str]| {
+            let mut b = vec![0u8; 50];
+            names.iter().for_each(|n| b.extend(e(n, &[7; 84])));
+            b.extend(b"__AC_SHADERS_PATCH_KN5ENC_v1__");
+            b.extend(50u32.to_le_bytes());
+            b.extend(3u32.to_le_bytes());
+            b
+        };
+        let t = |b: &[u8]| { let p = d.join("m.kn5"); std::fs::write(&p, b).unwrap(); super::tied(&p) };
+        assert!(t(&make(&["met.user.a", "acd.checksum.e", "ver.x.i"])));
+        assert!(!t(&make(&["met.user.a", "ver.x.i"])));
+        let mut bad = make(&["ver.x.i"]);
+        let n = bad.len();
+        bad[n - 8..n - 4].fill(255);
+        assert!(!t(&bad) && !t(b"") && !t(&[0; 400]) && !super::tied(&d.join("absent")));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

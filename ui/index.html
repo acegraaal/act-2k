@@ -107,6 +107,7 @@ aside{background:var(--panel);border-right:1px solid var(--line);display:flex;fl
 .list{flex:1;overflow-y:auto;padding:2px 6px 8px}
 .row{display:flex;align-items:center;gap:10px;padding:7px 8px;cursor:pointer;border-radius:var(--r-s);position:relative;margin-bottom:1px;
   transition:background .14s}
+#list .row{content-visibility:auto;contain-intrinsic-size:auto 44px}.cc{content-visibility:auto;contain-intrinsic-size:auto 190px}
 .row:hover{background:var(--panel2)}
 .row.sel{background:var(--panel3)}
 .row.sel::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--accent);animation:grow .25s var(--ease)}
@@ -1064,7 +1065,7 @@ body.paddock #sideBtn{visibility:hidden}
 
 <script>
 "use strict";
-const TOKEN = "__TOKEN__";
+const TOKEN = "__TOKEN__", LIST = "__LIST__";
 const $ = (s, r = document) => r.querySelector(s);
 
 /* ---------- utilitaires (aucun innerHTML avec des donnees : pas d'injection) ---------- */
@@ -1222,7 +1223,13 @@ const curField = (f, s, k) => getIni(f, s, k) ?? baseOf.get(key3(f, s, k));
 const STATUS = { arepare: ["à réparer", "bad"], modifiee: ["modifié", "mod"], "data ouvert": ["data ouvert", "open"], illisible: ["illisible", "bad"], origine: null };
 const FILTERS = [["all", "Toutes", "Toutes les voitures"], ["mod", "Modifiées", "Voitures modifiées"], ["ks", "Kunos", "Voitures du jeu"], ["add", "Mods", "Voitures ajoutées"], ["fav", "★", "Favorites"], ["bad", "Illisibles", "Voitures illisibles"]];
 const SORTS = [["name", "Nom A → Z"], ["brand", "Marque"], ["fav", "Favorites d'abord"]];
-const byName = (a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" });
+const COLL = new Intl.Collator("fr", { sensitivity: "base" });
+const byName = (a, b) => COLL.compare(a.name, b.name);
+/* lignes et vignettes gardees d'un affichage a l'autre : chercher, trier ou ouvrir une voiture ne refait plus toute la liste */
+const ROWS = new Map(), CARDS = new Map();
+function kept(map, id, key, make) { const o = map.get(id); if (o && o.key === key) return o.el; const el = make(); map.set(id, { key, el }); return el; }
+function swap(box, els) { const now = box.children; if (now.length === els.length && els.every((e, i) => now[i] === e)) return; box.replaceChildren(...els); }
+function markSel() { for (const e of document.querySelectorAll("#list .row.sel")) if (e.dataset.id !== S.cur?.id) e.classList.remove("sel"); if (S.cur) ROWS.get(S.cur.id)?.el.classList.add("sel"); }
 function renderList() {
   const q = S.q.trim().toLowerCase();
   const cnt = { all: S.cars.length, fav: S.cars.filter(c => isFav(c.id)).length, mod: S.cars.filter(isMod).length, ks: S.cars.filter(c => c.kunos).length, add: S.cars.filter(c => !c.kunos).length, bad: S.cars.filter(c => c.status === "illisible").length };
@@ -1233,7 +1240,7 @@ function renderList() {
     && (!q || (c.name + " " + c.id + " " + c.brand + (c.kunos ? " kunos" : "")).toLowerCase().includes(q));
   const sortKey = {
     name: byName,
-    brand: (a, b) => (a.brand || "~").localeCompare(b.brand || "~", "fr", { sensitivity: "base" }) || byName(a, b),
+    brand: (a, b) => COLL.compare(a.brand || "~", b.brand || "~") || byName(a, b),
     fav: (a, b) => isFav(b.id) - isFav(a.id) || byName(a, b),
   }[PREFS.sort] || byName;
   const rows = S.cars.filter(ok).sort(sortKey), twins = {}; for (const c of S.cars) twins[c.name] = (twins[c.name] || 0) + 1; // le dossier ne sert qu'a distinguer deux voitures du meme nom
@@ -1241,14 +1248,18 @@ function renderList() {
   if (!S.cur && S.found && $(".home")) renderHome();
   const sel = h("select", { title: "Trier la liste", onchange: e => { PREFS.sort = e.target.value; savePrefs(); renderList(); } }, SORTS.map(([v, l]) => h("option", { value: v, selected: v === PREFS.sort }, l)));
   $("#count").replaceChildren(...[q ? h("span", null, `${rows.length} voiture${rows.length > 1 ? "s" : ""}`) : null, sel, cnt.bad || S.filter === "bad" ? chip(FILTERS.at(-1)) : null].filter(Boolean));
-  $("#list").replaceChildren(...(rows.length ? rows.map(c => {
-    const st = tagOf(c), fav = isFav(c.id);
-    return h("div", { class: "row" + (S.cur?.id === c.id ? " sel" : "") + (c.status === "illisible" ? " bad" : ""), onclick: () => openCar(c.id), title: c.id, "data-id": c.id },
-      h("div", { class: "badge" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : (c.name[0] || "?").toUpperCase()),
-      h("div", { class: "rt" }, h("b", null, c.name), twins[c.name] > 1 ? h("small", null, c.id) : null),
-      st && h("span", { class: "tag " + st[1] }, st[0]),
-      h("button", { class: "star" + (fav ? " on" : ""), title: fav ? "Retirer des favorites" : "Ajouter aux favorites", "aria-label": "Favori", onclick: e => { e.stopPropagation(); toggleFav(c.id); } }, fav ? "★" : "☆"));
-  }) : [h("div", { class: "empty" }, S.filter === "fav" && S.cars.length ? "Aucune favorite." : S.filter === "mod" && S.cars.length && !cnt.mod ? "Aucune voiture modifiée." : S.cars.length ? "Aucune voiture ne correspond." : "Aucune voiture trouvée dans ce dossier.")]));
+  swap($("#list"), rows.length ? rows.map(c => {
+    const fav = isFav(c.id), tw = twins[c.name] > 1;
+    return kept(ROWS, c.id, JSON.stringify([c, fav, tw]), () => {
+      const st = tagOf(c);
+      return h("div", { class: "row" + (c.status === "illisible" ? " bad" : ""), onclick: () => openCar(c.id), title: c.id, "data-id": c.id },
+        h("div", { class: "badge" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : (c.name[0] || "?").toUpperCase()),
+        h("div", { class: "rt" }, h("b", null, c.name), tw ? h("small", null, c.id) : null),
+        st && h("span", { class: "tag " + st[1] }, st[0]),
+        h("button", { class: "star" + (fav ? " on" : ""), title: fav ? "Retirer des favorites" : "Ajouter aux favorites", "aria-label": "Favori", onclick: e => { e.stopPropagation(); toggleFav(c.id); } }, fav ? "★" : "☆"));
+    });
+  }) : [h("div", { class: "empty" }, S.filter === "fav" && S.cars.length ? "Aucune favorite." : S.filter === "mod" && S.cars.length && !cnt.mod ? "Aucune voiture modifiée." : S.cars.length ? "Aucune voiture ne correspond." : "Aucune voiture trouvée dans ce dossier.")]);
+  markSel();
   updateModeBtn(cnt.mod);
   const mb = $("#modbar");
   if (mb) mb.replaceChildren(...(cnt.mod && S.filter === "mod" ? [h("button", { class: "btn ghost", onclick: forgetAll, title: "Remettre toutes les voitures modifiées d'origine" }, "Tout remettre d'origine")] : []));
@@ -1274,13 +1285,14 @@ async function openCar(id, force) {
     S.enter = true;
     S.cur = d; S.page = null; S.edits = normEdits(d.edits || emptyEdits()); S.saved = JSON.stringify(S.edits);
     if (!["presets", "guided", "studio", "fx"].includes(S.tab)) S.tab = "tune";
+    if (S.backTab && !d.tied) { S.tab = S.backTab; S.backTab = ""; }
     if (S.back3d && S.tab === "tune" && !no3d(d)) { S.tab = "studio"; S.back3d = false; }
     S.perfKey = "";
     S.file = null; S.fileData = null; S.tq = "";
     baseOf.clear();
     for (const g of d.groups || []) for (const f of g.fields) baseOf.set(key3(f.file, f.sec.toUpperCase(), f.key.toUpperCase()), f.base);
     if (PREFS.lastCar !== id && !d.unreadable) { PREFS.lastCar = id; savePrefs(); }
-    renderList(); renderMain();
+    markSel(); renderMain();
   } catch (e) { clearTimeout(slow); toast(e.message, true); renderMain(); }
 }
 
@@ -1306,6 +1318,7 @@ function recomputeCurve() {
 /* pas de 3D possible (modele crypte) : la voiture se regle normalement, sans l'onglet Studio */
 const no3d = d => !!(d.no3d || S.no3d?.[d.id]);
 function renderMain() {
+  if (S.cur?.tied && S.tab !== "fx") { S.backTab ||= S.tab; S.tab = "fx"; }
   if (S.cur && S.tab === "studio" && no3d(S.cur)) { S.tab = "tune"; S.back3d = true; }
   $("#main").classList.toggle("enter", !!S.enter); S.enter = false;
   $("#main").classList.toggle("stage", !!S.cur && !S.cur.unreadable && S.tab === "studio"); if (!S.cur || S.cur.unreadable || (S.tab !== "studio" && S.tab !== "tune") || no3d(S.cur)) closeStudio();
@@ -1315,6 +1328,10 @@ function renderMain() {
   if (S.cur?.damaged) $("#main").prepend(h("div", { class: "alert" }, h("h3", null, "Fichier d'origine à restaurer"),
     h("p", null, "Le data.acd d'origine de cette voiture a été perdu : les valeurs « Origine » ne sont pas fiables."),
     h("p", null, "Vérifie les fichiers du jeu dans Steam (ou réinstalle le mod), puis « Remettre d'origine ».")));
+  if (S.cur?.tied) { const on = S.cars.find(c => c.id === S.cur.id)?.status === "modifiee"; $(".pane")?.prepend(h("div", { class: on ? "alert" : "infobox", id: "tiedBox", style: "margin:0 0 16px" },
+    h(on ? "h3" : "b", null, on ? "Cette voiture ne s'affiche plus dans le jeu" : "Réglages verrouillés par l'auteur"),
+    h("p", { style: "margin:6px 0 0" }, "L'auteur a lié son modèle 3D à ses réglages d'origine : si on en change un seul, le jeu affiche « Failed to decrypt model ». Le son, les volumes et la fumée restent modifiables."),
+    on ? h("button", { class: "btn primary", id: "tiedFix", style: "margin-top:12px", disabled: S.online, onclick: () => resetNow() }, "Remettre ses réglages d'origine") : null)); }
   if (S.online) $("#main").prepend(h("div", { class: "onbar" }, h("b", null, "Tunes coupés"), " · voitures d'origine, réglages gardés"));
 }
 function renderMain0() {
@@ -1339,7 +1356,7 @@ function renderMain0() {
     renderStats(); return;
   }
   const mods = nEdits(), nPre = S.presets.filter(p => isMineCar(p) || nearPreset(p)).length;
-  const tabs = h("div", { class: "tabs" }, [no3d(d) ? null : ["studio", "Voiture 3D"], ["guided", "Assistant"], ["tune", "Réglages"], ["presets", "Presets"], ["adv", "Fichiers"], ["fx", "Expérimental"]].filter(Boolean).map(([k, l]) =>
+  const tabs = h("div", { class: "tabs" }, d.tied ? h("div", { class: "tab on" }, "Son et effets") : [no3d(d) ? null : ["studio", "Voiture 3D"], ["guided", "Assistant"], ["tune", "Réglages"], ["presets", "Presets"], ["adv", "Fichiers"], ["fx", "Expérimental"]].filter(Boolean).map(([k, l]) =>
     h("div", { class: "tab" + (S.tab === k ? " on" : ""), onclick: () => { S.tab = k; S.back3d = false; renderMain(); } }, l,
       k === "presets" && nPre ? h("span", { class: "tn", title: nPre + (nPre > 1 ? " presets vont" : " preset va") + " sur cette voiture" }, nPre) : null,
       ((k === "adv" && S.cur.files.some(fileChanged)) || (k === "tune" && JSON.stringify(S.edits) !== S.saved)) && h("span", { class: "dot", title: "Réglages modifiés, pas encore appliqués" }))),
@@ -1351,7 +1368,7 @@ function renderMain0() {
     h("div", { id: "fwarn" }),
     h("button", { class: "btn ghost", id: "undoBtn", onclick: doUndo, title: "Revenir au dernier « Appliquer »" }, h("span", null, "Annuler", h("span", { class: "lg" }, " les changements"))),
     h("button", { class: "btn", id: "resetBtn", title: "Toute la voiture repasse d'origine", onclick: doReset }, "Remettre d'origine"),
-    h("button", { class: "btn primary", id: "applyBtn", onclick: () => doApply() }, "Appliquer à la voiture"));
+    h("button", { class: "btn primary", id: "applyBtn", style: d.tied ? "display:none" : "", onclick: () => doApply() }, "Appliquer à la voiture"));
   m.replaceChildren(banner, tabs, pane, footer);
   if (S.online) freezePane(pane);
   renderStats(); renderFooter(); loadPerf();
@@ -1360,14 +1377,14 @@ function renderHome() {
   const box = $(".home"); if (!box) return;
   const cars = S.visible || S.cars;
   const filt = FILTERS.find(f => f[0] === S.filter)?.[2] || "Toutes les voitures";
-  const grid = h("div", { class: "cgrid" }, cars.slice(0, 600).map(c => {
+  const grid = h("div", { class: "cgrid" }, cars.slice(0, 600).map(c => kept(CARDS, c.id, JSON.stringify([c, PREFS.skin?.[c.id]]), () => {
     const st = tagOf(c);
     const ph = () => c.badge ? h("img", { class: "ph", src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, alt: "" }) : h("span");
     const im = h("div", { class: "im" }, h("img", { src: carImg(c), loading: "lazy", alt: "", onerror: e => { const u = `/img/${TOKEN}/preview/${encodeURIComponent(c.id)}`; if (!e.target.src.endsWith(u)) e.target.src = u; else e.target.replaceWith(ph()); } }));
     return h("div", { "data-id": c.id, class: "cc" + (c.status === "illisible" ? " bad" : ""), title: c.id, onclick: () => openCar(c.id) }, im,
       st && h("span", { class: "tag " + st[1] }, st[0]), c.kunos && h("span", { class: "tag ks", title: "Voiture officielle du jeu" }, "Kunos"),
       h("div", { class: "bt" }, c.badge ? h("img", { src: `/img/${TOKEN}/badge/${encodeURIComponent(c.id)}`, loading: "lazy", alt: "" }) : null, h("b", null, c.name)));
-  }));
+  })));
   const all = S.filter === "all" && !S.q.trim(), last = PREFS.lastCar && S.cars.find(c => c.id === PREFS.lastCar && c.status !== "illisible"), nm_ = S.cars.filter(isMod).length;
   const n = cars.length, head = h("div", { class: "hhead" }, h("h2", null, all ? "Tes voitures" : filt), h("span", null, `${n} voiture${n > 1 ? "s" : ""}${all && nm_ ? ` · ${nm_} modifiée${nm_ > 1 ? "s" : ""}` : ""}`),
     all && last ? h("button", { class: "btn", id: "resumeBtn", onclick: () => openCar(last.id) }, "Reprendre " + last.name) : null);
@@ -2061,7 +2078,7 @@ function buildFx(pane) {
   pane.append(soundCard(id), box);
   api("fx_info", { id }).then(info => {
     if (S.cur?.id !== id || S.tab !== "fx") return;
-    box.replaceChildren(limiterCard(info), gearBoostCard(info), smokeCard(info));
+    box.replaceChildren(...(S.cur.tied ? [] : [limiterCard(info), gearBoostCard(info)]), smokeCard(info));
     if (S.online) freezePane(pane);
   }).catch(e => { box.firstChild.textContent = e.message; });
 }
@@ -2553,7 +2570,19 @@ function presetChoice() {
     S.presets = r.presets; setCurPreset(r.saved); return ` · preset « ${r.saved} » ${p ? "mis à jour" : "créé"}`;
   } };
 }
+/* voitures déjà réglées alors que leur modèle 3D ne le supporte pas : elles sont cassées dans le jeu, on propose de les réparer */
+async function tiedCheck() {
+  const l = S.cars.filter(c => c.tied); if (!l.length || S.online) return;
+  const s = l.length > 1, ok = await modal({ title: s ? "Voitures à remettre d'origine" : "Voiture à remettre d'origine", body: [
+    h("p", null, (s ? "Ces voitures ne s'affichent plus" : "Cette voiture ne s'affiche plus") + " dans le jeu (« Failed to decrypt model ») :"), h("ul", null, l.map(c => h("li", null, c.name))),
+    h("p", null, "L'auteur a lié le modèle 3D aux réglages d'origine. Il faut les remettre. Le son et la fumée que tu as choisis restent."), h("p", { class: "note" }, "Ferme le jeu et Content Manager avant.")],
+    actions: [{ label: "Plus tard", kind: "ghost", value: false }, { label: "Remettre d'origine", kind: "primary", value: true }] });
+  if (!ok) return;
+  let n = 0; for (const c of l) try { const r = await api("reset", { id: c.id }); applyRow(r.row); n++; } catch (e) { toast(c.name + " : " + e.message, true); }
+  if (n) { toast(n > 1 ? n + " voitures remises d'origine" : l[0].name + " est remise d'origine"); frResync(); if (S.cur && l.some(c => c.id === S.cur.id)) await openCar(S.cur.id, true); }
+}
 async function doApply(skipConfirm) {
+  if (S.cur.tied) return toast("Les réglages de cette voiture sont verrouillés par son auteur.", true);
   if (S.online) return toast("Tes tunes sont coupés : réactive-les à gauche pour modifier une voiture.", true);
   // tout a ete remis d'origine section par section : le vrai fichier d'origine revient
   if (!nEdits()) return S.cars.find(c => c.id === S.cur.id)?.status === "modifiee" ? resetNow() : toast("Aucune modification à appliquer.", true);
@@ -3056,8 +3085,10 @@ async function frRefresh() {
   if (FR.refreshing) return FR.refreshing;
   FR.refreshing = (async () => {
     try {
-      FR.st = await api("fr_status");
+      const st = await api("fr_status", { cache: !FR.loaded }), c = st.sync; delete st.sync; FR.st = st;
       if (!FR.st.logged) { FR.friends = []; FR.groups = []; FR.loaded = false; frBadge(); return; }
+      // en attendant le serveur : la derniere liste connue, personne n'est encore marque en ligne
+      if (c && !FR.loaded) { FR.me = c.me || FR.me; FR.friends = (c.friends || []).map(f => ({ ...f, online: false })); FR.groups = c.groups || []; FR.loaded = true; frBadge(); if (S.page === "friends") renderMain(); }
       const r = await frCall("POST", "/v1/sync");
       const d = r || frCache("sync");
       const prevF = FR.friends, prevG = FR.groups, prevIn = FR.incoming, prevR = FR.me?.reports || 0;
@@ -4652,7 +4683,7 @@ async function init() {
   $("#verBtn").addEventListener("click", e => { e.stopPropagation(); versionMenu(); });
   matchMedia("(prefers-color-scheme: light)").addEventListener?.("change", () => { if (PREFS.theme === "auto") applyPrefs(); });
   const ping = () => api("ping").catch(() => { }); ping(); setInterval(ping, 15000);
-  $("#q").addEventListener("input", e => { S.q = e.target.value; renderList(); });
+  let qT = 0; $("#q").addEventListener("input", e => { S.q = e.target.value; cancelAnimationFrame(qT); qT = requestAnimationFrame(renderList); });
   $("#onlineBtn").addEventListener("click", toggleMode);
   $("#impBtn").addEventListener("click", importBox);
   $("#rescanBtn").addEventListener("click", async e => { const b = e.currentTarget; b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); try { applyInit(await api("rescan")); toast("Liste à jour"); } catch (e) { toast(e.message, true); } });
@@ -4665,15 +4696,18 @@ async function init() {
   document.body.append(tipEl);
   window.addEventListener("resize", drawChart);
   window.addEventListener("beforeunload", e => { if (dirty() && document.querySelector("#main")) { e.preventDefault(); e.returnValue = ""; } });
-  try { applyInit(await api("init")); } catch (e) { toast(e.message, true); }
+  // la liste de la derniere fois tout de suite ; l'app relit les voitures en arriere-plan et la remplace
+  const go = api("init"), fr = frRefresh();
+  if (LIST && LIST.cars) { applyInit({ ...LIST, presets: [], guided: null, detected: [], found: true, early: true }); renderMain(); }
+  try { const d = await go; applyInit(d); } catch (e) { toast(e.message, true); }
+  fr.catch(() => { });
   api("presets_auto").then(r => { S.presets = r.presets; if (S.tab === "presets" && S.cur) renderMain(); }).catch(() => {});
   renderMain();
   const firstRun = !PREFS.intro;
   if (firstRun) await showIntro();
   helloBox();
   if (S.version && PREFS.seenVersion !== S.version) { PREFS.seenVersion = S.version; savePrefs(); }
-  setTimeout(() => checkUpdate(false), 600);
-  setTimeout(() => frRefresh(), 1500);
+  setTimeout(() => tiedCheck().catch(() => { }).finally(() => checkUpdate(false)), 600);
 }
 function applyInit(d) {
   S.cars = d.cars; S.presets = d.presets; S.ac_path = d.ac_path; S.guided = d.guided || S.guided; S.detected = d.detected || []; S.found = d.found;

@@ -72,6 +72,9 @@ fn parse_args() -> Args {
 
 struct Shared {
     svc: Mutex<api::Service>,
+    /// dossier de donnees et dossier du jeu, lisibles sans attendre `svc` (occupe pendant la lecture des voitures)
+    store: car::Store,
+    ac: Mutex<PathBuf>,
     token: String,
     port: Mutex<u16>,
     last_ping: Mutex<Instant>,
@@ -80,6 +83,9 @@ struct Shared {
     model: Mutex<Option<(PathBuf, Option<std::time::SystemTime>, Arc<kn5::Model>)>>,
 }
 impl Shared {
+    fn ac(&self) -> PathBuf {
+        self.ac.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
     fn model(&self, p: &std::path::Path) -> Result<Arc<kn5::Model>, String> {
         let t = std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let mut c = self.model.lock().unwrap_or_else(|p| p.into_inner());
@@ -128,12 +134,11 @@ fn json_resp(req: tiny_http::Request, code: u16, v: &Value) {
 }
 
 fn data_root(sh: &Arc<Shared>) -> PathBuf {
-    sh.svc.lock().unwrap_or_else(|p| p.into_inner()).store.root.clone()
+    sh.store.root.clone()
 }
 
-fn roots(sh: &Arc<Shared>) -> (PathBuf, PathBuf) {
-    let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
-    (s.store.root.clone(), s.ac_path.clone())
+fn roots(sh: &Shared) -> (PathBuf, PathBuf) {
+    (sh.store.root.clone(), sh.ac())
 }
 
 fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError> {
@@ -195,7 +200,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             if name == "sound_delete" { sound::remove(&root, g("key")) } else { sound::rename_sound(&root, g("key"), g("name")) }.map_err(E)?;
             return Ok(json!({"lib": sound::library(&root)}));
         }
-        "fr_status" => return Ok(friends::status(&data_root(sh))),
+        "fr_status" => return Ok(friends::status(&data_root(sh), b.get("cache").and_then(|v| v.as_bool()).unwrap_or(false))),
         "fr_health" => return Ok(friends::health(&data_root(sh))),
         "fr_server" => return friends::set_server(&data_root(sh), b.get("url").and_then(|v| v.as_str()).unwrap_or("")).map_err(E),
         "fr_auth" => {
@@ -207,10 +212,7 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
         "fr_jobs" => return Ok(json!({"jobs": friends::jobs_list()})),
         "fr_place" => {
             // range une voiture telechargee : dans AC, dans le dossier prefere, ou dans un dossier a choisir
-            let (root, ac) = {
-                let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
-                (s.store.root.clone(), s.ac_path.clone())
-            };
+            let (root, ac) = roots(sh);
             let key = b.get("key").and_then(|v| v.as_str()).unwrap_or("");
             let mode = b.get("mode").and_then(|v| v.as_str()).unwrap_or("");
             let folder = match Some(mode) {
@@ -242,14 +244,14 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 return Ok(json!({"version": ""}));
             }
             let track = b.get("kind").and_then(|v| v.as_str()) == Some("track");
-            let d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.join("content").join(if track { "tracks" } else { "cars" }).join(id);
+            let d = sh.ac().join("content").join(if track { "tracks" } else { "cars" }).join(id);
             return Ok(json!({"version": if track { friends::track_info(&d)["version"].clone() } else { json!(friends::car_version(&d)) }}));
         }
         "mod_dir" => {
             // dossier d'une voiture ou d'une map du jeu ; sans nom : celui qui les contient toutes
             let id = b.get("id").and_then(|v| v.as_str()).unwrap_or("");
             let sub = if b.get("kind").and_then(|v| v.as_str()) == Some("track") { "tracks" } else { "cars" };
-            let mut d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.join("content").join(sub);
+            let mut d = sh.ac().join("content").join(sub);
             if b.get("kind").and_then(|v| v.as_str()) == Some("old") {
                 // copies des mods remplaces par une autre version
                 let d = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).store.root.join("backups").join("remplacees");
@@ -451,19 +453,13 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
             return friends::drive_diff(&root, &ac, &it, b.get("put").and_then(|v| v.as_bool()).unwrap_or(false)).map_err(E);
         }
         "drive_get" => {
-            let (root, ac) = {
-                let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
-                (s.store.root.clone(), s.ac_path.clone())
-            };
+            let (root, ac) = roots(sh);
             let items = b.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
             return Ok(friends::drive_get(root, ac, items, b.get("replace").and_then(|v| v.as_bool()).unwrap_or(false)));
         }
         "fr_receive" => {
             let t = b.get("transfer").cloned().unwrap_or(json!({}));
-            let (root, ac) = {
-                let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
-                (s.store.root.clone(), s.ac_path.clone())
-            };
+            let (root, ac) = roots(sh);
             let dest = match b.get("mode").and_then(|v| v.as_str()) {
                 Some("save") => match platform::pick_folder("Où enregistrer la voiture ?") {
                     Some(d) => friends::Dest::Folder(d),
@@ -498,10 +494,9 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 let list = s.collection_list();
                 (s.store.root.clone(), s.ac_path.clone(), list)
             };
-            let cars: Vec<Value> = list
-                .into_iter()
-                .map(|(id, name, orig, live)| {
-                    let code = |p: &PathBuf| if p.is_file() { util::code_of_md5(&util::file_md5(p)) } else { String::new() };
+            let known = util::Md5Cache::open(root.join("empreintes.json"));
+            let cars: Vec<Value> = util::par_map(&list, |(id, name, orig, live)| {
+                    let code = |p: &PathBuf| util::code_of_md5(&known.md5(p));
                     let (fp, lv) = (code(&orig), if live != orig { code(&live) } else { String::new() });
                     let sig = friends::car_sig(fp.clone(), &ac.join("content").join("cars").join(&id));
                     let set = friends::mod_set("car", &fp, &ac.join("content").join("cars").join(&id));
@@ -510,8 +505,8 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                         e["lv"] = json!(lv);
                     }
                     e
-                })
-                .collect();
+                });
+            known.save();
             let coll = json!({"cars": cars, "tracks": friends::tracks(&ac)});
             let up = if b.get("upload").and_then(|v| v.as_bool()).unwrap_or(true) { {
                 // la liste envoyee n'a pas besoin du detail des fichiers
@@ -586,7 +581,11 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
     let mut s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
     match name {
         "init" => s.api_init(b),
-        "set_path" => s.api_set_path(b),
+        "set_path" => {
+            let r = s.api_set_path(b);
+            *sh.ac.lock().unwrap_or_else(|p| p.into_inner()) = s.ac_path.clone();
+            r
+        }
         "rescan" => s.api_rescan(b),
         "open" => s.api_open(b),
         "curve" => s.api_curve(b),
@@ -637,7 +636,7 @@ fn mod_zip(sh: &Shared, req: &mut tiny_http::Request) -> Result<Value, String> {
         return Err("fichier trop lourd (4 Go maximum)".into());
     }
     let name = percent_encoding::percent_decode_str(&header(req, "X-Name")).decode_utf8_lossy().to_string();
-    let ac = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.clone();
+    let ac = sh.ac();
     if !ac.join("content").is_dir() {
         return Err("dossier du jeu introuvable".into());
     }
@@ -659,7 +658,7 @@ fn mod_zip(sh: &Shared, req: &mut tiny_http::Request) -> Result<Value, String> {
     let r = modzip::open(&f.0, &name, |id, author| sh.svc.lock().unwrap_or_else(|p| p.into_inner()).is_kunos(id, author));
     if r.as_ref().err().map_or(false, |e| e == modzip::NOTHING || e.starts_with("les .rar")) {
         // ni voiture ni map : c'est peut-etre un son
-        let (root, ac) = { let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner()); (s.store.root.clone(), s.ac_path.clone()) };
+        let (root, ac) = roots(sh);
         if let Some(l) = sound::from_archive(&root, &ac, &f.0, &name) {
             return Ok(json!({"mods": [], "no": [], "sounds": l?}));
         }
@@ -677,8 +676,9 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
     if *req.method() == tiny_http::Method::Get {
         match url.as_str() {
             "/" => {
-                let prefs = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).prefs().to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__CTX__*/", include_str!("../ui/ctx.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("__VERSION__", VERSION);
+                let prefs = api::Service::prefs_of(&sh.store).to_string().replace('<', "\\u003c");
+                let list = api::Service::kept_list(&sh.store, &sh.ac()).to_string().replace('<', "\\u003c");
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__CTX__*/", include_str!("../ui/ctx.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("\"__LIST__\"", &list).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
@@ -698,7 +698,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         let parts: Vec<&str> = url.splitn(5, '/').collect(); // "", "img", token, kind, id
         if parts.len() == 5 && parts[1] == "img" && parts[2] == sh.token && (parts[3] == "badge" || parts[3] == "preview") {
             let id = percent_encoding::percent_decode_str(parts[4]).decode_utf8_lossy().to_string();
-            let p = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).image(&id, parts[3]);
+            let p = if kn5::safe_name(&id) { api::image_in(&sh.ac().join("content").join("cars").join(&id), parts[3]) } else { None };
             if let Some(p) = p {
                 if let Ok(b) = std::fs::read(&p) {
                     let ct = if p.extension().map(|e| e.eq_ignore_ascii_case("png")).unwrap_or(false) { "image/png" } else { "image/jpeg" };
@@ -708,7 +708,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
         }
         if parts.len() == 5 && parts[1] == "img" && parts[2] == sh.token && parts[3] == "track" {
             let id = percent_encoding::percent_decode_str(parts[4]).decode_utf8_lossy().to_string();
-            let ac = sh.svc.lock().unwrap_or_else(|p| p.into_inner()).ac_path.clone();
+            let ac = sh.ac();
             if kn5::safe_name(&id) {
                 if let Some((p, b)) = friends::track_image(&ac.join("content").join("tracks").join(&id)).and_then(|p| std::fs::read(&p).ok().map(|b| (p, b))) {
                     let ct = if p.extension().map_or(false, |e| e == "png") { "image/png" } else { "image/jpeg" };
@@ -815,8 +815,7 @@ fn livery_save(sh: &Shared, body: &[u8]) -> Result<Value, String> {
 }
 
 fn live_prefs(sh: &Shared) -> (PathBuf, PathBuf, Value) {
-    let s = sh.svc.lock().unwrap_or_else(|p| p.into_inner());
-    (s.store.root.clone(), s.ac_path.clone(), s.store.load_config().get("prefs").cloned().unwrap_or(Value::Null))
+    (sh.store.root.clone(), sh.ac(), sh.store.load_config().get("prefs").cloned().unwrap_or(Value::Null))
 }
 fn live_here(sh: &Shared) -> Vec<Value> {
     let (_, ac, p) = live_prefs(sh);
@@ -835,7 +834,7 @@ fn live_tell(sh: &Shared, list: &[Value], gone: Option<i64>) {
     if host.is_empty() {
         host = live::nets().into_iter().find(|n| n.2).map(|n| n.1).unwrap_or_default();
     }
-    let me = friends::status(&root)["name"].as_str().unwrap_or("").to_string();
+    let me = friends::status(&root, false)["name"].as_str().unwrap_or("").to_string();
     let mut said = SAID.lock().unwrap_or_else(|p| p.into_inner());
     if said.0 != me {
         *said = (me, Default::default());
@@ -929,13 +928,26 @@ fn main() {
     let port = server.server_addr().to_ip().map(|s| s.port()).unwrap_or(0);
     let sh = Arc::new(Shared {
         model: Mutex::new(None),
-        svc: Mutex::new(api::Service::new(car::Store::new(a.data_dir.clone()), ac)),
+        svc: Mutex::new(api::Service::empty(car::Store::new(a.data_dir.clone()), ac.clone())),
+        store: car::Store::new(a.data_dir.clone()),
+        ac: Mutex::new(ac),
         token: token(),
         port: Mutex::new(port),
         last_ping: Mutex::new(Instant::now()),
         win: Mutex::new(None),
     });
     let _ = std::fs::write(store.root.join("instance.port"), port.to_string());
+    // les voitures se lisent pendant que la fenetre s'ouvre. Le verrou est pris avant la premiere requete : personne ne voit une liste vide
+    let (held, ready) = std::sync::mpsc::channel();
+    let sh4 = sh.clone();
+    std::thread::spawn(move || {
+        let mut s = sh4.svc.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = held.send(());
+        s.scan();
+    });
+    let _ = ready.recv();
+    let root = store.root.clone();
+    std::thread::spawn(move || friends::warm_up(&root));
     let server = Arc::new(server);
     for _ in 0..16 {
         let (srv, sh) = (server.clone(), sh.clone());

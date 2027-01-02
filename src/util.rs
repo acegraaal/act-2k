@@ -260,6 +260,63 @@ pub fn file_md5(p: &std::path::Path) -> String {
     std::fs::read(p).map(|b| md5_hex(&b)).unwrap_or_default()
 }
 
+/// Le meme travail sur chaque element, reparti sur plusieurs fils ; les resultats restent dans l'ordre
+pub fn par_map<T: Sync, R: Send>(v: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let n = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(4, 8).min(v.len());
+    if n < 2 {
+        return v.iter().map(f).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut out: Vec<(usize, R)> = std::thread::scope(|s| {
+        let l: Vec<_> = (0..n)
+            .map(|_| s.spawn(|| {
+                let mut o = vec![];
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(x) = v.get(i) else { return o };
+                    o.push((i, f(x)));
+                }
+            }))
+            .collect();
+        l.into_iter().flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|x| x.1).collect()
+}
+
+/// Empreintes deja calculees : un fichier de meme taille et de meme date n'est pas relu au demarrage suivant
+pub struct Md5Cache {
+    file: std::path::PathBuf,
+    old: serde_json::Map<String, serde_json::Value>,
+    new: std::sync::Mutex<serde_json::Map<String, serde_json::Value>>,
+}
+impl Md5Cache {
+    pub fn open(file: std::path::PathBuf) -> Md5Cache {
+        let old = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        Md5Cache { file, old, new: Default::default() }
+    }
+    pub fn md5(&self, p: &std::path::Path) -> String {
+        let Ok(m) = p.metadata() else { return String::new() };
+        let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+        let (k, st) = (p.to_string_lossy().to_string(), format!("{}:{t}", m.len()));
+        let known = self.old.get(&k).filter(|v| v[0] == st.as_str()).and_then(|v| v[1].as_str()).filter(|x| x.len() == 32).map(|x| x.to_string());
+        let x = known.unwrap_or_else(|| file_md5(p));
+        if !x.is_empty() && t > 0 {
+            self.new.lock().unwrap().insert(k, serde_json::json!([st, x]));
+        }
+        x
+    }
+    pub fn save(self) {
+        let n = self.new.into_inner().unwrap();
+        if n != self.old {
+            let tmp = self.file.with_extension("tmp");
+            if std::fs::write(&tmp, serde_json::Value::Object(n).to_string()).is_ok() {
+                let _ = std::fs::rename(&tmp, &self.file);
+            }
+        }
+    }
+}
+
 pub fn code_of_md5(m: &str) -> String {
     if m.len() >= 8 { format!("{}-{}", &m[..4], &m[4..8]).to_uppercase() } else { String::new() }
 }

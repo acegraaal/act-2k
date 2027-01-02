@@ -2,7 +2,7 @@
 //! l'app continue normalement et l'interface affiche « serveur en maintenance ».
 //! Le jeton de connexion reste dans amis.json (dossier de donnees de l'app), jamais dans l'interface.
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -97,6 +97,33 @@ fn save(root: &Path, v: &Value) {
         let _ = std::fs::rename(&tmp, &p);
     }
 }
+/// Change amis.json en repartant toujours de ce qui est sur le disque : plusieurs reponses du serveur arrivent en meme temps,
+/// et une vieille copie ne doit jamais remettre un ancien jeton (deconnexion) ni effacer le nouveau.
+fn edit(root: &Path, f: impl FnOnce(&mut Map<String, Value>)) -> Value {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _g = ONE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut st = load(root);
+    f(st.as_object_mut().unwrap());
+    save(root, &st);
+    st
+}
+/// Le compte est-il toujours celui de la demande ?
+fn same_login(now: &Map<String, Value>, asked: &Value) -> bool {
+    now.get("token").is_some() && now.get("token") == asked.get("token") && now.get("server") == asked.get("server")
+}
+/// Au lancement : adresse rapide cherchee et connexion ouverte pendant que la fenetre s'affiche
+pub fn warm_up(root: &Path) {
+    let st = load(root);
+    if st.get("token").is_some() {
+        let _ = http(&st, "GET", "/v1/health", &json!({}));
+    }
+}
+/// IPv4 d'abord : avec une IPv6 annoncee mais coupee, chaque connexion perdait plusieurs secondes
+fn resolve(a: &str) -> std::io::Result<Vec<std::net::SocketAddr>> {
+    let mut l: Vec<_> = std::net::ToSocketAddrs::to_socket_addrs(a)?.collect();
+    l.sort_by_key(|x| x.is_ipv6());
+    Ok(l)
+}
 pub fn server(st: &Value) -> String {
     st.get("server").and_then(|v| v.as_str()).filter(|s| valid_server(s)).unwrap_or(DEFAULT_SERVER).trim_end_matches('/').to_string()
 }
@@ -180,6 +207,7 @@ fn http(st: &Value, method: &str, path: &str, body: &Value) -> Result<Value, Fai
     let agent = API.get_or_init(|| {
         ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(5))
+            .resolver(resolve)
             .timeout_read(Duration::from_secs(45))
             .timeout_write(Duration::from_secs(15))
             .max_idle_connections_per_host(8)
@@ -197,8 +225,11 @@ fn http(st: &Value, method: &str, path: &str, body: &Value) -> Result<Value, Fai
         if method == "GET" { req.call() } else { req.set("Content-Type", "application/json").send_string(&body.to_string()) }
     };
     // une connexion gardee ouverte peut avoir ete fermee par le relais : on retente une fois
+    // un envoi reste sans reponse plusieurs secondes : il est peut-etre deja arrive, le refaire le doublerait
+    let t0 = std::time::Instant::now();
+    let again = || t0.elapsed() < Duration::from_secs(3) || !matches!(path, "/v1/messages/send" | "/v1/groups/send" | "/v1/proposals/add" | "/v1/groups/create" | "/v1/register");
     let mut res = match send(&first) {
-        Err(ureq::Error::Transport(t)) if path != "/v1/wait" && !matches!(t.kind(), ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed) => send(&first),
+        Err(ureq::Error::Transport(t)) if path != "/v1/wait" && again() && !matches!(t.kind(), ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed) => send(&first),
         r => r,
     };
     let normal = server(st);
@@ -211,7 +242,9 @@ fn http(st: &Value, method: &str, path: &str, body: &Value) -> Result<Value, Fai
         };
         if dead {
             fallback(st, &first);
-            res = send(&normal);
+            if again() {
+                res = send(&normal);
+            }
         }
     } else if st.get("token").is_some() || path == "/v1/health" {
         discover(st);
@@ -245,29 +278,34 @@ fn offline(st: &Value, why: &str) -> Value {
 }
 
 /// Etat local : connecte ou non, pseudo, adresse du serveur.
-pub fn status(root: &Path) -> Value {
+/// `cache` : aussi la derniere liste d'amis connue, pour l'afficher en attendant le serveur.
+pub fn status(root: &Path, cache: bool) -> Value {
     let st = load(root);
-    json!({"logged": st.get("token").is_some(), "name": st.get("name").cloned().unwrap_or(Value::Null),
-           "server": server(&st), "default_server": DEFAULT_SERVER})
+    let mut o = json!({"logged": st.get("token").is_some(), "name": st.get("name").cloned().unwrap_or(Value::Null),
+           "server": server(&st), "default_server": DEFAULT_SERVER});
+    if cache && st.get("token").is_some() {
+        o["sync"] = st["cache"]["sync"]["data"].clone();
+    }
+    o
 }
 
 pub fn set_server(root: &Path, url: &str) -> Result<Value, String> {
     let url = url.trim().trim_end_matches('/');
-    let mut st = load(root);
-    if url.is_empty() {
-        st.as_object_mut().unwrap().remove("server");
-    } else if !valid_server(url) {
+    if !url.is_empty() && !valid_server(url) {
         return Err("adresse invalide : elle doit commencer par https://".into());
-    } else {
-        st["server"] = json!(url);
     }
-    // nouveau serveur : ancienne session et cache inutilisables
-    let o = st.as_object_mut().unwrap();
-    o.remove("token");
-    o.remove("cache");
-    o.remove("sync");
-    save(root, &st);
-    Ok(status(root))
+    edit(root, |o| {
+        if url.is_empty() {
+            o.remove("server");
+        } else {
+            o.insert("server".into(), json!(url));
+        }
+        // nouveau serveur : ancienne session et cache inutilisables
+        o.remove("token");
+        o.remove("cache");
+        o.remove("sync");
+    });
+    Ok(status(root, false))
 }
 
 pub fn health(root: &Path) -> Value {
@@ -290,13 +328,14 @@ pub fn auth(root: &Path, mode: &str, name: &str, password: &str, code: &str) -> 
     match http(&st, "POST", path, &json!({"name": name, "password": password, "code": code})) {
         Ok(v) => {
             let Some(tok) = v.get("token").and_then(|t| t.as_str()) else { return Err("réponse invalide du serveur".into()) };
-            if st.get("name").and_then(|n| n.as_str()).map(|n| !n.eq_ignore_ascii_case(v["name"].as_str().unwrap_or(""))).unwrap_or(false) {
-                st.as_object_mut().unwrap().remove("cache");
-            }
-            st["token"] = json!(tok);
-            st["name"] = v["name"].clone();
-            st.as_object_mut().unwrap().remove("sync");
-            save(root, &st);
+            edit(root, |o| {
+                if o.get("name").and_then(|n| n.as_str()).map_or(false, |n| !n.eq_ignore_ascii_case(v["name"].as_str().unwrap_or(""))) {
+                    o.remove("cache");
+                }
+                o.insert("token".into(), json!(tok));
+                o.insert("name".into(), v["name"].clone());
+                o.remove("sync");
+            });
             let mut out = v.clone();
             out.as_object_mut().unwrap().remove("token");
             out["logged"] = json!(true);
@@ -308,16 +347,16 @@ pub fn auth(root: &Path, mode: &str, name: &str, password: &str, code: &str) -> 
 }
 
 pub fn logout(root: &Path) -> Value {
-    let mut st = load(root);
+    let st = load(root);
+    edit(root, |o| {
+        o.remove("token");
+        o.remove("cache");
+        o.remove("sync");
+    });
     if st.get("token").is_some() {
         let _ = http(&st, "POST", "/v1/logout", &json!({}));
     }
-    let o = st.as_object_mut().unwrap();
-    o.remove("token");
-    o.remove("cache");
-    o.remove("sync");
-    save(root, &st);
-    status(root)
+    status(root, false)
 }
 
 /// Appel d'une route autorisee. Hors ligne : renvoie le cache pour afficher les dernieres infos connues.
@@ -325,7 +364,7 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
     if !ROUTES.contains(&(method, path)) {
         return Err("action inconnue".into());
     }
-    let mut st = load(root);
+    let st = load(root);
     if st.get("token").is_none() {
         return Err("non connecté".into());
     }
@@ -341,22 +380,28 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
                 _ => None,
             };
             if let Some(k) = key {
-                if st.get("cache").map_or(true, |c| !c.is_object()) {
-                    st["cache"] = json!({});
-                }
-                st["cache"][k] = json!({"at": now, "data": v.clone()});
-                save(root, &st);
+                edit(root, |o| {
+                    if same_login(o, &st) {
+                        let c = o.entry("cache").or_insert(json!({}));
+                        if !c.is_object() {
+                            *c = json!({});
+                        }
+                        c[k] = json!({"at": now, "data": v.clone()});
+                    }
+                });
             }
             if path == "/v1/rename" {
                 if let Some(n) = v.get("name").and_then(|n| n.as_str()) {
-                    st["name"] = json!(n);
-                    save(root, &st);
+                    edit(root, |o| {
+                        o.insert("name".into(), json!(n));
+                    });
                 }
             }
             if matches!(path, "/v1/password") {
                 if let Some(t) = v.get("token").and_then(|t| t.as_str()) {
-                    st["token"] = json!(t);
-                    save(root, &st);
+                    edit(root, |o| {
+                        o.insert("token".into(), json!(t));
+                    });
                 }
                 return Ok(json!({"ok": true}));
             }
@@ -367,10 +412,19 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
         }
         Err(Fail::Api(401, m)) if m.contains("session") || m.contains("non connecté") || m.contains("suspendu") => {
             // session expiree, revoquee ou compte suspendu (un mauvais mot de passe ne deconnecte pas)
-            let o = st.as_object_mut().unwrap();
-            o.remove("token");
-            save(root, &st);
-            Err(format!("{m}"))
+            // ... sauf si on s'est reconnecte entre-temps : cette reponse parle de l'ancienne session
+            let mut old = false;
+            edit(root, |o| {
+                if same_login(o, &st) {
+                    o.remove("token");
+                } else {
+                    old = o.get("token").is_some();
+                }
+            });
+            if old {
+                return Ok(offline(&load(root), "nouvelle session en cours"));
+            }
+            Err(m)
         }
         Err(Fail::Api(426, m)) => Ok(json!({"update_required": true, "message": m})),
         Err(Fail::Api(503, m)) => {
@@ -387,7 +441,7 @@ pub fn call(root: &Path, method: &str, path: &str, body: &Value) -> Result<Value
 
 /// Envoie la collection (noms + codes de version) si elle a change ou toutes les 24 h.
 pub fn sync_collection(root: &Path, coll: &Value) -> Value {
-    let mut st = load(root);
+    let st = load(root);
     if st.get("token").is_none() {
         return json!({"sent": false});
     }
@@ -400,8 +454,11 @@ pub fn sync_collection(root: &Path, coll: &Value) -> Value {
     }
     match http(&st, "POST", "/v1/collection", coll) {
         Ok(_) => {
-            st["sync"] = json!({"digest": digest, "at": now});
-            save(root, &st);
+            edit(root, |o| {
+                if same_login(o, &st) {
+                    o.insert("sync".into(), json!({"digest": digest, "at": now}));
+                }
+            });
             json!({"sent": true})
         }
         Err(Fail::Offline(w)) => json!({"sent": false, "offline": true, "why": w}),
@@ -1314,6 +1371,7 @@ fn agent(read_secs: u64) -> ureq::Agent {
         .or_insert_with(|| {
             ureq::AgentBuilder::new()
                 .timeout_connect(Duration::from_secs(6))
+                .resolver(resolve)
                 .timeout_read(Duration::from_secs(read_secs))
                 .timeout_write(Duration::from_secs(120))
                 .user_agent(&format!("ACCarTuner/{}", crate::VERSION))

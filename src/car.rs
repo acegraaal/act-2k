@@ -315,6 +315,10 @@ impl Car {
             "origine"
         }
     }
+    /// Modele 3D lie au data.acd d'origine par l'auteur : aucun reglage possible (un .kn5 du dossier le dit)
+    pub fn tied(&self) -> bool {
+        fs::read_dir(&self.path).map_or(false, |d| d.flatten().map(|e| e.path()).any(|p| p.extension().map_or(false, |x| x.eq_ignore_ascii_case("kn5")) && crate::kn5::tied(&p)))
+    }
     pub fn usable(&self) -> bool {
         self.has_acd() || self.has_data_dir()
     }
@@ -424,22 +428,21 @@ pub fn scan_cars(ac: &Path) -> Vec<Car> {
     let root = ac.join("content").join("cars");
     let mut cars = vec![];
     let Ok(rd) = fs::read_dir(&root) else { return cars };
-    let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
-    let all: Vec<Car> = dirs.iter().cloned().map(Car::new).collect();
-    repair_orphans(&all);
-    for c in &all {
-        if c.marked() && !c.server_mode() && c.live().is_file() {
-            let _ = park_acd(c);
-        }
-    }
+    // le type est deja donne par la lecture du dossier ; un lien (jonction) se suit
+    let mut dirs: Vec<PathBuf> = rd.flatten().filter(|e| e.file_type().map_or(false, |t| t.is_dir() || t.is_symlink() && e.path().is_dir())).map(|e| e.path()).collect();
     dirs.sort_by_key(|p| p.file_name().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default());
-    for p in dirs {
-        let mut c = Car::new(p);
-        if c.usable() {
-            c.check_readable();
-            cars.push(c);
+    // chaque voiture ne touche qu'a son dossier : plusieurs a la fois
+    cars.extend(crate::util::par_map(&dirs, |p| {
+        let mut c = Car::new(p.clone());
+        repair_orphans(std::slice::from_ref(&c));
+        if c.marked() && !c.server_mode() && c.live().is_file() {
+            let _ = park_acd(&c);
         }
-    }
+        c.usable().then(|| {
+            c.check_readable();
+            c
+        })
+    }).into_iter().flatten());
     cars
 }
 
@@ -578,7 +581,12 @@ fn header_of(car: &Car) -> Vec<u8> {
     acd_header(&raw)
 }
 
+pub const TIED: &str = "L'auteur de cette voiture a lié son modèle 3D à ses réglages d'origine : si on en change un seul, elle ne s'affiche plus dans le jeu.";
+
 pub fn apply_car(car: &mut Car, edits: &Edits, store: &Store) -> R<Vec<String>> {
+    if car.tied() {
+        return Err(TIED.into());
+    }
     backup_original(store, car);
     let was_srv = car.server_mode();
     let server = car.live().is_file() || car.parked_path().is_file();
@@ -829,6 +837,11 @@ pub fn go_solo(cars: &mut [Car], store: &Store) -> (Vec<String>, Vec<String>, Ve
             missing.push(cid);
             continue;
         };
+        // reglee avant que l'app sache la reconnaitre : elle reste d'origine, sinon elle ne s'affiche plus
+        if car.tied() {
+            st.shift_remove(&cid);
+            continue;
+        }
         let r = sanitize_edits(&st[&cid]).and_then(|e| apply_car(car, &e, store));
         match r {
             Ok(_) => {
