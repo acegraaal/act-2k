@@ -223,7 +223,8 @@ fn affected(c: &Connection, me: i64, path: &str, b: &Value) -> Vec<i64> {
         // nouvelle collection : la comparaison des potes se met a jour toute seule
         "/v1/profile" | "/v1/rename" | "/v1/collection" => friends(),
         // maintenance et fonctions coupees : tout le monde est prevenu tout de suite
-        "/v1/admin/settings" => c.prepare("SELECT id FROM users").and_then(|mut st| st.query_map([], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default(),
+        "/v1/admin/push" if b.get("who").map_or(false, |w| w.is_array()) => b["who"].as_array().into_iter().flatten().filter_map(|n| n.as_str().and_then(uid)).collect(),
+        "/v1/admin/settings" | "/v1/admin/push" => c.prepare("SELECT id FROM users").and_then(|mut st| st.query_map([], |r| r.get(0)).map(|it| it.filter_map(|x| x.ok()).collect())).unwrap_or_default(),
         "/v1/admin/restrict" | "/v1/admin/ban" | "/v1/admin/rename" | "/v1/admin/role" | "/v1/admin/drive/access" => uid(s(b, "name")).into_iter().collect(),
         p if p.starts_with("/v1/groups/") && p != "/v1/groups/messages" && p != "/v1/groups/create" => {
             let mut m = members(gid);
@@ -345,6 +346,12 @@ fn open_db(path: &PathBuf) -> rusqlite::Result<Connection> {
         c.execute_batch("ALTER TABLE users ADD COLUMN boss INTEGER NOT NULL DEFAULT 0; UPDATE users SET boss=1 WHERE admin=1;")?;
     }
     let cols: Vec<String> = c.prepare("PRAGMA table_info(users)")?.query_map([], |r| r.get::<_, String>(1))?.filter_map(|x| x.ok()).collect();
+    // version de l'app de chacun, et celle que le proprietaire lui demande d'installer
+    for col in ["appv", "push"] {
+        if !cols.iter().any(|x| x == col) {
+            c.execute_batch(&format!("ALTER TABLE users ADD COLUMN {col} TEXT NOT NULL DEFAULT '';"))?;
+        }
+    }
     if !cols.iter().any(|x| x == "restrict") {
         c.execute_batch("ALTER TABLE users ADD COLUMN restrict TEXT NOT NULL DEFAULT '';")?;
     }
@@ -521,6 +528,10 @@ fn me_json(c: &Connection, id: i64) -> R<Value> {
     let mut out = json!({"name": name, "code": code, "searchable": srch == 1, "recovery": has_recov, "admin": admin == 1, "features": feats, "notice": notice_json(c),
               "profile": serde_json::from_str::<Value>(&prof).unwrap_or(json!({})),
               "privacy": {"cars": pc == 1, "tracks": pt == 1, "presets": pp == 1}});
+    let up: String = c.query_row("SELECT push FROM users WHERE id=?1", [id], |r| r.get(0)).map_err(db_err)?;
+    if !up.is_empty() {
+        out["update_to"] = json!(up);
+    }
     let lv = drive::level(c, id)?;
     out["drive"] = json!(lv);
     out["features"]["drive_note"] = json!(true);
@@ -1182,6 +1193,9 @@ fn notice_json(c: &Connection) -> Value {
     let at = setting(c, "maint_at", 0);
     json!({"announce": ann, "announce_at": setting(c, "announce_at", 0), "maint_at": if at > t { at } else { 0 }, "now": t,
            "maint_msg": if at > t { setting_str(c, "maintenance_msg", "") } else { String::new() }})
+}
+fn version_ok(v: &str) -> bool {
+    v.len() <= 20 && v.split('.').count() == 3 && v.split('.').all(|x| !x.is_empty() && x.len() <= 6 && x.chars().all(|c| c.is_ascii_digit()))
 }
 fn setting_str(c: &Connection, k: &str, def: &str) -> String {
     c.query_row("SELECT value FROM settings WHERE key=?1", [k], |r| r.get::<_, String>(0)).unwrap_or_else(|_| def.to_string())
@@ -1991,7 +2005,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
         return bad(403, "réservé à l'admin");
     }
     let boss = is_boss(c, me)?;
-    if !boss && matches!(path, "/v1/admin/settings" | "/v1/admin/rename" | "/v1/admin/role") {
+    if !boss && matches!(path, "/v1/admin/settings" | "/v1/admin/rename" | "/v1/admin/role" | "/v1/admin/push") {
         return bad(403, "réservé au propriétaire du serveur");
     }
     let t = now();
@@ -2025,7 +2039,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
                 .prepare(
                     "SELECT u.name, u.created, u.last_seen, u.admin, u.banned, u.restrict, u.boss,
                        (SELECT COUNT(*) FROM friends f WHERE (f.a=u.id OR f.b=u.id) AND f.status='accepted'),
-                       (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id)
+                       (SELECT COUNT(*) FROM messages m WHERE m.sender=u.id), u.appv, u.push
                      FROM users u WHERE u.name LIKE ?1 ORDER BY u.last_seen DESC LIMIT 300",
                 )
                 .map_err(db_err)?;
@@ -2033,12 +2047,30 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             let rows: Vec<Value> = st
                 .query_map([like], |r| {
                     Ok(json!({"name": r.get::<_, String>(0)?, "created": r.get::<_, i64>(1)?, "last_seen": r.get::<_, i64>(2)?, "admin": r.get::<_, i64>(3)? == 1,
-                              "banned": r.get::<_, i64>(4)? == 1, "restrict": r.get::<_, String>(5)?, "boss": r.get::<_, i64>(6)? == 1 && r.get::<_, i64>(3)? == 1, "friends": r.get::<_, i64>(7)?, "messages": r.get::<_, i64>(8)?}))
+                              "banned": r.get::<_, i64>(4)? == 1, "restrict": r.get::<_, String>(5)?, "boss": r.get::<_, i64>(6)? == 1 && r.get::<_, i64>(3)? == 1, "friends": r.get::<_, i64>(7)?, "messages": r.get::<_, i64>(8)?, "app": r.get::<_, String>(9)?, "push": r.get::<_, String>(10)?}))
                 })
                 .map_err(db_err)?
                 .filter_map(|x| x.ok())
                 .collect();
             Ok(json!({"users": rows}))
+        }
+        // mise a jour demandee : l'app de chaque joueur vise l'installe toute seule, depuis GitHub. Le serveur ne donne qu'un numero.
+        "/v1/admin/push" => {
+            let v = s(b, "version").trim().to_string();
+            if !v.is_empty() && !version_ok(&v) {
+                return bad(400, "version invalide");
+            }
+            match b.get("who").and_then(|w| w.as_array()) {
+                Some(l) => {
+                    for n in l.iter().filter_map(|n| n.as_str()) {
+                        c.execute("UPDATE users SET push=?2 WHERE id=?1", params![user_id(c, n)?, v]).map_err(db_err)?;
+                    }
+                }
+                None => {
+                    c.execute("UPDATE users SET push=?1", [&v]).map_err(db_err)?;
+                }
+            }
+            Ok(json!({"ok": true}))
         }
         "/v1/admin/user" => {
             let id = user_id(c, s(b, "name"))?;
@@ -2099,7 +2131,7 @@ fn admin_route(app: &App, c: &Connection, me: i64, path: &str, b: &Value) -> R<V
             }
             if let Some(v) = b.get("min_app").and_then(|v| v.as_str()) {
                 let v: String = v.trim().chars().filter(|c| c.is_ascii_digit() || *c == '.').take(20).collect();
-                if v.split('.').count() == 3 && v.split('.').all(|x| !x.is_empty()) {
+                if version_ok(&v) {
                     c.execute("INSERT INTO settings(key,value) VALUES('min_app',?1) ON CONFLICT(key) DO UPDATE SET value=?1", [&v]).map_err(db_err)?;
                 }
             }
@@ -2560,6 +2592,12 @@ fn handle(app: &App, mut req: Request) {
     // version minimum de l'app pour les fonctions en ligne (reglable par l'admin)
     if path != "/v1/health" {
         if let Some(v) = header(&req, "User-Agent").and_then(|ua| ua.strip_prefix("ACCarTuner/").map(|x| x.trim().to_string())) {
+            if matches!(path.as_str(), "/v1/me" | "/v1/sync") && version_ok(&v) {
+                let c = app.db.lock().unwrap_or_else(|p| p.into_inner());
+                if let Ok((id, _)) = auth(&c, token.as_deref()) {
+                    let _ = c.execute("UPDATE users SET appv=?2 WHERE id=?1 AND appv<>?2", params![id, v]);
+                }
+            }
             // l'admin garde l'acces : il ne peut pas s'enfermer dehors avec une version minimum trop haute
             let (min, admin) = {
                 let c = app.db.lock().unwrap_or_else(|p| p.into_inner());

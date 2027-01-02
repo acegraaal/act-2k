@@ -107,6 +107,19 @@ pub fn preview_in(dir: &Path) -> Option<PathBuf> {
 
 const LIST: &str = "liste.json";
 
+/// Theme fait par le joueur : un nom et des couleurs #rrggbb, rien d'autre (ces valeurs finissent dans la page)
+fn theme_ok(t: &Value) -> Option<Value> {
+    let id = t["id"].as_str().filter(|i| (1..=10).contains(&i.len()) && i.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))?;
+    let name: String = t["name"].as_str()?.chars().filter(|c| !c.is_control()).take(30).collect();
+    let hex = |v: &Value| v.as_str().filter(|x| x.len() == 7 && x.starts_with('#') && x[1..].bytes().all(|c| c.is_ascii_hexdigit())).map(|x| x.to_lowercase());
+    let cols = |v: &Value| -> Map<String, Value> { v.as_object().into_iter().flatten().filter(|(k, _)| k.len() <= 12 && k.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')).filter_map(|(k, x)| Some((k.clone(), json!(hex(x)?)))).take(40).collect() };
+    let s = cols(&t["s"]);
+    if name.trim().is_empty() || !["bg", "text", "accent"].iter().all(|k| s.contains_key(*k)) {
+        return None;
+    }
+    Some(json!({"id": id, "name": name.trim(), "s": s, "c": cols(&t["c"])}))
+}
+
 impl Service {
     pub fn new(store: Store, ac_path: PathBuf) -> Service {
         let mut sv = Service::empty(store, ac_path);
@@ -178,9 +191,18 @@ impl Service {
                 }
             }
         };
-        one_of("theme", &["auto", "dark", "black", "graphite", "night", "coffee", "light", "sand"], &mut out);
-        one_of("tdark", &["dark", "black", "graphite", "night", "coffee"], &mut out);
-        one_of("tlight", &["light", "sand"], &mut out);
+        // « auto », un theme de l'app, ou « u:xxxx » pour un theme a soi. Inconnu : l'interface reprend celui d'origine
+        for k in ["theme", "tdark", "tlight"] {
+            if let Some(Value::String(v)) = raw.get(k) {
+                let id = v.strip_prefix("u:").unwrap_or(v);
+                if (1..=12).contains(&id.len()) && id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) {
+                    out.insert(k.into(), Value::String(v.clone()));
+                }
+            }
+        }
+        if let Some(Value::Array(l)) = raw.get("themes") {
+            out.insert("themes".into(), Value::Array(l.iter().filter_map(theme_ok).take(30).collect()));
+        }
         one_of("tab", &["guided", "tune"], &mut out);
         one_of("level", &["leger", "normal", "fort"], &mut out);
         one_of("carSize", &["l", "s", "off"], &mut out);
@@ -276,7 +298,7 @@ impl Service {
     pub fn api_prefs(&mut self, b: &Value) -> AR {
         let mut cfg = self.store.load_config();
         let mut p = Map::new();
-        for k in ["theme", "tdark", "tlight", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello", "driveSeen", "liveShow", "modOk", "modSync"] {
+        for k in ["theme", "tdark", "tlight", "themes", "tab", "level", "zoom", "confirmApply", "accent", "sort", "favs", "serverDir", "skipUpdate", "autoUpdate", "v2", "intro", "seenVersion", "v3", "xmas", "sideOff", "presetsOthersOpen", "recvMode", "recvFolder", "notifs", "srvHost", "annSeen", "lastPreset", "skin", "lastCar", "updTry", "carSize", "hello", "driveSeen", "liveShow", "modOk", "modSync"] {
             if let Some(v) = b.get(k) {
                 p.insert(k.into(), v.clone());
             }

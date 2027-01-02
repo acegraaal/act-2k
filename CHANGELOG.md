@@ -2,28 +2,29 @@
 
 Le texte sous chaque version est affiché dans l'app au moment de la mise à jour.
 Les lignes « + » sont des ajouts, les lignes « - » des correctifs, de la sécurité ou de l'optimisation.
-Une ligne « ! Mise à jour obligatoire » force l'installation automatique au démarrage de l'app.
+
+## [2.11.30]
++ Réglages : toutes les parties s'affichent d'un coup à l'ouverture d'une voiture, avec un titre pour chacune.
++ Crée ton propre thème : toutes les couleurs de l'app, avec un aperçu. Enregistre-les, et partage-les avec un code.
++ Huit thèmes de plus, et la barre de titre de Windows prend la couleur du thème.
++ Paramètres rangés par sujet.
++ L'app cherche les mises à jour toutes les 2 heures et te prévient.
 
 ## [2.11.29]
-! Mise à jour obligatoire
-- La fenêtre se rouvre au même endroit, à la même taille et sur le même écran, aussi sur un deuxième écran ou en plein écran.
-- La fenêtre s'ouvre devant les autres. Relancer l'app quand elle est déjà ouverte la remet devant.
+- La fenêtre se rouvre au même endroit, à la même taille et sur le même écran.
+- La fenêtre ne s'ouvre plus derrière les autres.
 - Si l'écran où elle était est débranché, elle revient sur l'écran principal.
 
 ## [2.11.28]
-! Mise à jour obligatoire
-+ Page d'une voiture plus simple : un menu à gauche (moteur, freins, suspensions…) et une seule partie affichée à la fois. Pour la puissance, les chiffres et le curseur passent avant la courbe.
-+ Sept thèmes au choix dans Paramètres : Origine, Noir, Graphite, Bleu nuit, Café, Clair et Sable.
-+ Deux téléchargements de mods en même temps, et l'installation se fait pendant que les suivants arrivent.
-+ Transferts : taille restante, vitesse et temps restant pour tout ce qui est en file.
-+ Turbo : les temps de montée et de descente se lisent en secondes.
-- Les flèches ▲ ▼ avancent par petits pas, calculés sur ce que la voiture accepte. Ctrl pour aller encore plus finement, Maj pour aller plus vite.
++ Page d'une voiture plus simple, avec un menu à gauche.
++ Sept thèmes au choix dans Paramètres.
++ Deux téléchargements de mods en même temps, avec la vitesse et le temps restant de toute la file.
++ Turbo : temps de montée et de descente en secondes.
+- Les flèches ▲ ▼ avancent par petits pas. Ctrl pour aller plus finement, Maj pour aller plus vite.
 - L'écran ne clignote plus pendant un téléchargement.
 - Annuler un mod en attente le retire tout de suite.
-- La courbe de puissance de certains mods sortait de son cadre.
 
 ## [2.11.27]
-! Mise à jour obligatoire
 + Ouverture plus rapide : la fenêtre et la liste des voitures s'affichent tout de suite, même avec des centaines de mods. L'app relit les voitures pendant ce temps.
 + Recherche, tri et changement de voiture plus fluides.
 + Social : ta liste d'amis et tes groupes s'affichent dès l'ouverture, sans attendre le serveur. La connexion démarre en même temps que l'app.
@@ -35,7 +36,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Si une de ces voitures est déjà réglée, l'app propose au démarrage de la remettre d'origine. Le son, les volumes et la fumée restent modifiables.
 
 ## [2.11.26]
-! Mise à jour obligatoire
 + Appliquer des réglages : l'app te demande quel preset mettre à jour, ou si tu veux en créer un autre. Un preset ne change plus tout seul.
 + Réglages : des flèches ▲ ▼ à côté de chaque chiffre pour changer la valeur au plus précis. Garde appuyé pour aller plus vite, Maj pour ×10.
 + Réglages : des chiffres plus courts et plus clairs, par exemple 85 N/mm au lieu de 85000 N/m. Laisse la souris sur une unité pour savoir ce qu'elle veut dire. La pression est aussi donnée en bar.
@@ -46,7 +46,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Le bonnet de Noël est rangé jusqu'à l'année prochaine.
 
 ## [2.11.25]
-! Mise à jour obligatoire
 + Mettre à jour un mod : tu choisis d'envoyer, ou d'installer, seulement ce qui a changé. Quelques Ko au lieu de toute la map.
 + Mods d'un groupe : quand ta version d'une map ou d'une voiture a changé, par exemple dans Content Manager, l'app te propose de l'envoyer au groupe au lieu d'installer l'ancienne.
 + Voiture livrée sans son : c'est indiqué sur sa carte, avec « Mettre un son… ». L'app te propose d'abord ceux qui lui vont.
@@ -55,7 +54,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Enlever le seul son d'une voiture ne la rend plus muette sans prévenir. L'app te propose d'en mettre un autre.
 
 ## [2.11.24]
-! Mise à jour obligatoire
 + Mods d'un groupe : tu peux partager un preset, comme une voiture ou un son. Tu dis pour quelle voiture il est prévu, ou tu laisses chacun choisir.
 + Voiture déjà dans le groupe : « Ajouter un preset… » dans ses actions, sans renvoyer la voiture. Sa carte montre les presets faits pour elle.
 + « Mettre sur une voiture… » télécharge le preset, ouvre la voiture et montre ce qui va changer. Rien ne s'applique tout seul.
@@ -64,7 +62,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Envoyer un preset ou une voiture : ton son n'est plus joint d'office. Il part seulement si tu coches la case.
 
 ## [2.11.23]
-! Mise à jour obligatoire
 + Mettre un son sur une voiture : l'app te conseille d'abord les voitures du même modèle, ou de la même marque. Les autres sont en dessous.
 + Sons d'un groupe : tu peux conseiller les voitures qui vont avec un son, à l'ajout ou plus tard. Tes potes les voient en premier, avec ton pseudo.
 + Sons : un bouton « Enlever » remet le son d'origine, sur le mod, dans la voiture ou avec un clic droit.
@@ -72,17 +69,14 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Une voiture avec un son ajouté est toujours marquée « modifié », même avec un dossier data ouvert.
 
 ## [2.11.22]
-! Mise à jour obligatoire
 + « Mods » est dans la barre de gauche si tu as accès aux mods d'un groupe. Un clic et tu y es, avec un point quand il y a du nouveau.
 
 ## [2.11.21]
-! Mise à jour obligatoire
 + Antipatinage et ABS : les niveaux que tu changes en roulant sont dans les réglages, jusqu'à 12 et plus. Règle chacun, change leur nombre, ou ajoutes-en à une voiture qui n'en a pas.
 - Fichiers : une ligne sans valeur se remplit au bon endroit, sans décaler la suite du fichier.
 - Les curseurs ne rétrécissent plus quand tu agrandis la fenêtre : ils prennent toute la largeur, dans les réglages, la puissance et les volumes du son.
 
 ## [2.11.20]
-! Mise à jour obligatoire
 + Serveurs : « Qui peut entrer » vérifie chaque joueur en direct. L'hôte voit qui serait refusé, avec quelle voiture, et pourquoi : preset différent, autre version, fichier manquant.
 + Sur le serveur d'un pote, l'app te dit avant d'entrer ce qui te ferait refuser, avec un bouton pour le régler : remettre d'origine, envoyer ton preset ou installer sa version.
 + Presets : une voiture sans réglage peut être enregistrée et envoyée telle quelle, même avec un dossier data ouvert. L'app crée son data.acd toute seule, comme « Pack data » dans Content Manager.
@@ -96,7 +90,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Checksum failed : quand une voiture est remplacée par une version sans data.acd, l'app repère l'ancien fichier resté sur ton serveur et l'enlève avec « Corriger ». Elle ne demande plus de réinstaller la voiture pour rien.
 
 ## [2.11.19]
-! Mise à jour obligatoire
 + Serveurs : ceux que tes potes partagent s'affichent même éteints, avec la map, les voitures et ce qui te manque.
 + S'il te manque des mods déjà partagés dans un de tes groupes, l'app propose de les installer d'un coup.
 + Serveurs : « Qui est prêt » montre à l'hôte qui a tous les mods, et qui il en manque.
@@ -110,7 +103,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Serveurs : plus de « mods pas partagés » en orange, qui faisait croire qu'il te manquait des mods. Un bouton « Partager les mods… » le remplace, et demande avant d'envoyer.
 
 ## [2.11.18]
-! Mise à jour obligatoire
 + Mods d'un groupe : un bouton « ⋯ » sur chaque mod, avec toutes les actions. Le clic droit ouvre le même menu.
 + « Mettre à jour… » : chaque membre qui peut ajouter des mods peut mettre une version plus récente en ligne, depuis son jeu ou depuis un zip.
 + Sur chaque mod : sa version, qui l'a mis à jour, et quand. L'alerte le dit aussi.
@@ -122,23 +114,19 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Tailles écrites avec une virgule, textes plus clairs.
 
 ## [2.11.16]
-! Mise à jour obligatoire
 + Liste des voitures : les filtres Toutes, Modifiées, Kunos, Mods et ★ sont toujours affichés en haut.
 - Plus d'étiquette « Kunos » sur chaque ligne de la liste : le nom des voitures a plus de place.
 
 ## [2.11.15]
-! Mise à jour obligatoire
 + Clic droit : l'app a son propre menu. Sur une voiture ou une map : l'ouvrir, ouvrir son dossier, l'envoyer, la mettre en favori. Il marche aussi sur les mods d'un groupe, les discussions, les messages et les presets.
 + Clic droit dans un champ de texte : couper, copier, coller.
 - Le menu du navigateur (imprimer, enregistrer sous…) et ses raccourcis ne s'ouvrent plus. F5 actualise la liste des voitures.
 - « Chargement… » restait parfois bloqué quand plusieurs choses se chargeaient en même temps.
 
 ## [2.11.14]
-! Mise à jour obligatoire
 - Réglages : la phrase « Conseillé … » est centrée sous la partie verte du trait.
 
 ## [2.11.13]
-! Mise à jour obligatoire
 + Mods d'un groupe : quand un pote met à jour une voiture ou une map, tu es prévenu avec son nom, même si l'app était fermée à ce moment-là.
 + Bouton « Mettre à jour » sur les mods que tu as dans une autre version, et « Tout mettre à jour » s'il y en a plusieurs. Ta version est gardée de côté.
 + Trop de téléchargements en même temps : une petite fenêtre te dit que tu es dans la file d'attente, puis ça démarre tout seul.
@@ -149,7 +137,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Serveur occupé : l'app n'insiste plus sans fin, elle te le dit.
 
 ## [2.11.12]
-! Mise à jour obligatoire
 + Serveurs : l'onglet montre maintenant les vrais serveurs de jeu, allumés ou éteints, avec la map, les joueurs et les mods qu'il faut. Les voitures et les maps à partager restent dans chaque groupe, onglet « Mods ».
 + Radmin VPN et Hamachi : l'app trouve ton adresse toute seule. Si un pote a oublié d'allumer son VPN, elle le lui dit.
 + Tu choisis quels groupes voient tes serveurs, et tu partages d'un clic les mods qui manquent.
@@ -158,14 +145,12 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Un groupe qui a de nouveaux mods a un point dans la liste des discussions.
 
 ## [2.11.11]
-! Mise à jour obligatoire
 + Serveurs : l'app voit toute seule quand un serveur de jeu est allumé. La map, les joueurs, ce qui te manque et le bouton « Rejoindre » s'affichent en haut des mods.
 + Tu lances ton serveur : tu choisis de le montrer à ton groupe, ensuite c'est automatique. Quand tu le coupes, il disparaît.
 + Les mods du serveur allumé sont à part. Tu peux partager tous les autres, même sans rapport avec un serveur.
 - Serveurs : un mod déjà vu ne repasse plus en « Nouveau » à chaque ouverture de l'app.
 
 ## [2.11.10]
-! Mise à jour obligatoire
 + Serveurs › Ajouter des mods : importe un zip ou un 7z, avec une ou plusieurs voitures et maps dedans. Tu peux aussi le déposer directement dans la fenêtre.
 + Pas besoin d'installer le mod dans ton jeu pour le mettre sur le serveur.
 - Réglages : la colonne de gauche tient toujours dans la fenêtre. Toutes les parties se voient d'un coup, même sur un petit écran.
@@ -173,7 +158,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - La courbe de puissance n'est plus écrasée sur un petit écran.
 
 ## [2.11.9]
-! Mise à jour obligatoire
 + Social › Serveurs : chaque groupe a son drive de mods. Tout le monde y met ses voitures et ses maps, et les autres les installent d'un clic.
 + L'app lit chaque mod : nom, image, taille, qui l'a ajouté et depuis quand. Elle montre ceux qui te manquent et ceux que tu as dans une autre version.
 + « Tout installer » : télécharge d'un coup tout ce qui te manque.
@@ -187,7 +171,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Signaler : la zone de texte a une taille maximum et le bouton Envoyer reste visible.
 
 ## [2.11.8]
-! Mise à jour obligatoire
 + Un preset se crée tout seul pour chaque voiture que tu règles, et suit tes derniers réglages.
 + « Mettre à jour » un preset garde l'ancienne version : un clic sur « Version d'avant » pour y revenir avant d'appliquer.
 + Envoie ton son avec la voiture ou le preset : il se met tout seul chez ton ami, qui peut revenir à celui du mod.
@@ -199,7 +182,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - L'onglet Test 400 m est retiré.
 
 ## [2.11.7]
-! Mise à jour obligatoire
 + Expérimental : change le son de chaque voiture. Dépose le zip, le 7z ou le rar du mod, l'app l'adapte et l'installe toute seule.
 + Prends le son d'une autre voiture, ou un son déjà ajouté dans « Mes sons ».
 + Un son téléchargé est repéré dans tes téléchargements, avec un bouton pour l'installer.
@@ -209,7 +191,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 + Le son des voitures protégées se change aussi. Le son d'origine revient en un clic.
 
 ## [2.11.6]
-! Mise à jour obligatoire
 - Petite fenêtre : bandeau et barre du bas lisibles, et un clic sur une partie de la voiture descend jusqu'à ses réglages.
 - Une installation de voiture interrompue ne laisse plus de dossier à moitié copié.
 - Discussion : les boutons d'une voiture reçue répondent toujours, même pendant un transfert.
@@ -218,7 +199,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Recherche d'un réglage : plus de titres vides.
 
 ## [2.11.5]
-! Mise à jour obligatoire
 + Onglet « Presets » : tous tes presets au même endroit, à charger, envoyer, renommer ou supprimer, un par un ou par lot.
 + Un preset est reconnu même si la voiture a un autre nom chez toi (« R5 Peugeot 208 » et « Peugeot 208 R5 »). Il s'affiche sur la bonne voiture et s'installe dessus.
 + Preset reçu : bouton « Télécharger », et « Télécharger la voiture » si tu ne l'as pas.
@@ -234,7 +214,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - La touche Échap ferme toutes les fenêtres.
 
 ## [2.11.4]
-! Mise à jour obligatoire
 + Bouton « Signaler » : écris ton bug, ton avis ou ton idée, ajoute des fichiers ou des captures. Connecté dans Social, il part directement ; sinon l'app crée un fichier à transmettre.
 + Assistant : 16 nouveaux objectifs (Circuit, Route de montagne, Départ arrêté, Facile à conduire, Endurance, Stance, Plus de turbo, Boîte plus rapide, Tourne mieux, Plus d'appui…), rangés par thème.
 + Réglages : l'image ou la 3D de la voiture se réduit ou se masque, et l'app garde ton choix.
@@ -242,7 +221,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Assistant : les pièces que la voiture n'a pas sont ignorées sans message technique.
 
 ## [2.11.3]
-! Mise à jour obligatoire
 + Freins : ABS, disques qui rougissent, température, répartition réglable en roulant.
 + Nouvelles parties Aéro et Direction.
 + Moteur : frein moteur, temps de réponse du turbo, seuils de casse. Transmission : temps de passage, embrayage, antipatinage.
@@ -256,7 +234,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Un preset adaptable garde bien les options coupées, comme l'ABS.
 
 ## [2.11.2]
-! Mise à jour obligatoire
 + Réglages : clique sur une partie de ta voiture (moteur, suspensions, pneus, freins…), ses réglages s'affichent à côté.
 + Test 400 m avec les photos de tes voitures et la liste de ce que tu as changé.
 + Les voitures modifiées sont marquées « modifié » dans la liste.
@@ -264,7 +241,6 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Noms plus simples : Réglages, Assistant, Social.
 
 ## [2.11.1]
-! Mise à jour obligatoire
 + Thème de Noël : couleurs, lumières et neige.
 + Chaque « ? » explique le réglage : ce qui change si tu montes ou si tu baisses, un conseil, et les valeurs conseillées pour ta voiture.
 + Objectifs : l'intensité conseillée pour ta voiture est affichée, et un réglage ne dépasse plus ses limites.
@@ -273,14 +249,12 @@ Une ligne « ! Mise à jour obligatoire » force l'installation automatique au d
 - Annuler un envoi de voiture à la toute fin marche maintenant.
 
 ## [2.11.0]
-! Mise à jour obligatoire
 + Nouvelle interface, avec une ambiance de Noël.
 + Studio 3D : ta voiture, ses livrées, ses pneus et sa posture. Crée tes propres livrées.
 + Duel : ta version contre l'origine ou contre une autre voiture.
 - Corrections et optimisations.
 
 ## [2.10.3]
-! Mise à jour obligatoire
 + Limites adaptées à chaque voiture : suspensions, moteur, poids, freins et pneus ont un curseur calculé sur les fichiers d'origine de la voiture. Vert : conseillé, orange : un peu loin, rouge : trop, avec ce que ça fait.
 + Carte « Menu de réglages du jeu » : montre les réglages du jeu qui vont beaucoup trop loin sur certains mods, et les resserre en un clic.
 + Presets : charge un preset, change ce que tu veux, puis « Mettre à jour » pour l'enregistrer sur le même. Bouton « Remplacer » sur chaque preset de la voiture.

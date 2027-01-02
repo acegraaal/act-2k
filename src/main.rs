@@ -167,6 +167,15 @@ fn route(sh: &Arc<Shared>, name: &str, b: &Value) -> Result<Value, api::ApiError
                 .map(|l| json!({"releases": l, "current": VERSION, "repo": update::repo()}))
                 .map_err(E);
         }
+        "win_theme" => {
+            let c = |k: &str| b.get(k).and_then(|v| v.as_str()).and_then(platform::hex_rgb);
+            if let (Some(bar), Some(text), Some(bg)) = (c("bar"), c("text"), c("bg")) {
+                if let Some(w) = sh.win.lock().unwrap().as_ref() {
+                    w(platform::WinMsg::Theme([bar, text, bg]));
+                }
+            }
+            return Ok(json!({}));
+        }
         "update_install" => {
             let tag = b.get("tag").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let v = update::install(&tag).map_err(|e| E(format!("Mise à jour impossible : {e}")))?;
@@ -679,7 +688,7 @@ fn handle(sh: &Arc<Shared>, mut req: tiny_http::Request) {
             "/" => {
                 let prefs = api::Service::prefs_of(&sh.store).to_string().replace('<', "\\u003c");
                 let list = api::Service::kept_list(&sh.store, &sh.ac()).to_string().replace('<', "\\u003c");
-                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__ADMIN__*/", include_str!("../ui/admin.js")).replace("/*__CTX__*/", include_str!("../ui/ctx.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("\"__LIST__\"", &list).replace("__VERSION__", VERSION);
+                let html = UI.replace("/*__REPORT__*/", include_str!("../ui/report.js")).replace("/*__SHOW__*/", include_str!("../ui/show.js")).replace("/*__STUDIO__*/", include_str!("../ui/studio.js")).replace("/*__RACE__*/", include_str!("../ui/race.js")).replace("/*__DRIVE__*/", include_str!("../ui/drive.js")).replace("/*__THEME__*/", include_str!("../ui/theme.js")).replace("/*__ADMIN__*/", include_str!("../ui/admin.js")).replace("/*__CTX__*/", include_str!("../ui/ctx.js")).replace("/*__SOUND__*/", include_str!("../ui/sound.js")).replace("__TOKEN__", &sh.token).replace("__PREFS__", &prefs).replace("\"__LIST__\"", &list).replace("__VERSION__", VERSION);
                 return respond(req, 200, html.into_bytes(), "text/html; charset=utf-8", &[(
                     "Content-Security-Policy",
                     "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",

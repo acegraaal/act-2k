@@ -81,11 +81,11 @@ void main(){
 const VS_F = `#version 300 es
 layout(location=0) in vec2 p; uniform mat4 uVP; uniform float uY0; out vec3 w; void main(){ w=vec3(p.x*13.,uY0,p.y*13.); gl_Position=uVP*vec4(w,1.); }`;
 const FS_F = `#version 300 es
-precision highp float; in vec3 w; out vec4 o; uniform vec4 uBox; uniform vec3 uLi,uEye; uniform float uOn,uMove,uLift;
+precision highp float; in vec3 w; out vec4 o; uniform vec3 uBack; uniform vec4 uBox; uniform vec3 uLi,uEye; uniform float uOn,uMove,uLift;
 void main(){ float r=length(w.xz); vec2 q=abs(w.xz-uBox.xy)-uBox.zw+.22; float ds=length(max(q,0.))+min(max(q.x,q.y),0.); float sh=mix(1.,.16+.12*uLift,smoothstep(.34+uLift*.5,-.16,ds))*mix(1.,.72,smoothstep(1.5,0.,ds));
   float lit=(.05*uLi.x*exp(-r*r*.06)+.03*(uLi.y*exp(-pow(w.x-2.3,2.)*.5)+uLi.z*exp(-pow(w.x+2.3,2.)*.5))*exp(-r*r*.03)+.012*uOn);
   float ln=0.; if(uMove>.001){ float z=fract((w.z+uMove)*.25); ln=smoothstep(.03,.0,abs(abs(w.x)-1.75))*smoothstep(.5,.48,z)*.18; }
-  vec3 c=vec3(.93,.97,1.)*lit*sh+vec3(.8,.88,1.)*ln*exp(-r*.25); float a=mix(.78,1.,smoothstep(1.5,7.,r)); c=c*.55; c=pow(c/(c+.6)*1.5,vec3(1./2.2)); c=mix(c,vec3(.034,.039,.047),smoothstep(3.2,10.5,r)); o=vec4(c*a,a); }`;
+  vec3 c=vec3(.93,.97,1.)*lit*sh+vec3(.8,.88,1.)*ln*exp(-r*.25); float a=mix(.78,1.,smoothstep(1.5,7.,r)); c=c*.55; c=pow(c/(c+.6)*1.5,vec3(1./2.2)); c=mix(c,uBack,smoothstep(3.2,10.5,r)); o=vec4(c*a,a); }`;
 /* cuisson : la carrosserie est dessinee a plat dans sa texture, et chaque decalcomanie y est projetee depuis la 3D */
 const VS_B = `#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 t; uniform vec2 uO; out vec3 wp,wn; void main(){ wp=p; wn=n; gl_Position=vec4((t+uO)*2.-1.,0.,1.); }`;
@@ -206,17 +206,17 @@ class Studio3D {
   eye() { const c = { ...this.cam, d: this.far() }; return [c.t[0] + Math.sin(c.a) * Math.cos(c.e) * c.d, Math.max(this.y0 + .12, c.t[1] + Math.sin(c.e) * c.d), c.t[2] + Math.cos(c.a) * Math.cos(c.e) * c.d]; }
   vp(w, h_) { this.asp = w / h_; this.VP = M4.mul(M4.persp(.62, w / h_, .08, 60), M4.look(this.eye(), this.cam.t)); return this.VP; }
   draw(w, h_) {
-    const gl = this.gl; if (!this.m) return; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h_); gl.clearColor(.034, .039, .047, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); const VP = this.vp(w, h_), y0 = this.y0;
+    const gl = this.gl; if (!this.m) return; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h_); gl.clearColor(...stageRgb(), 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); const VP = this.vp(w, h_), y0 = this.y0;
     this.mm = {}; for (const p of ["body", "lf", "rf", "lr", "rr"]) this.mm[p] = this.partM(p);
     this.scene(VP, true);
     // sol mouille : la voiture se reflete dessous, puis le sol passe par-dessus en transparence
-    const f = this.pg.floor; gl.useProgram(f.p); gl.uniformMatrix4fv(f.u.uVP, false, VP); gl.uniform1f(f.u.uY0, y0); gl.uniform4f(f.u.uBox, (this.bb[0] + this.bb[3]) / 2, (this.bb[2] + this.bb[5]) / 2, (this.bb[3] - this.bb[0]) / 2 * .92, this.len / 2 * .96); gl.uniform3fv(f.u.uLi, this.li); gl.uniform3fv(f.u.uEye, this.eye()); gl.uniform1f(f.u.uOn, .3 + .7 * this.li[1]); gl.uniform1f(f.u.uMove, this.roll > .01 ? this.dist : 0); gl.uniform1f(f.u.uLift, this.pit ? ease(this.pit.t / .5) - ease((this.pit.t - 2.8) / .3) : 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
+    const f = this.pg.floor; gl.useProgram(f.p); gl.uniformMatrix4fv(f.u.uVP, false, VP); gl.uniform1f(f.u.uY0, y0); gl.uniform3fv(f.u.uBack, stageRgb()); gl.uniform4f(f.u.uBox, (this.bb[0] + this.bb[3]) / 2, (this.bb[2] + this.bb[5]) / 2, (this.bb[3] - this.bb[0]) / 2 * .92, this.len / 2 * .96); gl.uniform3fv(f.u.uLi, this.li); gl.uniform3fv(f.u.uEye, this.eye()); gl.uniform1f(f.u.uOn, .3 + .7 * this.li[1]); gl.uniform1f(f.u.uMove, this.roll > .01 ? this.dist : 0); gl.uniform1f(f.u.uLift, this.pit ? ease(this.pit.t / .5) - ease((this.pit.t - 2.8) / .3) : 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(this.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
     this.scene(VP, false);
     gl.bindVertexArray(null);
   }
   scene(VP, flip, eye = this.eye()) {
     const gl = this.gl, { p, u } = this.pg.car; gl.useProgram(p); gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uEye, eye); gl.uniform3fv(u.uLi, this.li); gl.uniform1f(u.uOn, .25 + .75 * this.li[1]); gl.uniform1f(u.uFlip, flip ? 1 : 0); gl.uniform1f(u.uY0, this.y0); gl.uniform1f(u.uExp, 1.25);
-    ["tD", "tT", "tM", "tN"].forEach((n, i) => gl.uniform1i(u[n], i)); gl.uniform3fv(u.uGlow, hexRgb(PREFS.accent || "#2dd4bf"));
+    ["tD", "tT", "tM", "tN"].forEach((n, i) => gl.uniform1i(u[n], i)); gl.uniform3fv(u.uGlow, hexRgb(TH.HEX.test(cv_("--accent")) ? cv_("--accent") : "#2dd4bf"));
     const z = this.bb[5] + .2 - (this.len + .4) * ease(this.wave), two = this.wave < 1 && this.prev, sets = two ? [[this.set, 1], [this.prev, -1]] : [[this.set, 0]];
     for (const pass of [0, 1]) {
       if (pass) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
@@ -283,6 +283,7 @@ class Studio3D {
 }
 
 /* ---------- onglet studio ---------- */
+const stageRgb = () => { const c = cv_("--stage"); return hexRgb(TH.HEX.test(c) ? c : "#090a0c"); };
 const PAINTS = ["#e9eaec", "#8b9096", "#2c3036", "#0c0d0f", "#7c1f24", "#b3262b", "#c9662a", "#d8b13a", "#2f5d46", "#4e7f8f", "#1f3f73", "#5b4a80"];
 const FINISH = { gloss: ["Brillant", { g: 1, r: 1, f: 0 }], metal: ["Métallisé", { g: 1, r: 1.1, f: .75 }], satin: ["Satiné", { g: .5, r: .55, f: 0 }], matte: ["Mat", { g: .12, r: .16, f: 0 }] };
 const skinImg = (id, skin, f) => `/studio/${TOKEN}/skin/${encodeURIComponent(id)}/${encodeURIComponent(skin)}/${f}`;

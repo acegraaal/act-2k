@@ -140,12 +140,7 @@ fn releases_full() -> Result<(Vec<Value>, Option<String>), String> {
 
 /// Ce qui ne concerne que le gestionnaire du serveur ne s'affiche pas chez tout le monde
 fn public_notes(b: &str) -> String {
-    b.lines().filter(|l| { let l = l.to_lowercase(); !["admin", "modérat", "suspend"].iter().any(|w| l.contains(w)) }).collect::<Vec<_>>().join("\n").chars().take(6000).collect()
-}
-
-/// Une version est obligatoire si ses notes ont une ligne « ! Mise à jour obligatoire »
-pub fn is_required(notes: &str) -> bool {
-    notes.lines().any(|l| l.trim().strip_prefix('!').map_or(false, |x| x.trim().to_lowercase().starts_with("mise à jour obligatoire")))
+    b.lines().filter(|l| { let l = l.to_lowercase(); !l.trim_start().starts_with('!') && !["admin", "modérat", "suspend"].iter().any(|w| l.contains(w)) }).collect::<Vec<_>>().join("\n").chars().take(6000).collect()
 }
 
 pub fn check() -> Value {
@@ -177,7 +172,6 @@ pub fn check() -> Value {
                         .filter(|r| !r["prerelease"].as_bool().unwrap_or(false) && vtuple(r["tag"].as_str().unwrap_or("")) > cur)
                         .map(|r| json!({"version": r["version"], "date": r["date"], "notes": r["notes"]}))
                         .collect();
-                    info["required"] = json!(missed.iter().any(|r| is_required(r["notes"].as_str().unwrap_or(""))));
                     info["missed"] = Value::Array(missed);
                 }
             }

@@ -56,6 +56,7 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/v1/admin/user"),
     ("POST", "/v1/admin/ban"),
     ("POST", "/v1/admin/settings"),
+    ("POST", "/v1/admin/push"),
     ("POST", "/v1/admin/transfers"),
     ("POST", "/v1/admin/transfer/delete"),
     ("POST", "/v1/admin/reports"),

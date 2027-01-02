@@ -295,6 +295,28 @@ pub fn uninstall() {
 pub enum WinMsg {
     Focus,
     Quit,
+    /// Couleurs de la barre de titre : fond, texte, et fond de l'app
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Theme([[u8; 3]; 3]),
+}
+pub fn hex_rgb(x: &str) -> Option<[u8; 3]> {
+    let h = x.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|c| c.is_ascii_hexdigit()))?;
+    let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some([n(0)?, n(2)?, n(4)?])
+}
+/// Barre de titre aux couleurs du theme. Windows 11 ; avant, seulement claire ou sombre.
+#[cfg(windows)]
+fn title_bar(w: &tao::window::Window, [bar, text, _]: [[u8; 3]; 3]) {
+    use tao::platform::windows::WindowExtWindows;
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE};
+    let h = windows::Win32::Foundation::HWND(w.hwnd() as *mut _);
+    let c = |[r, g, b]: [u8; 3]| u32::from_le_bytes([r, g, b, 0]);
+    let dark = u32::from(u32::from(bar[0]) * 3 + u32::from(bar[1]) * 6 + u32::from(bar[2]) < 1280);
+    for (k, v) in [(DWMWA_USE_IMMERSIVE_DARK_MODE, dark), (DWMWA_CAPTION_COLOR, c(bar)), (DWMWA_TEXT_COLOR, c(text)), (DWMWA_BORDER_COLOR, c(bar))] {
+        unsafe {
+            let _ = DwmSetWindowAttribute(h, k, &v as *const u32 as *const _, 4);
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -314,6 +336,10 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
         let _ = proxy.send_event(m);
     }));
     let icon = Icon::from_rgba(include_bytes!("../assets/icon64.rgba").to_vec(), 64, 64).ok();
+    // couleurs de la derniere fois : la fenetre s'ouvre deja dans le bon theme
+    let col_file = data_dir.join("couleurs.txt");
+    let cols: Vec<[u8; 3]> = fs::read_to_string(&col_file).unwrap_or_default().split_whitespace().filter_map(hex_rgb).collect();
+    let cols: [[u8; 3]; 3] = cols.try_into().unwrap_or([[11, 14, 18], [231, 235, 241], [13, 16, 21]]);
     let geo_file = data_dir.join("fenetre.txt");
     let saved = fs::read_to_string(&geo_file).ok().and_then(|t| place::read(&t));
     let window = WindowBuilder::new()
@@ -324,6 +350,7 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
         .with_visible(false)
         .build(&el)
         .map_err(|e| e.to_string())?;
+    title_bar(&window, cols);
     // tous les ecrans, le principal en premier
     let screens = |w: &Window| -> Vec<place::Mon> {
         let mon = |m: tao::monitor::MonitorHandle| place::Mon { x: m.position().x as f64, y: m.position().y as f64, w: m.size().width as f64, h: m.size().height as f64, scale: m.scale_factor() };
@@ -390,7 +417,7 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
     let mut ctx = WebContext::new(Some(data_dir));
     let webview = WebViewBuilder::new_with_web_context(&mut ctx)
         .with_url(&url)
-        .with_background_color((17, 18, 22, 255))
+        .with_background_color((cols[2][0], cols[2][1], cols[2][2], 255))
         .with_devtools(cfg!(debug_assertions))
         // « Coller » du clic droit ; la page ne vient que de l'app elle-meme (voir la navigation plus bas)
         .with_clipboard(true)
@@ -415,6 +442,11 @@ pub fn run_window(url: String, data_dir: PathBuf, rx_setup: impl FnOnce(Box<dyn 
             Event::WindowEvent { event: WindowEvent::Moved(_) | WindowEvent::Resized(_), .. } => later = Some(Instant::now() + Duration::from_millis(500)),
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } | Event::UserEvent(WinMsg::Quit) => quit = true,
             Event::UserEvent(WinMsg::Focus) => front(&window),
+            Event::UserEvent(WinMsg::Theme(c)) => {
+                title_bar(&window, c);
+                let t = c.map(|x| format!("#{:02x}{:02x}{:02x}", x[0], x[1], x[2])).join(" ");
+                let _ = fs::write(&col_file, t);
+            }
             Event::LoopDestroyed => std::process::exit(0),
             _ => {}
         }

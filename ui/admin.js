@@ -5,8 +5,8 @@
 const OLD_SRV = "Ton serveur est trop ancien pour cette fonction : installe la dernière version avec serveur.bat.";
 /* proprietaire du serveur, ou admin qu'il a nomme (serveur ancien : un seul role) */
 const isBoss = () => FR.me?.boss !== false;
-const ADM = [["home", "Aperçu"], ["users", "Joueurs"], ["mods", "Mods partagés"], ["tx", "Transferts"], ["rules", "Règles"], ["maint", "Annonce et arrêt"], ["rep", "Rapports"]];
-const admTabs = () => ADM.filter(t => isBoss() || !["rules", "maint"].includes(t[0]));
+const ADM = [["home", "Aperçu"], ["users", "Joueurs"], ["mods", "Mods partagés"], ["tx", "Transferts"], ["rules", "Règles"], ["upd", "Mises à jour"], ["maint", "Annonce et arrêt"], ["rep", "Rapports"]];
+const admTabs = () => ADM.filter(t => isBoss() || !["rules", "upd", "maint"].includes(t[0]));
 // un serveur plus ancien accepte la demande mais ignore ce qu'il ne connait pas : on ne dit pas « Enregistré »
 const lacks = (se, body) => Object.keys(body).some(k => ({ maint_in_min: "maint_at", announce_hours: "announce_until" }[k] || k) in se === false);
 
@@ -93,7 +93,7 @@ const admDate = t => new Date(t * 1000).toLocaleString("fr-FR", { day: "2-digit"
 function frAdminBody() {
   const A = FR.admin, wrap = (...x) => h("div", { class: "bd fx adm-body" }, h("div", { class: "admp" }, x));
   if (!A.stats) return wrap(h("div", { class: "skel", style: "height:120px" }), h("div", { class: "skel", style: "height:200px" }));
-  return wrap(({ home: admHome, users: admPlayers, mods: admMods, tx: admTx, rules: admRules, maint: admMaint, rep: frAdminReports }[A.tab] || admHome)());
+  return wrap(({ home: admHome, users: admPlayers, mods: admMods, tx: admTx, rules: admRules, upd: admUpd, maint: admMaint, rep: frAdminReports }[A.tab] || admHome)());
 }
 /* le disque du serveur, et la part des voitures qui attendent */
 function admDisk() {
@@ -164,13 +164,31 @@ function admTx() {
         h("button", { class: "btn ghost", onclick: async () => { if (await confirmBox("Supprimer l'envoi", `Supprimer « ${t.car_name} » du serveur ?`, "Supprimer")) { await frCall("POST", "/v1/admin/transfer/delete", { id: t.id }); frAdminLoad("tx"); } } }, "Supprimer")))) : h("div", { class: "note" }, "Aucune voiture en attente."))];
 }
 function admRules() {
-  const se = FR.admin.stats.settings, v = h("input", { type: "text", value: admVal("min_app") || "", "data-set": "min_app", style: "width:110px;text-align:right", maxlength: 20, "aria-label": "Version minimum" });
-  v.addEventListener("input", () => { const t = v.value.trim(); if (/^\d+\.\d+\.\d+$/.test(t)) admPut("min_app", t); });
-  const mine = h("button", { class: "btn ghost", onclick: () => { v.value = APPV; admPut("min_app", APPV); } }, `Exiger la ${APPV}`);
+  const se = FR.admin.stats.settings;
   return [
     fsec("Ce que les joueurs peuvent faire", "Coupé, c'est coupé pour tout le monde sauf toi.", h("div", null, "signup_on" in se ? admTog("signup_on", "S'inscrire", "Ceux qui ont déjà un compte ne voient aucune différence.") : null, admTog("friendreq_on", "Demander en ami"), admTog("chat_on", "Discuter"), admTog("groups_on", "Utiliser les groupes"), admTog("transfers_enabled", "Envoyer des voitures"), "drive_on" in se ? admTog("drive_on", "Ajouter des mods dans les groupes", "Coupé : ceux qui sont là restent installables.") : null)),
-    fsec("Anti-spam", "Par joueur. Les admins ne sont pas limités.", h("div", null, admNum("msg_per_min", "Messages", "par min", 1, 600, null, 5), admNum("friendreq_per_hour", "Demandes d'ami", "par heure", 1, 500, null, 5))),
-    fsec("Version de l'app", "En dessous, « Mise à jour nécessaire » s'affiche à la place des amis.", h("div", null, admRow("min_app", "Version minimum", "Tu as la " + APPV, h("div", { class: "btnrow" }, v, mine))))];
+    fsec("Anti-spam", "Par joueur. Les admins ne sont pas limités.", h("div", null, admNum("msg_per_min", "Messages", "par min", 1, 600, null, 5), admNum("friendreq_per_hour", "Demandes d'ami", "par heure", 1, 500, null, 5)))];
+}
+/* ---------- mises à jour : qui a quoi, et l'installer chez qui on veut ---------- */
+function admUpd() {
+  const A = FR.admin, se = A.stats.settings, last = [APPV, S.update?.latest].filter(Boolean).sort(vcmp).pop(), want = () => A.upV || last, box = h("div"), all = h("div", { class: "btnrow" });
+  const ver = h("input", { type: "text", value: want(), maxlength: 20, "data-set": "upv", "aria-label": "Version à installer", style: "width:100px;text-align:center", oninput: () => { const t = ver.value.trim(); A.upV = /^\d+\.\d+\.\d+$/.test(t) ? t : ""; draw(); } });
+  const push = async (v, who, ok) => { try { const r = await frCall("POST", "/v1/admin/push", { version: v, ...(who ? { who } : {}) }); if (!r) return toast(FR.maint || "Serveur injoignable.", true); toast(ok); await load(); } catch (e) { toast(/route inconnue/i.test(e.message) ? OLD_SRV : e.message, true); } };
+  const draw = () => {
+    const U = A.upU; if (!U) return; const V = want(); if (U.length && !("app" in U[0])) return box.replaceChildren(h("div", { class: "note" }, OLD_SRV));
+    const L = U.filter(u => !u.banned), due = u => u.push && vcmp(u.app || "0.0.0", u.push) < 0, late = L.filter(u => vcmp(u.app || "0.0.0", V) < 0), wait = L.filter(due);
+    all.replaceChildren(h("button", { class: "btn primary", disabled: !late.length, onclick: async () => { if (await confirmBox("Installer chez tout le monde", `La ${V} s'installe tout de suite chez ceux qui ont l'app ouverte, et au prochain démarrage chez les autres. S'ils ont des changements pas appliqués, ils sont gardés dans un preset.`, "Installer")) push(V, null, "Demandé à tout le monde"); } }, "Installer chez tout le monde"), wait.length ? h("button", { class: "btn ghost", onclick: () => push("", null, "Plus rien n'est demandé") }, "Tout annuler") : "");
+    morph(box, h("div", null, L.map(u => { const on = Date.now() / 1000 - u.last_seen < 120, d = due(u), old = vcmp(u.app || "0.0.0", V) < 0;
+      return h("div", { class: "upu", "data-k": [u.name, d, old, V].join("|") }, h("div", { class: "l" }, u.name, h("small", { class: d ? "wait" : old ? "" : "ok" }, d ? on ? `Installe la ${u.push}…` : `Installera la ${u.push} en ouvrant l'app` : old ? on ? "En ligne" : "Vu " + (ago(u.last_seen) || "jamais") : "À jour")), h("span", { class: "v" }, u.app || "?"),
+        d ? h("button", { class: "btn ghost", onclick: () => push("", [u.name], "Annulé pour " + u.name) }, "Annuler") : h("button", { class: "btn", disabled: !old, onclick: () => push(V, [u.name], "Demandé à " + u.name) }, "Installer")); })));
+  };
+  const load = async () => { const r = await frCall("POST", "/v1/admin/users", { q: "" }); if (r) { A.upU = r.users; if (box.isConnected) draw(); } };
+  const tick = async () => { if (!box.isConnected) return; if (!document.hidden) await load().catch(() => {}); if (box.isConnected) setTimeout(tick, 4000); };
+  draw(); setTimeout(tick, 30);
+  const min = h("input", { type: "text", value: admVal("min_app") || "", "data-set": "min_app", style: "width:100px;text-align:center", maxlength: 20, "aria-label": "Version minimum" }); min.addEventListener("input", () => { const t = min.value.trim(); if (/^\d+\.\d+\.\d+$/.test(t)) admPut("min_app", t); });
+  return [
+    fsec("Installer une version chez les joueurs", "L'app ouverte se met à jour tout de suite, sans rien leur demander. Il faut déjà avoir la 2.11.30 ou plus récente.", h("div", { class: "srow" }, h("div", { class: "l" }, "Version", h("small", null, `Dernière connue : ${last}`)), ver), all, A.upU ? box : (box.append(h("div", { class: "note" }, "Chargement…")), box)),
+    "min_app" in se ? fsec("Bloquer les vieilles versions", "En dessous, les amis sont coupés jusqu'à la mise à jour. Marche avec toutes les versions de l'app.", h("div", null, admRow("min_app", "Version minimum", null, h("div", { class: "btnrow" }, min, h("button", { class: "btn ghost", onclick: () => { min.value = want(); admPut("min_app", want()); } }, "Mettre la " + want()))))) : null];
 }
 function admMaint() {
   const A = FR.admin, st = A.stats, se = st.settings, down = () => se.maint_kind === "down", def = () => down() ? "Le système d'amis est momentanément indisponible. Réessaie un peu plus tard." : "Le système d'amis est en maintenance. Réessaie un peu plus tard.";
